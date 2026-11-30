@@ -208,26 +208,163 @@ int SubDoubleFromLocal(int a)
 
 int AddToParam(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	a += 5;
 	return a;
 }
 
 int SubFromParamValue(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	return a -= 7;
 }
 
 long AddToLongParam(long a)
 {
-	// Should be optimized to an incl instruction with a negative slot index.
+	// Should be optimized to an incl instruction with a negative offset.
 	a += 100;
 	return a;
 }
 
 long SubFromLongParamValue(int a, long b)
 {
-	// Should be optimized to an incl instruction with a slot index below -1.
+	// Should be optimized to an incl instruction with an offset below -8.
 	return b -= 100;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementArrayElement(int a)
+{
+	// Should be optimized to inci instructions on an element that isn't slot aligned.
+	int[8] counts = {};
+	counts[2] = 20;
+	counts[3] = a;
+	counts[4] = 40;
+	counts[3] += 5;
+	if (counts[3] != (a + 5)) return 1;
+	if ((counts[3] -= 7) != (a - 2)) return 2;
+	counts[3] = counts[3] + 3;
+	if (counts[3] != (a + 1)) return 3;
+	counts[3] = counts[3] - 1;
+	if (counts[3] != a) return 4;
+	if ((counts[2] != 20) || (counts[4] != 40)) return 5;
+	return 0;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementCharElement(int a)
+{
+	// Must not be optimized to an inc instruction: the element is narrower than 32 bits.
+	char[4] cs = {};
+	cs[1] = cast<char>(11);
+	cs[2] = cast<char>(a);
+	cs[3] = cast<char>(33);
+	++cs[2];
+	cs[2] += 2;
+	cs[2] = cast<char>(cs[2] + 1);
+	if (cs[2] != cast<char>(a + 4)) return 1;
+	if ((cs[1] != 11) || (cs[3] != 33)) return 2;
+	return 0;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementFarLocal(int a)
+{
+	// Should be optimized to inci instructions on locals beyond the reach of an 8-bit slot index.
+	int[300] pad = {};
+	int i = a;
+	pad[299] = a;
+	++i;
+	i += 5;
+	i = i - 2;
+	pad[299] += 10;
+	pad[298] = pad[298] + 1;
+	if (i != (a + 4)) return 1;
+	if (pad[299] != (a + 10)) return 2;
+	if ((pad[298] != 1) || (pad[297] != 0)) return 3;
+	return 0;
+}
+
+struct SelfIncPair
+{
+	int mX;
+	int mY;
+};
+
+struct SelfIncOuter
+{
+	int mA;
+	SelfIncPair mIn;
+	int[4] mVals;
+	long mL;
+};
+
+int SelfIncrementParamMember(SelfIncPair a)
+{
+	// Should be optimized to an inci instruction on a parameter member at a negative offset.
+	a.mY = a.mY - 3;
+	return a.mY;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int SelfIncrementFrameLocations(int x)
+{
+	// Should be optimized to inci/incl instructions on members and constant-index elements.
+	SelfIncOuter o = {};
+	o.mA = 100;
+	o.mIn.mX = 200;
+	o.mIn.mY = x;
+	o.mVals[1] = 11;
+	o.mVals[2] = x;
+	o.mVals[3] = 33;
+	o.mL = 5;
+	int[2][3] m = {};
+	m[1][2] = x;
+
+	o.mIn.mY = o.mIn.mY + 1;
+	o.mIn.mY = 2 + o.mIn.mY;
+	if (o.mIn.mY != (x + 3)) return 1;
+	if ((o.mIn.mY = o.mIn.mY - 4) != (x - 1)) return 2;
+	o.mVals[2] = o.mVals[2] + 7;
+	if (o.mVals[2] != (x + 7)) return 3;
+	o.mL = o.mL - 6;
+	if (o.mL != -1) return 4;
+	m[1][2] = m[1][2] + 1;
+	if (m[1][2] != (x + 1)) return 5;
+	if ((m[1][1] != 0) || (m[0][2] != 0)) return 6;
+	if ((o.mA != 100) || (o.mIn.mX != 200) || (o.mVals[1] != 11) || (o.mVals[3] != 33)) return 7;
+
+	SelfIncPair p = {};
+	p.mX = 1;
+	p.mY = x;
+	if (SelfIncrementParamMember(p) != (x - 3)) return 8;
+	if (p.mY != x) return 9;
+	return 0;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int SelfIncrementFallbacks(int x)
+{
+	// Must not be optimized to inc instructions: the locations are reached through code or differ.
+	SelfIncPair v = {};
+	v.mX = x;
+	v.mY = 0;
+	SelfIncPair *pv = &v;
+	int[4] a = {};
+	a[2] = x;
+	int *pa = &a[0];
+	int i = 2;
+
+	pv->mY = pv->mY + 5;
+	if (v.mY != 5) return 1;
+	if ((pv->mY = pv->mY - 2) != 3) return 2;
+	pa[2] = pa[2] + 1;
+	if (a[2] != (x + 1)) return 3;
+	a[i] = a[i] + 1;
+	if (a[2] != (x + 2)) return 4;
+	v.mY = v.mX + 1;
+	if ((v.mY != (x + 1)) || (v.mX != x)) return 5;
+	a[3] = a[2] - 1;
+	if ((a[3] != (x + 1)) || (a[2] != (x + 2))) return 6;
+	return 0;
 }

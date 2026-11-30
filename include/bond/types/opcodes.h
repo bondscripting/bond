@@ -166,8 +166,8 @@ namespace Bond
 	BOND_OPCODE_ITEM(PTROFFL,      ptroffl,      SHORT,        -1) \
 	BOND_OPCODE_ITEM(PTRDIFF,      ptrdiff,      SHORT,        -1) \
 	                                                               \
-	BOND_OPCODE_ITEM(INCI,         inci,         CHAR_CHAR,    0)  \
-	BOND_OPCODE_ITEM(INCL,         incl,         CHAR_CHAR,    0)  \
+	BOND_OPCODE_ITEM(INCI,         inci,         SHORT_CHAR,   0)  \
+	BOND_OPCODE_ITEM(INCL,         incl,         SHORT_CHAR,   0)  \
 	                                                               \
 	BOND_OPCODE_ITEM(ADDI,         addi,         NONE,         -1) \
 	BOND_OPCODE_ITEM(ADDL,         addl,         NONE,         -1) \
@@ -314,8 +314,8 @@ enum OpCodeParam
 	/// \brief An unsigned 8-bit value.
 	OC_PARAM_UCHAR,
 
-	/// \brief Two signed 8-bit values: a slot index and an increment.
-	OC_PARAM_CHAR_CHAR,
+	/// \brief A signed 16-bit frame offset followed by a signed 8-bit increment.
+	OC_PARAM_SHORT_CHAR,
 
 	/// \brief A signed 16-bit value.
 	OC_PARAM_SHORT,

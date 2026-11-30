@@ -228,6 +228,20 @@ int FarStructMembers(int x)
 }
 
 
+int FarSelfIncrement(int x)
+{
+	// 'v = v + c' on far members and elements matches the increment pattern, but the increment
+	// instruction can't reach them.
+	int[10010] big = {};
+	big[10005] = x;
+	big[10005] = big[10005] + 3;
+	big[10005] = big[10005] - 1;
+	FarStruct s = { x, 4l };
+	s.b = s.b - 2l;
+	return (big[10005] * 100) + cast<int>(s.b) + big[10004] + big[10006];
+}
+
+
 int FarParameterAfter(HugeArg h, int x)
 {
 	x = x + 1000;

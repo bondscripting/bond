@@ -45,7 +45,7 @@ ulong BitNotul(ulong a)
 
 int Preinc1(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	++a;
 	return a;
 }
@@ -85,7 +85,7 @@ int Preinc5(int *a)
 
 int Postinc1(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	a++;
 	return a;
 }
@@ -125,7 +125,7 @@ int Postinc5(int *a)
 
 int Predec1(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	--a;
 	return a;
 }
@@ -165,7 +165,7 @@ int Predec5(int *a)
 
 int Postdec1(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	a--;
 	return a;
 }
@@ -205,31 +205,31 @@ int Postdec5(int *a)
 
 int PreincParamValue(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	return ++a;
 }
 
 int PostincParamValue(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	return a++;
 }
 
 int PredecParamValue(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	return --a;
 }
 
 int PostdecParamValue(int a)
 {
-	// Should be optimized to an inci instruction with a negative slot index.
+	// Should be optimized to an inci instruction with a negative offset.
 	return a--;
 }
 
 int IncSecondParam(int a, int b)
 {
-	// Should be optimized to inci instructions with a slot index below -1.
+	// Should be optimized to inci instructions with an offset below -8.
 	++b;
 	b++;
 	return b;
@@ -237,26 +237,93 @@ int IncSecondParam(int a, int b)
 
 long PreincLongParam(long a)
 {
-	// Should be optimized to an incl instruction with a negative slot index.
+	// Should be optimized to an incl instruction with a negative offset.
 	++a;
 	return a;
 }
 
 long PostincLongParam(long a)
 {
-	// Should be optimized to an incl instruction with a negative slot index.
+	// Should be optimized to an incl instruction with a negative offset.
 	return a++;
 }
 
 long PredecLongParam(long a)
 {
-	// Should be optimized to an incl instruction with a negative slot index.
+	// Should be optimized to an incl instruction with a negative offset.
 	--a;
 	return a;
 }
 
 long PostdecLongParam(long a)
 {
-	// Should be optimized to an incl instruction with a negative slot index.
+	// Should be optimized to an incl instruction with a negative offset.
 	return a--;
+}
+
+struct IncPair
+{
+	int mX;
+	int mY;
+};
+
+struct IncLong
+{
+	int mA;
+	long mB;
+};
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementLocalMember(int x, int y)
+{
+	// Should be optimized to inci instructions on a member that isn't slot aligned.
+	IncPair p = {};
+	p.mX = x;
+	p.mY = y;
+	const int pre = ++p.mY;
+	if (pre != (y + 1)) return 1;
+	const int post = p.mY--;
+	if (post != (y + 1)) return 2;
+	if (p.mY != y) return 3;
+	const int predec = --p.mY;
+	if (predec != (y - 1)) return 4;
+	const int postinc = p.mY++;
+	if (postinc != (y - 1)) return 5;
+	if (p.mY != y) return 6;
+	if (p.mX != x) return 7;
+	return 0;
+}
+
+int IncrementParamMemberHelper(IncPair a)
+{
+	// Should be optimized to inci instructions on a member of a parameter at a negative offset
+	// that isn't slot aligned.
+	++a.mY;
+	a.mY++;
+	return a.mY;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementParamMember(int x, int y)
+{
+	IncPair p = {};
+	p.mX = x;
+	p.mY = y;
+	if (IncrementParamMemberHelper(p) != (y + 2)) return 1;
+	if ((p.mX != x) || (p.mY != y)) return 2;
+	return 0;
+}
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementLongMember(int a, long b)
+{
+	// Should be optimized to incl instructions.
+	IncLong p = {};
+	p.mA = a;
+	p.mB = b;
+	if (++p.mB != (b + 1)) return 1;
+	if (p.mB-- != (b + 1)) return 2;
+	if (p.mB != b) return 3;
+	if (p.mA != a) return 4;
+	return 0;
 }

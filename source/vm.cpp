@@ -34,7 +34,8 @@ static size_t GetHistogramOperandSize(OpCode opCode)
 		case OC_PARAM_CHAR:
 		case OC_PARAM_UCHAR:
 			return 1;
-		case OC_PARAM_CHAR_CHAR:
+		case OC_PARAM_SHORT_CHAR:
+			return sizeof(Value16) + 1;
 		case OC_PARAM_SHORT:
 		case OC_PARAM_USHORT:
 		case OC_PARAM_INT:
@@ -1306,19 +1307,19 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_INCI:
 			{
-				const int32_t slotIndex = static_cast<int32_t>(static_cast<int8_t>(code[pc]));
-				const uint32_t value = static_cast<uint32_t>(static_cast<int8_t>(code[pc + 1]));
-				pc += 2;
-				*reinterpret_cast<uint32_t *>(fp + (slotIndex * BOND_SLOT_SIZE)) += value;
+				const Value16 offset(code + pc);
+				const uint32_t value = static_cast<uint32_t>(static_cast<int8_t>(code[pc + 2]));
+				pc += 3;
+				*reinterpret_cast<uint32_t *>(fp + offset.mShort) += value;
 			}
 			break;
 
 			case OPCODE_INCL:
 			{
-				const int32_t slotIndex = static_cast<int32_t>(static_cast<int8_t>(code[pc]));
-				const uint64_t value = static_cast<uint64_t>(static_cast<int8_t>(code[pc + 1]));
-				pc += 2;
-				*reinterpret_cast<uint64_t *>(fp + (slotIndex * BOND_SLOT_SIZE)) += value;
+				const Value16 offset(code + pc);
+				const uint64_t value = static_cast<uint64_t>(static_cast<int8_t>(code[pc + 2]));
+				pc += 3;
+				*reinterpret_cast<uint64_t *>(fp + offset.mShort) += value;
 			}
 			break;
 

@@ -199,49 +199,41 @@ static bool IsZeroConstant(const Expression *expression)
 }
 
 
-// Returns whether the expression is the given local variable or parameter.
-static bool IsSymbolReference(const Expression *expression, const Symbol *symbol)
+// Returns whether two expressions accepted by GeneratorCore::IsFrameLocation name the same
+// location: the same variable, the same member of the same location, or the same constant index
+// into the same location.
+static bool IsSameFrameLocation(const Expression *a, const Expression *b)
 {
-	const IdentifierExpression *identifier = CastNode<IdentifierExpression>(expression);
-	return (identifier != nullptr) && (identifier->GetDefinition() == symbol);
-}
-
-
-// Returns whether an assignment has the form 'x = x + c', 'x = c + x' or 'x = x - c', where x is a
-// local variable or parameter and c is an integer constant that an increment instruction can add.
-// Sets delta to the value to add.
-static bool IsSelfIncrement(const Expression *lhs, const Expression *rhs, int64_t &delta)
-{
-	const IdentifierExpression *target = CastNode<IdentifierExpression>(lhs);
-	const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(rhs);
-	if ((target == nullptr) || (binaryExpression == nullptr) || !lhs->GetTypeDescriptor().IsIntegerType())
+	const IdentifierExpression *identifierA = CastNode<IdentifierExpression>(a);
+	const IdentifierExpression *identifierB = CastNode<IdentifierExpression>(b);
+	if ((identifierA != nullptr) || (identifierB != nullptr))
 	{
-		return false;
+		return
+			(identifierA != nullptr) &&
+			(identifierB != nullptr) &&
+			(identifierA->GetDefinition() == identifierB->GetDefinition());
 	}
 
-	const Symbol *symbol = target->GetDefinition();
-	const NamedInitializer *namedInitializer = CastNode<NamedInitializer>(symbol);
-	const bool isLocal =
-		((namedInitializer != nullptr) && (namedInitializer->GetScope() == SCOPE_LOCAL)) ||
-		(CastNode<Parameter>(symbol) != nullptr);
-	if (!isLocal)
+	const MemberExpression *memberA = CastNode<MemberExpression>(a);
+	const MemberExpression *memberB = CastNode<MemberExpression>(b);
+	if ((memberA != nullptr) || (memberB != nullptr))
 	{
-		return false;
+		return
+			(memberA != nullptr) &&
+			(memberB != nullptr) &&
+			(memberA->GetDefinition() == memberB->GetDefinition()) &&
+			IsSameFrameLocation(memberA->GetLhs(), memberB->GetLhs());
 	}
 
-	const Expression *operandL = binaryExpression->GetLhs();
-	const Expression *operandR = binaryExpression->GetRhs();
-	switch (binaryExpression->GetOperator()->GetTokenType())
-	{
-		case Token::OP_PLUS:
-			return
-				(IsSymbolReference(operandL, symbol) && GetIncrementDelta(operandR, false, delta)) ||
-				(IsSymbolReference(operandR, symbol) && GetIncrementDelta(operandL, false, delta));
-		case Token::OP_MINUS:
-			return IsSymbolReference(operandL, symbol) && GetIncrementDelta(operandR, true, delta);
-		default:
-			return false;
-	}
+	const ArraySubscriptExpression *subscriptA = CastNode<ArraySubscriptExpression>(a);
+	const ArraySubscriptExpression *subscriptB = CastNode<ArraySubscriptExpression>(b);
+	return
+		(subscriptA != nullptr) &&
+		(subscriptB != nullptr) &&
+		subscriptA->GetIndex()->GetTypeAndValue().IsValueDefined() &&
+		subscriptB->GetIndex()->GetTypeAndValue().IsValueDefined() &&
+		(subscriptA->GetIndex()->GetTypeAndValue().AsLongValue() == subscriptB->GetIndex()->GetTypeAndValue().AsLongValue()) &&
+		IsSameFrameLocation(subscriptA->GetLhs(), subscriptB->GetLhs());
 }
 
 
@@ -627,7 +619,11 @@ private:
 
 	ValueRef EmitAssignmentOperator(const BinaryExpression *binaryExpression);
 	ValueRef EmitCompoundAssignmentOperator(const BinaryExpression *binaryExpression, const OpCodeSet &opCodeSet);
+	bool IsFrameLocation(const Expression *expression) const;
+	bool IsSelfIncrement(const Expression *lhs, const Expression *rhs, int64_t &delta) const;
 	bool TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor &lhDescriptor, int64_t delta);
+	static bool IsIncrementTarget(const ValueRef &valueRef);
+	void EmitIncrementInstruction(OpCode opCode, int32_t frameOffset, int64_t delta);
 	ValueRef EmitPointerCompoundAssignmentOperator(const Expression *pointerExpression, const Expression *offsetExpression, int sign);
 	ValueRef EmitPointerArithmetic(const Expression *pointerExpression, const Expression *offsetExpression, int sign);
 	ValueRef EmitPointerComparison(const BinaryExpression *binaryExpression, const OpCodeSet &opCodeSet);
@@ -3561,10 +3557,12 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 	ValueRef valueRef;
 
 	// 'x = x + c', 'x = c + x' and 'x = x - c' compile to an increment instruction when possible.
-	// Otherwise the code below traverses the identifier again, which emits nothing for a local.
+	// Otherwise the code below traverses x again. That is correct because traversing a frame
+	// location emits nothing.
 	int64_t delta = 0;
 	if (IsSelfIncrement(lhs, rhs, delta))
 	{
+		const size_t codeSize = GetByteCode().size();
 		auto lhRef = mValueRef.Push();
 		Traverse(lhs);
 		if (TryEmitIncrement(lhRef, lhDescriptor, delta))
@@ -3573,6 +3571,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 				ValueRef::CONTEXT_STACK_VALUE :
 				ValueRef::CONTEXT_NONE);
 		}
+		BOND_ASSERT(GetByteCode().size() == codeSize);
 	}
 
 	const MemberExpression *memberExpression = nullptr;
@@ -3809,31 +3808,124 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 }
 
 
+// Returns whether the expression names a location in the frame that can be traversed without
+// emitting code: a local variable or parameter, a member of such a location accessed with '.', or
+// an element of such an array at a constant index. A '->', a pointer subscript, a variable index,
+// a global, an implicit 'this' member and a native struct member all emit code, so they don't
+// qualify.
+bool GeneratorCore::IsFrameLocation(const Expression *expression) const
+{
+	if (expression->GetTypeAndValue().IsValueDefined())
+	{
+		return false;
+	}
+
+	const IdentifierExpression *identifier = CastNode<IdentifierExpression>(expression);
+	if (identifier != nullptr)
+	{
+		const Symbol *symbol = identifier->GetDefinition();
+		const NamedInitializer *namedInitializer = CastNode<NamedInitializer>(symbol);
+		return
+			((namedInitializer != nullptr) && (namedInitializer->GetScope() == SCOPE_LOCAL)) ||
+			(CastNode<Parameter>(symbol) != nullptr);
+	}
+
+	const MemberExpression *memberExpression = CastNode<MemberExpression>(expression);
+	if (memberExpression != nullptr)
+	{
+		const NamedInitializer *member = CastNode<NamedInitializer>(memberExpression->GetDefinition());
+		return
+			(memberExpression->GetOperator()->GetTokenType() == Token::PERIOD) &&
+			(member != nullptr) &&
+			!member->IsNativeStructMember() &&
+			IsFrameLocation(memberExpression->GetLhs());
+	}
+
+	// The same condition under which EmitPointerArithmetic only adjusts the offset.
+	const ArraySubscriptExpression *subscriptExpression = CastNode<ArraySubscriptExpression>(expression);
+	if (subscriptExpression != nullptr)
+	{
+		const Expression *arrayExpression = subscriptExpression->GetLhs();
+		const TypeDescriptor &arrayDescriptor = arrayExpression->GetTypeDescriptor();
+		const TypeAndValue &indexTav = subscriptExpression->GetIndex()->GetTypeAndValue();
+		if (!arrayDescriptor.IsArrayType() || !indexTav.IsValueDefined())
+		{
+			return false;
+		}
+		const int64_t index = indexTav.AsLongValue();
+		const int64_t elementSize = int64_t(arrayDescriptor.GetDereferencedType().GetSize(mPointerSize));
+		return
+			IsInRange<int32_t>(index) &&
+			IsInRange<int32_t>(index * elementSize) &&
+			IsFrameLocation(arrayExpression);
+	}
+
+	return false;
+}
+
+
+// Returns whether an assignment has the form 'x = x + c', 'x = c + x' or 'x = x - c', where x is an
+// integer frame location (see IsFrameLocation) and c is an integer constant that an increment
+// instruction can add. Sets delta to the value to add.
+bool GeneratorCore::IsSelfIncrement(const Expression *lhs, const Expression *rhs, int64_t &delta) const
+{
+	const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(rhs);
+	if ((binaryExpression == nullptr) || !lhs->GetTypeDescriptor().IsIntegerType() || !IsFrameLocation(lhs))
+	{
+		return false;
+	}
+
+	const Expression *operandL = binaryExpression->GetLhs();
+	const Expression *operandR = binaryExpression->GetRhs();
+	switch (binaryExpression->GetOperator()->GetTokenType())
+	{
+		case Token::OP_PLUS:
+			return
+				(IsSameFrameLocation(operandL, lhs) && GetIncrementDelta(operandR, false, delta)) ||
+				(IsSameFrameLocation(operandR, lhs) && GetIncrementDelta(operandL, false, delta));
+		case Token::OP_MINUS:
+			return IsSameFrameLocation(operandL, lhs) && GetIncrementDelta(operandR, true, delta);
+		default:
+			return false;
+	}
+}
+
+
 bool GeneratorCore::TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor &lhDescriptor, int64_t delta)
 {
-	// The increment instruction adds a signed 8-bit constant to a slot-aligned local addressed by a
-	// signed 8-bit slot index.
-	const int32_t frameOffset = lhRef.mOffset;
-	const int32_t slotIndex = frameOffset / BOND_SLOT_SIZE;
-	if ((lhRef.mContext != ValueRef::CONTEXT_FP_INDIRECT) ||
-	    !IsInRange<int8_t>(slotIndex) ||
-	    ((frameOffset % BOND_SLOT_SIZE) != 0) ||
+	if (!IsIncrementTarget(lhRef) ||
 	    !lhDescriptor.IsLeast32IntegerType() ||
 	    !IsInRange<int8_t>(delta))
 	{
 		return false;
 	}
 
-	EmitOpCode(INC_OPCODES.GetOpCode(lhDescriptor));
-	ByteCode &byteCode = GetByteCode();
-	byteCode.push_back(uint8_t(slotIndex));
-	byteCode.push_back(uint8_t(delta));
+	EmitIncrementInstruction(INC_OPCODES.GetOpCode(lhDescriptor), lhRef.mOffset, delta);
 
 	if (GetEmitOptionalTemporaries())
 	{
 		EmitPushValueRef(lhRef, lhDescriptor);
 	}
 	return true;
+}
+
+
+// Returns whether an increment instruction can address the value directly. Its operand is a signed
+// 16-bit byte offset from the frame pointer, like that of push32, so it reaches any frame location
+// that a push reaches: a variable, a struct member, or an array element at a constant index.
+bool GeneratorCore::IsIncrementTarget(const ValueRef &valueRef)
+{
+	return
+		(valueRef.mContext == ValueRef::CONTEXT_FP_INDIRECT) &&
+		IsInRange<int16_t>(valueRef.mOffset);
+}
+
+
+void GeneratorCore::EmitIncrementInstruction(OpCode opCode, int32_t frameOffset, int64_t delta)
+{
+	EmitOpCode(opCode);
+	EmitValue16(Value16(frameOffset));
+	GetByteCode().push_back(uint8_t(delta));
 }
 
 
@@ -3848,18 +3940,12 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 	auto pointerRef = mValueRef.Push();
 	Traverse(pointerExpression);
 	const int32_t frameOffset = pointerRef.GetValue().mOffset;
-	const int32_t slotIndex = frameOffset / BOND_SLOT_SIZE;
 
-	if ((pointerRef.GetValue().mContext == ValueRef::CONTEXT_FP_INDIRECT) &&
-	    IsInRange<int8_t>(slotIndex) &&
-	    ((frameOffset % BOND_SLOT_SIZE) == 0) &&
+	if (IsIncrementTarget(pointerRef.GetValue()) &&
 	    offsetTav.IsValueDefined() &&
 	    IsInRange<int8_t>(offset))
 	{
-		EmitOpCode(INC_OPCODES.GetPointerOpCode(mPointerSize));
-		ByteCode &byteCode = GetByteCode();
-		byteCode.push_back(uint8_t(slotIndex));
-		byteCode.push_back(uint8_t(offset));
+		EmitIncrementInstruction(INC_OPCODES.GetPointerOpCode(mPointerSize), frameOffset, offset);
 
 		if (GetEmitOptionalTemporaries())
 		{
@@ -4092,14 +4178,10 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 	auto operandRef = mValueRef.Push();
 	Traverse(operand);
 	const int32_t frameOffset = operandRef.GetValue().mOffset;
-	const int32_t slotIndex = frameOffset / BOND_SLOT_SIZE;
 
-	if ((operandRef.GetValue().mContext == ValueRef::CONTEXT_FP_INDIRECT) &&
-	    IsInRange<int8_t>(slotIndex) &&
-	    ((frameOffset % BOND_SLOT_SIZE) == 0) &&
+	if (IsIncrementTarget(operandRef.GetValue()) &&
 	    IsInRange<int8_t>(pointerOffset))
 	{
-		ByteCode &byteCode = GetByteCode();
 		if (Is64BitPointer())
 		{
 			if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
@@ -4107,9 +4189,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 				EmitPushFramePointerIndirectValue64(frameOffset);
 			}
 
-			EmitOpCode(OPCODE_INCL);
-			byteCode.push_back(uint8_t(slotIndex));
-			byteCode.push_back(uint8_t(pointerOffset));
+			EmitIncrementInstruction(OPCODE_INCL, frameOffset, pointerOffset);
 
 			if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 			{
@@ -4123,9 +4203,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 				EmitPushFramePointerIndirectValue32(frameOffset);
 			}
 
-			EmitOpCode(OPCODE_INCI);
-			byteCode.push_back(uint8_t(slotIndex));
-			byteCode.push_back(uint8_t(pointerOffset));
+			EmitIncrementInstruction(OPCODE_INCI, frameOffset, pointerOffset);
 
 			if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 			{
@@ -4205,12 +4283,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 
 	auto operandRef = mValueRef.Push();
 	Traverse(operand);
-	const int32_t frameOffset = operandRef.GetValue().mOffset;
-	const int32_t slotIndex = frameOffset / BOND_SLOT_SIZE;
-
-	if ((operandRef.GetValue().mContext == ValueRef::CONTEXT_FP_INDIRECT) &&
-	    IsInRange<int8_t>(slotIndex) &&
-	    ((frameOffset % BOND_SLOT_SIZE) == 0) &&
+	if (IsIncrementTarget(operandRef.GetValue()) &&
 	    operandDescriptor.IsLeast32IntegerType())
 	{
 		if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
@@ -4218,9 +4291,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 			EmitPushValueRef(operandRef, operandDescriptor);
 		}
 
-		EmitOpCode(INC_OPCODES.GetOpCode(intermediateDescriptor));
-		GetByteCode().push_back(uint8_t(slotIndex));
-		GetByteCode().push_back(uint8_t(sign));
+		EmitIncrementInstruction(INC_OPCODES.GetOpCode(intermediateDescriptor), operandRef.GetValue().mOffset, sign);
 
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 		{

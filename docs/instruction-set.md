@@ -121,7 +121,7 @@ value* for values on the operand stack.
 | *(none)* | 0 | The instruction has no operands. |
 | `char` | 1 | Signed 8-bit immediate. |
 | `uchar` | 1 | Unsigned 8-bit immediate. |
-| `char, char` | 2 | Two signed 8-bit immediates. Used only by [`inci`/`incl`](#inci-incl). |
+| `short, char` | 3 | A signed 16-bit immediate followed by a signed 8-bit immediate. Used only by [`inci`/`incl`](#inci-incl). |
 | `short` | 2 | Signed 16-bit immediate. |
 | `ushort` | 2 | Unsigned 16-bit immediate. |
 | `int index` | 2 | Unsigned 16-bit index into the function's **value32 table**. The entry is read as a signed 32-bit integer. |
@@ -826,26 +826,30 @@ fit in a `short`, the compiler emits `subi`/`subl` followed by `divi`/`divl` ins
 <a id="inci-incl"></a>
 #### `inci`, `incl`
 
-Add a small constant to a slot in the frame, without touching the operand stack.
+Add a small constant to a value in the frame, without touching the operand stack.
 
 | | |
 |---|---|
-| **Format** | `inci slot:char, delta:char` · `incl slot:char, delta:char` |
-| **Operands** | `slot`: the signed slot index relative to `fp`. The value is at `fp + 8 × slot`, so non-negative slots are locals and negative slots are parameters (`−1` is parameter slot 0). `delta`: the signed amount to add. |
+| **Format** | `inci offset:short, delta:char` · `incl offset:short, delta:char` |
+| **Operands** | `offset`: the signed byte offset of the value from `fp`, as in [`push32`](#push32). Non-negative offsets are locals and negative offsets are parameters. `delta`: the signed amount to add. |
 | **Stack** | `... → ...` |
 
-`inci` adds the sign-extended `delta` to the 32-bit integer in the slot, and `incl` adds it to the
-64-bit integer. Both wrap modulo 2³² or 2⁶⁴.
+`inci` adds the sign-extended `delta` to the 32-bit integer at `fp + offset`, and `incl` adds it to
+the 64-bit integer there. Both wrap modulo 2³² or 2⁶⁴, and both write exactly 4 or 8 bytes.
 
-The compiler uses these instructions for `++`, `--`, and `+=`/`-=` by a constant, applied to a
-32-bit or 64-bit integer or pointer variable that starts on a slot boundary of the frame. The
-amount added (scaled by the element size for pointers) must fit in a `char`. When the value of the
-expression is needed, the compiler pushes the variable before (postfix) or after (prefix) the
-increment:
+The compiler uses these instructions for `++`, `--`, `+=`/`-=` by a constant and `x = x ± c`,
+applied to a 32-bit or 64-bit integer (or, except for `x = x ± c`, a pointer) in the frame at an
+offset that fits in a `short`: a variable, a member accessed with `.`, or an array element at a
+constant index. The amount added (scaled by the element size for pointers) must fit in a
+`char`. When the value of the expression is needed, the compiler pushes the value before (postfix)
+or after (prefix) the increment:
 
 ```
-// for (int i = 0; i < 10; ++i) ...    (i is local slot 1)
-    15: inci        1, 1
+// for (int i = 0; i < 10; ++i) ...    (i is the local at fp + 8)
+    15: inci        8, 1
+
+// ++p.mY, where p is a local struct { int mX; int mY; } at fp + 0
+    20: inci        4, 1
 ```
 
 ---
@@ -1586,8 +1590,8 @@ described in the instruction's entry. Values 230 to 255 are unassigned.
 | 129 | 0x81 | `ptroffi` | short | 3 | −1 |
 | 130 | 0x82 | `ptroffl` | short | 3 | −1 |
 | 131 | 0x83 | `ptrdiff` | short | 3 | −1 |
-| 132 | 0x84 | `inci` | char, char | 3 | 0 |
-| 133 | 0x85 | `incl` | char, char | 3 | 0 |
+| 132 | 0x84 | `inci` | short, char | 4 | 0 |
+| 133 | 0x85 | `incl` | short, char | 4 | 0 |
 | 134 | 0x86 | `addi` | — | 1 | −1 |
 | 135 | 0x87 | `addl` | — | 1 | −1 |
 | 136 | 0x88 | `addf` | — | 1 | −1 |

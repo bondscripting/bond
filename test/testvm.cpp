@@ -524,6 +524,11 @@ DEFINE_VM_TEST(UnaryOperators, "scripts/vm_UnaryOperators.bond")
 	VALIDATE_FUNCTION_CALL(int64_t, "PostincLongParam", int64_t(5) << 40, int64_t(5) << 40);
 	VALIDATE_FUNCTION_CALL(int64_t, "PredecLongParam", (int64_t(5) << 40) - 1, int64_t(5) << 40);
 	VALIDATE_FUNCTION_CALL(int64_t, "PostdecLongParam", int64_t(5) << 40, int64_t(5) << 40);
+
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementLocalMember", int32_t(0), int32_t(-17), int32_t(39));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementLocalMember", int32_t(0), int32_t(5), int32_t(BOND_INT_MAX));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementParamMember", int32_t(0), int32_t(-17), int32_t(39));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementLongMember", int32_t(0), int32_t(-17), int64_t(5) << 40);
 }
 
 
@@ -1075,6 +1080,7 @@ DEFINE_VM_TEST(Pointers, "scripts/vm_Pointers.bond")
 	VALIDATE_FUNCTION_CALL(const void *, "SubFromPointerParam", &oneD[2], &oneD[4]);
 	VALIDATE_FUNCTION_CALL(const void *, "PredecLocalPointer", &oneD[3], &oneD[4]);
 	VALIDATE_FUNCTION_CALL(const void *, "PostdecLocalPointer", &oneD[3], &oneD[4]);
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementPointerMember", int32_t(0));
 
 	const int32_t *oneDPtr = &oneD[4];
 	VALIDATE_FUNCTION_CALL(const void *, "PredecIndirectPointer", &oneD[3], &oneDPtr);
@@ -1296,6 +1302,14 @@ DEFINE_VM_TEST(CompoundAssignmentOperators, "scripts/vm_CompoundAssignmentOperat
 	VALIDATE_FUNCTION_CALL(int32_t, "SubFromParamValue", int32_t(-10), int32_t(-3));
 	VALIDATE_FUNCTION_CALL(int64_t, "AddToLongParam", (int64_t(3) << 40) + 100, int64_t(3) << 40);
 	VALIDATE_FUNCTION_CALL(int64_t, "SubFromLongParamValue", (int64_t(3) << 40) - 100, int32_t(1), int64_t(3) << 40);
+
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementArrayElement", int32_t(0), int32_t(-13));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementCharElement", int32_t(0), int32_t(50));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementCharElement", int32_t(0), int32_t(126));
+	VALIDATE_FUNCTION_CALL(int32_t, "IncrementFarLocal", int32_t(0), int32_t(-13));
+	VALIDATE_FUNCTION_CALL(int32_t, "SelfIncrementFrameLocations", int32_t(0), int32_t(-13));
+	VALIDATE_FUNCTION_CALL(int32_t, "SelfIncrementFrameLocations", int32_t(0), int32_t(BOND_INT_MAX));
+	VALIDATE_FUNCTION_CALL(int32_t, "SelfIncrementFallbacks", int32_t(0), int32_t(-13));
 }
 
 
@@ -2138,6 +2152,7 @@ DEFINE_VM_TEST(FarFrameOffsets, "scripts/vm_FarFrameOffsets.bond")
 	VALIDATE_FUNCTION_CALL(int32_t, "FarAddressOf", int32_t(42), int32_t(21));
 	VALIDATE_FUNCTION_CALL(int32_t, "FarPointer", int32_t(136423), int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "FarStructMembers", int32_t(91818), int32_t(3));
+	VALIDATE_FUNCTION_CALL(int32_t, "FarSelfIncrement", int32_t(702), int32_t(5));
 	VALIDATE_FUNCTION_CALL(int32_t, "FarParameters", int32_t(10281028), int32_t(5));
 }
 

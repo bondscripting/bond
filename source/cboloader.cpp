@@ -302,8 +302,8 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 				case OC_PARAM_UCHAR:
 					++code;
 					break;
-				case OC_PARAM_CHAR_CHAR:
-					code += 2;
+				case OC_PARAM_SHORT_CHAR:
+					code += sizeof(Value16) + 1;
 					break;
 				case OC_PARAM_SHORT:
 				case OC_PARAM_USHORT:

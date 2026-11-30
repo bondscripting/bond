@@ -178,20 +178,20 @@ DEFINE_TEST(LoopInversion)
 {
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; while (i < n) { ++i; } return i; }",
-		"     2: goto        3 (8)\n"
+		"     2: goto        4 (9)\n"
 		"     5: inci        0, 1\n"
-		"     8: push32_l0   \n"
-		"     9: push32_p0   \n"
-		"    10: iflti       -8 (5)\n");
+		"     9: push32_l0   \n"
+		"    10: push32_p0   \n"
+		"    11: iflti       -9 (5)\n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; for (int j = 0; j < n; ++j) { ++i; } return i; }",
-		"     4: goto        6 (13)\n"
+		"     4: goto        8 (15)\n"
 		"     7: inci        0, 1\n"
-		"    10: inci        1, 1\n"
-		"    13: push32_l1   \n"
-		"    14: push32_p0   \n"
-		"    15: iflti       -11 (7)\n");
+		"    11: inci        8, 1\n"
+		"    15: push32_l1   \n"
+		"    16: push32_p0   \n"
+		"    17: iflti       -13 (7)\n");
 }
 
 
@@ -213,15 +213,15 @@ DEFINE_TEST(ConstantLoopConditions)
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = n; for (i += 5; false; ++i) { i += 2; } return i; }",
 		"     2: inci        0, 5\n"
-		"     5: push32_l0   \n"
-		"     6: return32    \n");
+		"     6: push32_l0   \n"
+		"     7: return32    \n");
 
 	// A constant false do loop runs its body once, without a branch.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; do { ++i; } while (false); return i; }",
 		"     2: inci        0, 1\n"
-		"     5: push32_l0   \n"
-		"     6: return32    \n");
+		"     6: push32_l0   \n"
+		"     7: return32    \n");
 }
 
 
@@ -230,14 +230,14 @@ DEFINE_TEST(ConditionalBreakAndContinue)
 {
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; while (true) { if (i >= n) break; ++i; } return i; }",
-		"     4: ifgei       6 (13)\n"
+		"     4: ifgei       7 (14)\n"
 		"     7: inci        0, 1\n"
-		"    10: goto        -11 (2)\n"
-		"    13: push32_l0   \n");
+		"    11: goto        -12 (2)\n"
+		"    14: push32_l0   \n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; while (true) { if (!(i < n)) { break; } ++i; } return i; }",
-		"     4: ifgei       6 (13)\n");
+		"     4: ifgei       7 (14)\n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int s = 0; for (int i = 0; i < n; ++i) { if (i == 2) continue; s += i; } return s; }",
@@ -246,7 +246,7 @@ DEFINE_TEST(ConditionalBreakAndContinue)
 		"    13: push32_l1   \n"
 		"    14: addi        \n"
 		"    15: pop32_l0    \n"
-		"    16: inci        1, 1\n");
+		"    16: inci        8, 1\n");
 }
 
 
@@ -256,11 +256,11 @@ DEFINE_TEST(TailBreakLoops)
 {
 	const char *const expected =
 		"     2: inci        0, 1\n"
-		"     5: push32_l0   \n"
-		"     6: push32_p0   \n"
-		"     7: iflti       -8 (2)\n"
-		"    10: push32_l0   \n"
-		"    11: return32    \n";
+		"     6: push32_l0   \n"
+		"     7: push32_p0   \n"
+		"     8: iflti       -9 (2)\n"
+		"    11: push32_l0   \n"
+		"    12: return32    \n";
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; while (true) { ++i; if (i >= n) break; } return i; }",
@@ -281,14 +281,14 @@ DEFINE_TEST(TailBreakLoops)
 	// Continue jumps to the start, and each operand of '&&' branches to the start when false.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n, int m) { int i = 0; while (true) { ++i; if (i % 2 == 0) continue; if ((i >= n) && (i >= m)) break; } return i; }",
-		"     8: ifzi        -9 (2)\n"
-		"    11: push32_l0   \n"
-		"    12: push32_p0   \n"
-		"    13: iflti       -14 (2)\n"
-		"    16: push32_l0   \n"
-		"    17: push32_p1   \n"
-		"    18: iflti       -19 (2)\n"
-		"    21: push32_l0   \n");
+		"     9: ifzi        -10 (2)\n"
+		"    12: push32_l0   \n"
+		"    13: push32_p0   \n"
+		"    14: iflti       -15 (2)\n"
+		"    17: push32_l0   \n"
+		"    18: push32_p1   \n"
+		"    19: iflti       -20 (2)\n"
+		"    22: push32_l0   \n");
 
 	// A 64-bit tail condition tests all 64 bits.
 	ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -322,19 +322,20 @@ DEFINE_TEST(TailBreakLoops)
 }
 
 
-// 'x = x + c', 'x = c + x' and 'x = x - c' on a 32 or 64-bit local use an increment instruction when
-// the constant fits in 8 bits.
+// 'x = x + c', 'x = c + x' and 'x = x - c' on a 32 or 64-bit frame location use an increment
+// instruction when the constant fits in 8 bits. The location may be a local or parameter, a member
+// of one, or an element of a frame array at a constant index.
 DEFINE_TEST(AssignmentIncrement)
 {
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = n; i = i + 1; i = 2 + i; i = i - 3; return i; }",
 		"     2: inci        0, 1\n"
-		"     5: inci        0, 2\n"
-		"     8: inci        0, -3\n");
+		"     6: inci        0, 2\n"
+		"    10: inci        0, -3\n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"long F(long n) { n = n - 128; return n; }",
-		"     0: incl        -1, -128\n");
+		"     0: incl        -8, -128\n");
 
 	ASSERT_DISASSEMBLY_NOT_CONTAINS(
 		"int F(int n) { n = n + 128; n = n - (-128); return n; }",
@@ -347,6 +348,109 @@ DEFINE_TEST(AssignmentIncrement)
 	ASSERT_DISASSEMBLY_NOT_CONTAINS(
 		"int F(char c) { c = cast<char>(c + 1); return c; }",
 		"inci");
+
+	const char *const localMember = "struct V { int mX; int mY; }; void F() { V v = {}; v.mY = v.mY + 1; v.mY = 2 + v.mY; }";
+	ASSERT_DISASSEMBLY_CONTAINS(localMember, ": inci        4, 1\n");
+	ASSERT_DISASSEMBLY_CONTAINS(localMember, ": inci        4, 2\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct V { int mX; int mY; }; int F(V a) { a.mY = a.mY - 3; return a.mY; }",
+		"     0: inci        -4, -3\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"void F() { int[8] counts = {}; counts[3] = counts[3] - 1; }",
+		": inci        12, -1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct V { int mX; int mY; }; struct O { int mA; V mIn; }; void F() { O o = {}; o.mIn.mY = o.mIn.mY + 1; }",
+		": inci        8, 1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct H { int mA; int[4] mVals; }; void F() { H h = {}; h.mVals[2] = h.mVals[2] + 1; }",
+		": inci        12, 1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"void F() { int[2][3] m = {}; m[1][2] = m[1][2] + 1; }",
+		": inci        20, 1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct L { int mA; long mB; }; void F() { L l = {}; l.mB = l.mB - 5; }",
+		": incl        8, -5\n");
+
+	// Different locations, and locations that are reached through code or beyond the reach of an
+	// increment instruction, don't use one.
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"struct V { int mX; int mY; }; void F() { V v = {}; v.mY = v.mX + 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F() { int[8] counts = {}; counts[3] = counts[4] + 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"struct V { int mX; int mY; }; void F(V *p) { p->mY = p->mY + 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F(int *p) { p[2] = p[2] + 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F(int i) { int[8] counts = {}; counts[i] = counts[i] + 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"struct C { int mCount; void Bump() { mCount = mCount + 1; this->mCount = this->mCount + 1; } };",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F() { int[9000] big = {}; big[8999] = big[8999] + 1; }",
+		": inc");
+}
+
+
+// Increment instructions address any 32 or 64-bit frame location by its byte offset: struct
+// members and constant-index array elements, including those that don't start on a slot boundary.
+DEFINE_TEST(IncrementFrameLocations)
+{
+	const char *const localMember = "struct V { int mX; int mY; }; void F() { V v = {}; ++v.mY; v.mY -= 2; }";
+	ASSERT_DISASSEMBLY_CONTAINS(localMember, ": inci        4, 1\n");
+	ASSERT_DISASSEMBLY_CONTAINS(localMember, ": inci        4, -2\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct V { int mX; int mY; }; int F(V a) { a.mY += 3; return a.mY; }",
+		"     0: inci        -4, 3\n");
+
+	const char *const localArray = "void F() { int[8] counts = {}; ++counts[3]; counts[5]--; }";
+	ASSERT_DISASSEMBLY_CONTAINS(localArray, ": inci        12, 1\n");
+	ASSERT_DISASSEMBLY_CONTAINS(localArray, ": inci        20, -1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct L { int mA; long mB; }; void F() { L l = {}; ++l.mB; }",
+		": incl        8, 1\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"void F() { int[8000] big = {}; ++big[7999]; }",
+		": inci        31996, 1\n");
+
+	const char *const pointerMember = "struct Q { int mA; int *mP; }; void F() { Q q = {}; ++q.mP; q.mP += 2; }";
+	ASSERT_DISASSEMBLY_CONTAINS_P(pointerMember, ": inci        4, 4\n", Bond::POINTER_32BIT);
+	ASSERT_DISASSEMBLY_CONTAINS_P(pointerMember, ": inci        4, 8\n", Bond::POINTER_32BIT);
+	ASSERT_DISASSEMBLY_CONTAINS_P(pointerMember, ": incl        8, 4\n", Bond::POINTER_64BIT);
+	ASSERT_DISASSEMBLY_CONTAINS_P(pointerMember, ": incl        8, 8\n", Bond::POINTER_64BIT);
+
+	// Narrow locations and locations beyond the reach of a 16-bit offset fall back.
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F() { char[4] cs = {}; ++cs[2]; cs[1] += 1; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"struct S { short mA; short mB; int mC; }; void F() { S s = {}; ++s.mB; }",
+		": inc");
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS(
+		"void F() { int[9000] big = {}; ++big[8999]; big[8998] += 1; }",
+		": inc");
 }
 
 
@@ -1286,6 +1390,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(ConditionalBreakAndContinue)        \
   TEST_ITEM(TailBreakLoops)                     \
   TEST_ITEM(AssignmentIncrement)                \
+  TEST_ITEM(IncrementFrameLocations)            \
   TEST_ITEM(GotoToReturn)                       \
   TEST_ITEM(DeadJumpElimination)                \
   TEST_ITEM(TruthTestAgainstZero)               \

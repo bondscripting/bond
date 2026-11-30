@@ -231,11 +231,11 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 			case OC_PARAM_UCHAR:
 				mOutStream.Print("%" BOND_PRIu32, uint32_t(mCboStream.Read()));
 				break;
-			case OC_PARAM_CHAR_CHAR:
+			case OC_PARAM_SHORT_CHAR:
 			{
-				const int32_t slotIndex = int32_t(int8_t(mCboStream.Read()));
+				const int32_t offset = int32_t(ReadValue16().mShort);
 				const int32_t value = int32_t(int8_t(mCboStream.Read()));
-				mOutStream.Print("%" BOND_PRId32 ", %" BOND_PRId32, slotIndex, value);
+				mOutStream.Print("%" BOND_PRId32 ", %" BOND_PRId32, offset, value);
 			}
 				break;
 			case OC_PARAM_SHORT:

@@ -83,40 +83,40 @@ int LargeStructPointerDifference(const LargeStruct *a, const LargeStruct *b)
 
 const int *PreincPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	++a;
 	return a;
 }
 
 const int *PostincPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	return a++;
 }
 
 const int *PredecPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	--a;
 	return a;
 }
 
 const int *PostdecPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	return a--;
 }
 
 const int *AddToPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	a += 2;
 	return a;
 }
 
 const int *SubFromPointerParam(const int *a)
 {
-	// Should be optimized to an inci/incl instruction with a negative slot index.
+	// Should be optimized to an inci/incl instruction with a negative offset.
 	a -= 2;
 	return a;
 }
@@ -137,6 +137,31 @@ const int *PostdecLocalPointer(const int *a)
 	const int *c = a;
 	c--;
 	return c;
+}
+
+struct IncPointerHolder
+{
+	int mA;
+	const int *mP;
+};
+
+// Returns 0 on success, or the number of the first failed check.
+int IncrementPointerMember()
+{
+	// Should be optimized to inci/incl instructions on a pointer member of a local struct.
+	const int[6] values = {10, 11, 12, 13, 14, 15};
+	IncPointerHolder h = {};
+	h.mA = 7;
+	h.mP = &values[0];
+	if (*(++h.mP) != 11) return 1;
+	h.mP += 2;
+	if (*h.mP != 13) return 2;
+	if (*(h.mP++) != 13) return 3;
+	h.mP -= 1;
+	if (*(h.mP--) != 13) return 4;
+	if (*h.mP != 12) return 5;
+	if (h.mA != 7) return 6;
+	return 0;
 }
 
 const int *PredecIndirectPointer(const int **a)
