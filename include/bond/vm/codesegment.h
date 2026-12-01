@@ -98,14 +98,16 @@ struct ReturnSignature
 /// \brief An entry of a function's extended instruction table, executed by the ext instruction.
 ///
 /// It holds an instruction whose operand doesn't fit in its normal encoding: a branch whose offset
-/// doesn't fit in 16 bits, or a loadfp whose frame offset doesn't. See IsExtOpCode.
+/// doesn't fit in 16 bits, a loadfp whose frame offset doesn't, or a loadmem, memcopy, memzero or
+/// returnmem whose size doesn't fit in an unsigned 16-bit value. See IsExtOpCode.
 struct ExtEntry
 {
 	/// \brief The opcode of the instruction to execute.
 	uint32_t mOpCode;
 
 	/// \brief The operand of the instruction. For a branch, it is the offset relative to the end
-	/// of the ext instruction.
+	/// of the ext instruction. For loadmem, memcopy, memzero and returnmem, it is the size in
+	/// bytes, read as an unsigned 32-bit value.
 	int32_t mOperand;
 };
 

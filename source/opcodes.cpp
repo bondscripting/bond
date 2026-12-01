@@ -81,8 +81,22 @@ int32_t GetStackDelta(OpCode opCode)
 
 bool IsExtOpCode(uint32_t opCode)
 {
-	return (opCode < uint32_t(OPCODE_MAX)) &&
-		((GetOpCodeParamType(OpCode(opCode)) == OC_PARAM_OFF16) || (opCode == uint32_t(OPCODE_LOADFP)));
+	if (opCode >= uint32_t(OPCODE_MAX))
+	{
+		return false;
+	}
+
+	switch (OpCode(opCode))
+	{
+		case OPCODE_LOADFP:
+		case OPCODE_LOADMEM:
+		case OPCODE_MEMCOPY:
+		case OPCODE_MEMZERO:
+		case OPCODE_RETURNMEM:
+			return true;
+		default:
+			return GetOpCodeParamType(OpCode(opCode)) == OC_PARAM_OFF16;
+	}
 }
 
 }

@@ -1379,6 +1379,37 @@ DEFINE_TEST(FarBranches)
 }
 
 
+DEFINE_TEST(FarMemSizes)
+{
+	// loadmem, memcopy, memzero and returnmem encode the size as a ushort. A larger size is an ext
+	// instruction whose table entry holds the 32-bit size.
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct Big { char[65540] b; };"
+		"void F(Big *a, Big *b) { *a = *b; }",
+		"ext         memcopy 65540\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct Big { char[65540] b; };"
+		"int G(Big b) { return b.b[0]; }"
+		"int F(Big *p) { return G(*p); }",
+		"ext         loadmem 65540\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"struct Big { char[65540] b; };"
+		"Big F(Big *p) { return *p; }",
+		"ext         returnmem 65540\n");
+
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"int F() { char[65536] a = {}; return a[0]; }",
+		"ext         memzero 65536\n");
+
+	// The largest size that fits in the short form.
+	ASSERT_DISASSEMBLY_CONTAINS(
+		"int F() { char[65535] a = {}; return a[0]; }",
+		"memzero     65535\n");
+}
+
+
 #define TEST_ITEMS                              \
   TEST_ITEM(ShortUtf8String)                    \
   TEST_ITEM(AbbreviatedUtf8String)              \
@@ -1402,5 +1433,6 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(OffsetStores)                       \
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(FarBranches)                        \
+  TEST_ITEM(FarMemSizes)                        \
 
 RUN_TESTS(Disassembler, TEST_ITEMS)

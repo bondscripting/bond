@@ -38,7 +38,6 @@ static size_t GetHistogramOperandSize(OpCode opCode)
 			return sizeof(Value16) + 1;
 		case OC_PARAM_SHORT:
 		case OC_PARAM_USHORT:
-		case OC_PARAM_INT:
 		case OC_PARAM_VAL32:
 		case OC_PARAM_VAL64:
 		case OC_PARAM_OFF16:
@@ -641,8 +640,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOADMEM:
 			{
-				const Value16 memSizeIndex(code + pc);
-				const size_t memSize = size_t(value32Table[memSizeIndex.mUShort].mInt);
+				const size_t memSize = size_t(Value16(code + pc).mUShort);
 				const void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				memcpy(sp - BOND_SLOT_SIZE, address, memSize);
 				pc += sizeof(Value16);
@@ -1024,8 +1022,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_MEMCOPY:
 			{
-				const Value16 memSizeIndex(code + pc);
-				const size_t memSize = size_t(value32Table[memSizeIndex.mUShort].mInt);
+				const size_t memSize = size_t(Value16(code + pc).mUShort);
 				const void *sourceAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				void *destAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
 				memcpy(destAddress, sourceAddress, memSize);
@@ -1036,8 +1033,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_MEMZERO:
 			{
-				const Value16 memSizeIndex(code + pc);
-				const size_t memSize = size_t(value32Table[memSizeIndex.mUShort].mInt);
+				const size_t memSize = size_t(Value16(code + pc).mUShort);
 				void *destAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				memset(destAddress, 0, memSize);
 				pc += sizeof(Value16);
@@ -2259,8 +2255,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_RETURNMEM:
 			{
-				const Value16 memSizeIndex(code + pc);
-				const int32_t memSize = value32Table[memSizeIndex.mUShort].mInt;
+				const size_t memSize = size_t(Value16(code + pc).mUShort);
 				const void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				memcpy(frame.mReturnPointer, address, memSize);
 			}
@@ -2272,7 +2267,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				pc += sizeof(Value16);
 				const Function &function = *frame.mFunction;
 				BOND_ASSERT(extIndex.mUShort < function.mExtCount);
-				const ExtResult result = ExecuteExtInstruction(function.mExtTable[extIndex.mUShort], pc, sp, fp);
+				const ExtEntry &entry = function.mExtTable[extIndex.mUShort];
+				const ExtResult result = ExecuteExtInstruction(entry, pc, sp, fp, frame.mReturnPointer);
+				if (entry.mOpCode == OPCODE_RETURNMEM)
+				{
+					return;
+				}
 				pc = result.mPc;
 				sp = result.mSp;
 			}
@@ -2288,8 +2288,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 // Executes an entry of a function's extended instruction table: an instruction whose operand
 // doesn't fit in its normal encoding. It is rarely executed, so it is kept out of the dispatch loop
 // of ExecuteScriptFunction. The pc is just past the ext instruction, which is where a branch offset
-// is relative to. The semantics match those of the short instructions in ExecuteScriptFunction.
-BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, size_t pc, uint8_t *sp, uint8_t *fp)
+// is relative to. The semantics match those of the short instructions in ExecuteScriptFunction. The
+// caller returns from the function after a returnmem.
+BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, size_t pc, uint8_t *sp, uint8_t *fp, uint8_t *returnPointer)
 {
 	const int32_t operand = entry.mOperand;
 	switch (entry.mOpCode)
@@ -2298,6 +2299,42 @@ BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, siz
 		{
 			*reinterpret_cast<uint8_t **>(sp) = fp + operand;
 			sp += BOND_SLOT_SIZE;
+		}
+		break;
+
+		case OPCODE_LOADMEM:
+		{
+			const size_t memSize = size_t(uint32_t(operand));
+			const void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+			memcpy(sp - BOND_SLOT_SIZE, address, memSize);
+			sp = AlignPointerUp(sp - BOND_SLOT_SIZE + memSize, BOND_SLOT_SIZE);
+		}
+		break;
+
+		case OPCODE_MEMCOPY:
+		{
+			const size_t memSize = size_t(uint32_t(operand));
+			const void *sourceAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+			void *destAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
+			memcpy(destAddress, sourceAddress, memSize);
+			sp -= 2 * BOND_SLOT_SIZE;
+		}
+		break;
+
+		case OPCODE_MEMZERO:
+		{
+			const size_t memSize = size_t(uint32_t(operand));
+			void *destAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+			memset(destAddress, 0, memSize);
+			sp -= BOND_SLOT_SIZE;
+		}
+		break;
+
+		case OPCODE_RETURNMEM:
+		{
+			const size_t memSize = size_t(uint32_t(operand));
+			const void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+			memcpy(returnPointer, address, memSize);
 		}
 		break;
 

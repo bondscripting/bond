@@ -267,3 +267,48 @@ int FarParameters(int x)
 	HugeArg h = {};
 	return (FarParameterAfter(h, x) * 10000) + FarParameterBefore(x, h);
 }
+
+
+// Sizes beyond the uint16 range. loadmem, memcopy, memzero and returnmem are ext instructions. The
+// VM stack holds at most one such struct at a time.
+struct FarSize
+{
+	char[65540] b;
+};
+
+
+void FarSizeCopy(FarSize *dest, FarSize *source)
+{
+	*dest = *source;
+}
+
+
+void FarSizeZero(FarSize *dest)
+{
+	FarSize s = {};
+	*dest = s;
+}
+
+
+int FarSizeTake(FarSize s)
+{
+	return (s.b[0] * 100) + s.b[65539];
+}
+
+
+int FarSizePass(FarSize *source)
+{
+	return FarSizeTake(*source);
+}
+
+
+FarSize FarSizeReturn(FarSize *source)
+{
+	return *source;
+}
+
+
+void FarSizeReturnInto(FarSize *dest, FarSize *source)
+{
+	*dest = FarSizeReturn(source);
+}

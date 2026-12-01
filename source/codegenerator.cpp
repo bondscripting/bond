@@ -651,6 +651,8 @@ private:
 	void EmitBinaryOpCode(const Expression *expression, OpCode opCode);
 
 	void EmitOpCodeWithOffset(OpCode opCode, int32_t offset);
+	void EmitOpCodeWithSize(OpCode opCode, uint32_t size);
+	void EmitExtInstruction(OpCode opCode, int32_t operand);
 	void EmitOpCode(OpCode opCode);
 	void EmitQualifiedName(const Symbol *symbol, const char *suffix = "");
 	void EmitValue16(Value16 value);
@@ -1292,8 +1294,7 @@ void GeneratorCore::Visit(const JumpStatement *jumpStatement)
 
 					default:
 						EmitPushAddressOfValueRef(rhRef);
-						EmitOpCode(OPCODE_RETURNMEM);
-						EmitIndexedValue32(Value32(returnDescriptor->GetSize(mPointerSize)));
+						EmitOpCodeWithSize(OPCODE_RETURNMEM, returnDescriptor->GetSize(mPointerSize));
 						break;
 				}
 			}
@@ -1953,9 +1954,8 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 					EmitOpCode(OPCODE_DUP);
 				}
 				EmitPushConstant(constantExpression->GetTypeAndValue());
-				EmitOpCode(OPCODE_MEMCOPY);
 				const uint32_t stringLength = uint32_t(constantExpression->GetValueToken()->GetStringLength() + 1);
-				EmitIndexedValue32(Value32(stringLength));
+				EmitOpCodeWithSize(OPCODE_MEMCOPY, stringLength);
 			}
 		}
 
@@ -1996,8 +1996,7 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 			auto rhRef = mValueRef.Push();
 			Traverse(initializer);
 			EmitPushAddressOfValueRef(rhRef);
-			EmitOpCode(OPCODE_MEMCOPY);
-			EmitIndexedValue32(Value32(typeDescriptor.GetSize(mPointerSize)));
+			EmitOpCodeWithSize(OPCODE_MEMCOPY, typeDescriptor.GetSize(mPointerSize));
 		}
 		else
 		{
@@ -2085,8 +2084,7 @@ void GeneratorCore::FlushZero(InitializerIndex &index, bool isLast)
 		{
 			EmitOpCode(OPCODE_DUP);
 		}
-		EmitOpCode(OPCODE_MEMZERO);
-		EmitIndexedValue32(Value32(index.mZeroSize));
+		EmitOpCodeWithSize(OPCODE_MEMZERO, uint32_t(index.mZeroSize));
 		index.mZeroSize = 0;
 	}
 }
@@ -2423,8 +2421,7 @@ void GeneratorCore::EmitLoadMem(const TypeDescriptor &typeDescriptor)
 	// loadmem replaces the address on top of the stack with the struct it points to, which occupies
 	// as many slots as needed to hold it. Copy only the struct's own bytes, so that the VM never reads
 	// past the end of the object.
-	EmitOpCode(OPCODE_LOADMEM);
-	EmitIndexedValue32(Value32(typeDescriptor.GetSize(mPointerSize)));
+	EmitOpCodeWithSize(OPCODE_LOADMEM, typeDescriptor.GetSize(mPointerSize));
 	ApplyStackDelta(int32_t(typeDescriptor.GetStackSize(mPointerSize)) - BOND_SLOT_SIZE);
 }
 
@@ -3622,8 +3619,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 		auto rhRef = mValueRef.Push();
 		Traverse(rhs);
 		EmitPushAddressOfValueRef(rhRef);
-		EmitOpCode(OPCODE_MEMCOPY);
-		EmitIndexedValue32(Value32(lhDescriptor.GetSize(mPointerSize)));
+		EmitOpCodeWithSize(OPCODE_MEMCOPY, lhDescriptor.GetSize(mPointerSize));
 	}
 	else
 	{
@@ -4682,10 +4678,32 @@ void GeneratorCore::EmitOpCodeWithOffset(OpCode opCode, int32_t offset)
 		// loadfp is the only frame-offset instruction that can take a far offset. It is emitted as
 		// an ext instruction whose table entry holds the 32-bit offset.
 		BOND_ASSERT(opCode == OPCODE_LOADFP);
-		GetByteCode().push_back(uint8_t(OPCODE_EXT));
-		ApplyStackDelta(GetStackDelta(opCode));
-		EmitValue16(Value16(MapExtEntry(GetFunction(), opCode, offset)));
+		EmitExtInstruction(opCode, offset);
 	}
+}
+
+
+void GeneratorCore::EmitOpCodeWithSize(OpCode opCode, uint32_t size)
+{
+	if (IsInRange<uint16_t>(size))
+	{
+		EmitOpCode(opCode);
+		EmitValue16(Value16(uint16_t(size)));
+	}
+	else
+	{
+		// A size that doesn't fit in 16 bits is emitted as an ext instruction whose table entry holds
+		// the 32-bit size.
+		EmitExtInstruction(opCode, int32_t(size));
+	}
+}
+
+
+void GeneratorCore::EmitExtInstruction(OpCode opCode, int32_t operand)
+{
+	GetByteCode().push_back(uint8_t(OPCODE_EXT));
+	ApplyStackDelta(GetStackDelta(opCode));
+	EmitValue16(Value16(MapExtEntry(GetFunction(), opCode, operand)));
 }
 
 

@@ -2154,6 +2154,40 @@ DEFINE_VM_TEST(FarFrameOffsets, "scripts/vm_FarFrameOffsets.bond")
 	VALIDATE_FUNCTION_CALL(int32_t, "FarStructMembers", int32_t(91818), int32_t(3));
 	VALIDATE_FUNCTION_CALL(int32_t, "FarSelfIncrement", int32_t(702), int32_t(5));
 	VALIDATE_FUNCTION_CALL(int32_t, "FarParameters", int32_t(10281028), int32_t(5));
+
+	// Sizes beyond the uint16 range: loadmem, memcopy, memzero and returnmem executed by ext.
+	const size_t FAR_SIZE = 65540;
+	static uint8_t farSource[FAR_SIZE + 1];
+	static uint8_t farDest[FAR_SIZE + 1];
+	for (size_t i = 0; i < FAR_SIZE; ++i)
+	{
+		farSource[i] = uint8_t((i % 100) + 1);
+	}
+	farSource[FAR_SIZE] = 0xEE;
+
+	// The byte after each struct is a guard, which must not be written.
+	memset(farDest, 0xAB, sizeof(farDest));
+	vm.CallVoidFunction("FarSizeCopy", static_cast<void *>(farDest), static_cast<void *>(farSource));
+	ASSERT_MESSAGE(memcmp(farDest, farSource, FAR_SIZE) == 0, "FarSizeCopy() copied incorrect bytes.");
+	ASSERT_MESSAGE(farDest[FAR_SIZE] == 0xAB, "FarSizeCopy() wrote past the end of the struct.");
+
+	memset(farDest, 0xAB, sizeof(farDest));
+	vm.CallVoidFunction("FarSizeZero", static_cast<void *>(farDest));
+	bool isZero = true;
+	for (size_t i = 0; i < FAR_SIZE; ++i)
+	{
+		isZero = isZero && (farDest[i] == 0);
+	}
+	ASSERT_MESSAGE(isZero, "FarSizeZero() didn't zero every byte.");
+	ASSERT_MESSAGE(farDest[FAR_SIZE] == 0xAB, "FarSizeZero() wrote past the end of the struct.");
+
+	// b[0] is 1 and b[65539] is (65539 % 100) + 1 = 40.
+	VALIDATE_FUNCTION_CALL(int32_t, "FarSizePass", int32_t(140), static_cast<void *>(farSource));
+
+	memset(farDest, 0xAB, sizeof(farDest));
+	vm.CallVoidFunction("FarSizeReturnInto", static_cast<void *>(farDest), static_cast<void *>(farSource));
+	ASSERT_MESSAGE(memcmp(farDest, farSource, FAR_SIZE) == 0, "FarSizeReturnInto() copied incorrect bytes.");
+	ASSERT_MESSAGE(farDest[FAR_SIZE] == 0xAB, "FarSizeReturnInto() wrote past the end of the struct.");
 }
 
 

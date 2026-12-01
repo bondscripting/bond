@@ -232,7 +232,6 @@ size_t FindOperand(const char *assertFile, int assertLine, const Cbo &cbo, Bond:
 					break;
 				case Bond::OC_PARAM_SHORT:
 				case Bond::OC_PARAM_USHORT:
-				case Bond::OC_PARAM_INT:
 				case Bond::OC_PARAM_VAL32:
 				case Bond::OC_PARAM_VAL64:
 				case Bond::OC_PARAM_OFF16:
@@ -679,6 +678,30 @@ DEFINE_TEST(ExtInvalidOpCode)
 }
 
 
+DEFINE_TEST(ExtMemOpCodes)
+{
+	Cbo original;
+	COMPILE_CBO(EXT_SCRIPT_NAME, original);
+	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, original);
+
+	// The memory instructions take a size, which ext can extend to 32 bits.
+	const uint32_t memOpCodes[] =
+	{
+		uint32_t(Bond::OPCODE_LOADMEM),
+		uint32_t(Bond::OPCODE_MEMCOPY),
+		uint32_t(Bond::OPCODE_MEMZERO),
+		uint32_t(Bond::OPCODE_RETURNMEM),
+	};
+	for (const uint32_t opCode: memOpCodes)
+	{
+		Cbo cbo = original;
+		WriteLE16(cbo, blob.mExtTableOffset, opCode);
+		WriteLE32(cbo, blob.mExtTableOffset + 2, 70000);
+		ASSERT_LOAD_SUCCEEDS(cbo, EXT_LOAD_OPTIONS);
+	}
+}
+
+
 DEFINE_TEST(ExtBranchTarget)
 {
 	Cbo original;
@@ -758,6 +781,7 @@ DEFINE_TEST(InvalidOpCode)
   TEST_ITEM(ExtTableLoads)                      \
   TEST_ITEM(ExtIndexOutOfRange)                 \
   TEST_ITEM(ExtInvalidOpCode)                   \
+  TEST_ITEM(ExtMemOpCodes)                      \
   TEST_ITEM(ExtBranchTarget)                    \
   TEST_ITEM(ExtTableTruncated)                  \
   TEST_ITEM(InvalidOpCode)                      \

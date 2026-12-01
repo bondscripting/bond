@@ -72,7 +72,7 @@ namespace Bond
 	BOND_OPCODE_ITEM(LOAD64O,      load64o,      SHORT,        0)  \
 	/* The delta is for a struct of at most one slot. The code generator */ \
 	/* accounts for the additional slots occupied by larger structs. */ \
-	BOND_OPCODE_ITEM(LOADMEM,      loadmem,      INT,          0)  \
+	BOND_OPCODE_ITEM(LOADMEM,      loadmem,      USHORT,       0)  \
 	                                                               \
 	BOND_OPCODE_ITEM(STOREC,       storec,       NONE,         -2) \
 	BOND_OPCODE_ITEM(STORES,       stores,       NONE,         -2) \
@@ -126,8 +126,8 @@ namespace Bond
 	BOND_OPCODE_ITEM(POP64_L2,     pop64_l2,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP64_L3,     pop64_l3,     NONE,         -1) \
 	                                                               \
-	BOND_OPCODE_ITEM(MEMCOPY,      memcopy,      INT,          -2) \
-	BOND_OPCODE_ITEM(MEMZERO,      memzero,      INT,          -1) \
+	BOND_OPCODE_ITEM(MEMCOPY,      memcopy,      USHORT,       -2) \
+	BOND_OPCODE_ITEM(MEMZERO,      memzero,      USHORT,       -1) \
 	                                                               \
 	BOND_OPCODE_ITEM(DUP,          dup,          NONE,         1)  \
 	BOND_OPCODE_ITEM(DUPINS,       dupins,       NONE,         1)  \
@@ -279,7 +279,7 @@ namespace Bond
 	BOND_OPCODE_ITEM(RETURN,       return,       NONE,         0)  \
 	BOND_OPCODE_ITEM(RETURN32,     return32,     NONE,         -1) \
 	BOND_OPCODE_ITEM(RETURN64,     return64,     NONE,         -1) \
-	BOND_OPCODE_ITEM(RETURNMEM,    returnmem,    INT,          -1) \
+	BOND_OPCODE_ITEM(RETURNMEM,    returnmem,    USHORT,       -1) \
 	                                                               \
 	/* Executes an entry of the function's extended instruction table. The */ \
 	/* delta varies; the code generator applies that of the embedded opcode. */ \
@@ -322,9 +322,6 @@ enum OpCodeParam
 
 	/// \brief An unsigned 16-bit value.
 	OC_PARAM_USHORT,
-
-	/// \brief A signed 32-bit integer stored in the 32-bit constant table.
-	OC_PARAM_INT,
 
 	/// \brief A 32-bit value stored in the 32-bit constant table.
 	OC_PARAM_VAL32,
@@ -370,7 +367,8 @@ BOND_API int32_t GetStackDelta(OpCode opCode);
 
 /// \brief Returns whether the given opcode may appear in an entry of a function's extended
 /// instruction table, i.e. executed by the ext instruction with a 32-bit operand. These are the
-/// branches with a 16-bit offset and loadfp. Values of 256 and above are reserved for a secondary
+/// branches with a 16-bit offset, loadfp, and the memory instructions whose operand is a size:
+/// loadmem, memcopy, memzero and returnmem. Values of 256 and above are reserved for a secondary
 /// opcode space, none of which is defined yet.
 BOND_API bool IsExtOpCode(uint32_t opCode);
 

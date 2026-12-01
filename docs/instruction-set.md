@@ -124,7 +124,6 @@ value* for values on the operand stack.
 | `short, char` | 3 | A signed 16-bit immediate followed by a signed 8-bit immediate. Used only by [`inci`/`incl`](#inci-incl). |
 | `short` | 2 | Signed 16-bit immediate. |
 | `ushort` | 2 | Unsigned 16-bit immediate. |
-| `int index` | 2 | Unsigned 16-bit index into the function's **value32 table**. The entry is read as a signed 32-bit integer. |
 | `value32 index` | 2 | Unsigned 16-bit index into the value32 table. The entry is used as raw 32 bits. |
 | `value64 index` | 2 | Unsigned 16-bit index into the **value64 table**. The entry is used as raw 64 bits. |
 | `off16` | 2 | Signed 16-bit branch offset, relative to the address immediately following the operand. |
@@ -143,13 +142,13 @@ operands from the loaded bytecode without conversion.
 
 ### Far operands
 
-`loadfp` and the branches encode their operand as a 16-bit immediate. When the operand doesn't fit
-in 16 bits (a frame over 32 KB, or a branch over more than 32 KB of code), the compiler emits an
-[`ext`](#ext) instruction instead, whose entry in the function's extended instruction table holds
-the instruction and its full 32-bit operand. `ext` is 3 bytes long, like the instructions it
-replaces. The frame push and pop instructions have no far form; see [`loadfp`](#loadfp).
-`loadmem`, `memcopy`, `memzero` and `returnmem` always take an `int index` into the value32
-table.
+`loadfp`, the branches, and the memory instructions `loadmem`, `memcopy`, `memzero` and
+`returnmem` encode their operand as a 16-bit immediate. When the operand doesn't fit in 16 bits (a
+frame over 32 KB, a branch over more than 32 KB of code, or a size over 65535 bytes), the compiler
+emits an [`ext`](#ext) instruction instead, whose entry in the function's extended instruction
+table holds the instruction and its full 32-bit operand. `ext` is 3 bytes long, like the
+instructions it replaces. The frame push and pop instructions have no far form; see
+[`loadfp`](#loadfp).
 
 ### Stack notation
 
@@ -402,8 +401,8 @@ Replace an address with a copy of the block of memory at that address.
 
 | | |
 |---|---|
-| **Format** | `loadmem size:int index` |
-| **Operands** | `size`: value32 table index of the number of bytes to copy. |
+| **Format** | `loadmem size:ushort` |
+| **Operands** | `size`: the number of bytes to copy. A larger size is encoded with [`ext`](#ext). |
 | **Stack** | `..., address → ..., value…` |
 
 Copies exactly `size` bytes from `address` onto the operand stack, starting at the slot that held
@@ -645,8 +644,8 @@ Copy a block of memory.
 
 | | |
 |---|---|
-| **Format** | `memcopy size:int index` |
-| **Operands** | `size`: value32 table index of the number of bytes to copy. |
+| **Format** | `memcopy size:ushort` |
+| **Operands** | `size`: the number of bytes to copy. A larger size is encoded with [`ext`](#ext). |
 | **Stack** | `..., destAddress, sourceAddress → ...` |
 
 Copies `size` bytes from `sourceAddress` to `destAddress`. The two blocks must not overlap. The
@@ -662,8 +661,8 @@ Zero a block of memory.
 
 | | |
 |---|---|
-| **Format** | `memzero size:int index` |
-| **Operands** | `size`: value32 table index of the number of bytes to zero. |
+| **Format** | `memzero size:ushort` |
+| **Operands** | `size`: the number of bytes to zero. A larger size is encoded with [`ext`](#ext). |
 | **Stack** | `..., address → ...` |
 
 Sets `size` bytes at `address` to 0. The compiler uses it for empty initializers (`= {}`) and to
@@ -1215,6 +1214,9 @@ instruction's normal 16-bit operand. It is how the compiler encodes an operand t
   relative to the end of the `ext` instruction, exactly as for the short branch, which `ext`
   replaces byte for byte.
 - [`loadfp`](#loadfp) with a frame offset outside the 16-bit range.
+- [`loadmem`](#loadmem), [`memcopy`](#memcopy), [`memzero`](#memzero) and
+  [`returnmem`](#returnmem) with a size over 65535 bytes. The operand is the size, read as an
+  unsigned 32-bit value.
 
 No other opcodes are valid in an entry. Opcode values of 256 and above are reserved for a secondary
 opcode space for rarely executed instructions. None is defined yet, so the `CboValidator` rejects
@@ -1430,8 +1432,8 @@ Return a struct value.
 
 | | |
 |---|---|
-| **Format** | `returnmem size:int index` |
-| **Operands** | `size`: value32 table index of the size of the struct in bytes. |
+| **Format** | `returnmem size:ushort` |
+| **Operands** | `size`: the size of the struct in bytes. A larger size is encoded with [`ext`](#ext). |
 | **Stack** | `..., address → (discarded)` |
 
 Copies `size` bytes from `address` to the return buffer supplied by the caller (see
@@ -1506,7 +1508,7 @@ described in the instruction's entry. Values 230 to 255 are unassigned.
 | 45 | 0x2D | `load64` | — | 1 | 0 |
 | 46 | 0x2E | `load32o` | short | 3 | 0 |
 | 47 | 0x2F | `load64o` | short | 3 | 0 |
-| 48 | 0x30 | `loadmem` | int index | 3 | 0 |
+| 48 | 0x30 | `loadmem` | ushort | 3 | 0 |
 | 49 | 0x31 | `storec` | — | 1 | −2 |
 | 50 | 0x32 | `stores` | — | 1 | −2 |
 | 51 | 0x33 | `store32` | — | 1 | −2 |
@@ -1556,8 +1558,8 @@ described in the instruction's entry. Values 230 to 255 are unassigned.
 | 95 | 0x5F | `pop64_l1` | — | 1 | −1 |
 | 96 | 0x60 | `pop64_l2` | — | 1 | −1 |
 | 97 | 0x61 | `pop64_l3` | — | 1 | −1 |
-| 98 | 0x62 | `memcopy` | int index | 3 | −2 |
-| 99 | 0x63 | `memzero` | int index | 3 | −1 |
+| 98 | 0x62 | `memcopy` | ushort | 3 | −2 |
+| 99 | 0x63 | `memzero` | ushort | 3 | −1 |
 | 100 | 0x64 | `dup` | — | 1 | +1 |
 | 101 | 0x65 | `dupins` | — | 1 | +1 |
 | 102 | 0x66 | `swap` | — | 1 | 0 |
@@ -1686,5 +1688,5 @@ described in the instruction's entry. Values 230 to 255 are unassigned.
 | 225 | 0xE1 | `return` | — | 1 | 0 |
 | 226 | 0xE2 | `return32` | — | 1 | −1 |
 | 227 | 0xE3 | `return64` | — | 1 | −1 |
-| 228 | 0xE4 | `returnmem` | int index | 3 | −1 |
+| 228 | 0xE4 | `returnmem` | ushort | 3 | −1 |
 | 229 | 0xE5 | `ext` | ext index | 3 | varies |

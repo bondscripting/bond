@@ -148,8 +148,10 @@ offset -8 that is listed first. See
 
 **ExtEntry**: a `u16 opCode` followed by an `i32 operand`, 6 bytes. The
 [`ext`](instruction-set.md#ext) instruction executes an entry: the opcode with the 32-bit operand
-in place of its 16-bit one. The opcode must be a branch with a 16-bit offset or `loadfp`. For a
-branch, the operand is an offset relative to the end of the `ext` instruction. Values of 256 and
+in place of its 16-bit one. The opcode must be a branch with a 16-bit offset, `loadfp`, `loadmem`,
+`memcopy`, `memzero` or `returnmem`. For a branch, the operand is an offset relative to the end of
+the `ext` instruction. For the four memory instructions, it is the size in bytes, read as an
+unsigned 32-bit value. Values of 256 and
 above are reserved for a secondary opcode space and are rejected for now. `bondc` writes each
 distinct entry once per function.
 

@@ -309,7 +309,6 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 				AssertBytesRemaining(sizeof(Value16));
 				ReadValue16();
 				break;
-			case OC_PARAM_INT:
 			case OC_PARAM_VAL32:
 			{
 				AssertBytesRemaining(sizeof(Value16));
