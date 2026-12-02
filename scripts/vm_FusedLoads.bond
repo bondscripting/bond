@@ -1,0 +1,197 @@
+// Fused loads. load32ind and load64ind read a pointer from the frame and load the value at a constant
+// offset from it. load32x and load64x compute the address of an array element from an int index and
+// load the element. The cases that keep separate instructions are run too.
+
+struct Fields
+{
+	char g0;
+	int i;
+	uint u;
+	float f;
+	long l;
+	ulong ul;
+	double d;
+	Fields *next;
+	int *ip;
+	char g1;
+
+	// Implicit 'this' members, and a chain that starts at 'this'.
+	int Check(int x) const
+	{
+		int r = 0;
+		r = r | ((i == x) ? 0x1 : 0);
+		r = r | ((d == -2.25) ? 0x2 : 0);
+		r = r | ((next->ul == 6ul) ? 0x4 : 0);
+		return r;
+	}
+};
+
+
+struct Pair
+{
+	int first;
+	int second;
+};
+
+
+// Every eligible type through a pointer parameter, a chained load, and narrow fields on both sides.
+int ParamFields(Fields *p, int x)
+{
+	int r = 0;
+	r = r | ((p->i == x) ? 0x1 : 0);
+	r = r | ((p->u == 0xFFFFFFFEu) ? 0x2 : 0);
+	r = r | ((p->f == 1.5f) ? 0x4 : 0);
+	r = r | ((p->l == 0x123456789l) ? 0x8 : 0);
+	r = r | ((p->ul == 0xFFFFFFFFFFFFFFFFul) ? 0x10 : 0);
+	r = r | ((p->d == -2.25) ? 0x20 : 0);
+	r = r | ((p->next->i == 11) ? 0x40 : 0);
+	r = r | ((p->next->next == null) ? 0x80 : 0);
+	r = r | ((*p->ip == 77) ? 0x100 : 0);
+	r = r | ((p->g0 == cast<char>(-5)) ? 0x200 : 0);
+	r = r | ((p->g1 == cast<char>(-6)) ? 0x400 : 0);
+	return r;
+}
+
+
+// The same fields through a pointer local, which is beyond the shortcut pushes, and through 'this'.
+int LocalFields(int x)
+{
+	int v = 77;
+	Fields b = { cast<char>(-1), 11, 0u, 0.0f, 0l, 6ul, 0.0, null, null, cast<char>(-1) };
+	Fields a = { cast<char>(-5), x, 0xFFFFFFFEu, 1.5f, 0x123456789l, 0xFFFFFFFFFFFFFFFFul, -2.25, null, null, cast<char>(-6) };
+	a.next = &b;
+	a.ip = &v;
+	Fields *p = &a;
+
+	int r = 0;
+	r = r | ((p->i == x) ? 0x1 : 0);
+	r = r | ((p->u == 0xFFFFFFFEu) ? 0x2 : 0);
+	r = r | ((p->f == 1.5f) ? 0x4 : 0);
+	r = r | ((p->l == 0x123456789l) ? 0x8 : 0);
+	r = r | ((p->ul == 0xFFFFFFFFFFFFFFFFul) ? 0x10 : 0);
+	r = r | ((p->d == -2.25) ? 0x20 : 0);
+	r = r | ((p->next->i == 11) ? 0x40 : 0);
+	r = r | ((p->next->next == null) ? 0x80 : 0);
+	r = r | ((*p->ip == 77) ? 0x100 : 0);
+	r = r | ((p->g0 == cast<char>(-5)) ? 0x200 : 0);
+	r = r | ((p->g1 == cast<char>(-6)) ? 0x400 : 0);
+	r = r | ((p->Check(x) == 0x7) ? 0x800 : 0);
+	r = r | (ParamFields(p, x) << 12);
+	return r;
+}
+
+
+// Zero and negative offsets from a pointer parameter.
+int IntOffsets(int *p)
+{
+	return (*p * 100) + (p[-1] * 10) + p[1];
+}
+
+
+// A pointer local at a frame offset that no shortcut push reaches.
+long ManyLocals(long *p)
+{
+	int x = 1;
+	int y = 2;
+	int z = 3;
+	int w = 4;
+	long *q = p;
+	return cast<long>(x + y + z + w) + (q[1] * 10l) + (q[-1] * 100l) + (*q * 1000l);
+}
+
+
+// A pointer local beyond the 16-bit frame offset range is read with ext loadfp and a load.
+int FarPointer(int *p)
+{
+	char[40000] pad = {};
+	int *q = p;
+	return (q[1] * 10) + *q;
+}
+
+
+// Both arms of the conditional push their pointer, and the load follows the label where they meet.
+int Select(int c, int *p, int *q)
+{
+	return ((c != 0) ? p : q)[1];
+}
+
+
+// Array elements indexed by a loop variable, a negated one and computed ones.
+int SumInts(int *a, int n)
+{
+	int s = 0;
+	int i = 0;
+	while (i < n)
+	{
+		s = (s * 10) + a[i];
+		i += 1;
+	}
+	return s;
+}
+
+
+int IntAt(int *a, int i)
+{
+	return a[i];
+}
+
+
+long LongsBackward(long *end, int n)
+{
+	long s = 0l;
+	int i = 1;
+	while (i <= n)
+	{
+		s = (s * 10l) + end[-i];
+		i += 1;
+	}
+	return s;
+}
+
+
+double Doubles(double *a, int j)
+{
+	return a[j + 1] - a[j - 1];
+}
+
+
+float Floats(float *a, int i)
+{
+	return a[i] * a[i];
+}
+
+
+uint UInts(uint *a, int i)
+{
+	return a[i];
+}
+
+
+ulong ULongs(ulong *a, int i)
+{
+	return a[i];
+}
+
+
+// A uint index, which on 64-bit pointers is zero extended and uses ptroffl.
+int UIndex(int *a, uint i)
+{
+	return a[i];
+}
+
+
+// Elements of local arrays: a struct member at offset 0 and at a nonzero offset, and pointers.
+int Pairs(int i)
+{
+	Pair[3] a = { { 1, 2 }, { 3, 4 }, { 5, 6 } };
+	return (a[i].first * 10) + a[i].second;
+}
+
+
+int Deref(int i)
+{
+	int x = 7;
+	int y = 8;
+	int *[2] a = { &x, &y };
+	return *a[i];
+}
