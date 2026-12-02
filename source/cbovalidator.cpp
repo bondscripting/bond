@@ -304,6 +304,10 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 				AssertBytesRemaining(sizeof(Value16) + 1);
 				Skip(sizeof(Value16) + 1);
 				break;
+			case OC_PARAM_SHORT_SHORT:
+				AssertBytesRemaining(2 * sizeof(Value16));
+				Skip(2 * sizeof(Value16));
+				break;
 			case OC_PARAM_SHORT:
 			case OC_PARAM_USHORT:
 				AssertBytesRemaining(sizeof(Value16));

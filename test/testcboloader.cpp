@@ -230,6 +230,9 @@ size_t FindOperand(const char *assertFile, int assertLine, const Cbo &cbo, Bond:
 				case Bond::OC_PARAM_SHORT_CHAR:
 					offset += sizeof(Bond::Value16) + 1;
 					break;
+				case Bond::OC_PARAM_SHORT_SHORT:
+					offset += 2 * sizeof(Bond::Value16);
+					break;
 				case Bond::OC_PARAM_SHORT:
 				case Bond::OC_PARAM_USHORT:
 				case Bond::OC_PARAM_VAL32:

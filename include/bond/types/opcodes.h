@@ -70,6 +70,10 @@ namespace Bond
 	BOND_OPCODE_ITEM(LOAD64,       load64,       NONE,         0)  \
 	BOND_OPCODE_ITEM(LOAD32O,      load32o,      SHORT,        0)  \
 	BOND_OPCODE_ITEM(LOAD64O,      load64o,      SHORT,        0)  \
+	BOND_OPCODE_ITEM(LOAD32IND,    load32ind,    SHORT_SHORT,  1)  \
+	BOND_OPCODE_ITEM(LOAD64IND,    load64ind,    SHORT_SHORT,  1)  \
+	BOND_OPCODE_ITEM(LOAD32X,      load32x,      SHORT,        -1) \
+	BOND_OPCODE_ITEM(LOAD64X,      load64x,      SHORT,        -1) \
 	/* The delta is for a struct of at most one slot. The code generator */ \
 	/* accounts for the additional slots occupied by larger structs. */ \
 	BOND_OPCODE_ITEM(LOADMEM,      loadmem,      USHORT,       0)  \
@@ -316,6 +320,9 @@ enum OpCodeParam
 
 	/// \brief A signed 16-bit frame offset followed by a signed 8-bit increment.
 	OC_PARAM_SHORT_CHAR,
+
+	/// \brief A signed 16-bit frame offset followed by a signed 16-bit field offset.
+	OC_PARAM_SHORT_SHORT,
 
 	/// \brief A signed 16-bit value.
 	OC_PARAM_SHORT,

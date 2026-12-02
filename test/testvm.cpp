@@ -2085,6 +2085,46 @@ DEFINE_VM_TEST(OffsetLoads, "scripts/vm_OffsetLoads.bond")
 }
 
 
+DEFINE_VM_TEST(FusedLoads, "scripts/vm_FusedLoads.bond")
+{
+	using namespace Bond;
+
+	VALIDATE_FUNCTION_CALL(int32_t, "LocalFields", int32_t(0x7FFFFF), int32_t(-123456));
+	VALIDATE_FUNCTION_CALL(int32_t, "LocalFields", int32_t(0x7FFFFF), int32_t(0x7FFFFFFF));
+
+	int32_t ints[6] = { 1, 2, 3, 4, 5, 6 };
+	VALIDATE_FUNCTION_CALL(int32_t, "IntOffsets", int32_t(324), &ints[2]);
+	VALIDATE_FUNCTION_CALL(int32_t, "FarPointer", int32_t(43), &ints[2]);
+	VALIDATE_FUNCTION_CALL(int32_t, "Select", int32_t(2), int32_t(1), &ints[0], &ints[3]);
+	VALIDATE_FUNCTION_CALL(int32_t, "Select", int32_t(5), int32_t(0), &ints[0], &ints[3]);
+	VALIDATE_FUNCTION_CALL(int32_t, "SumInts", int32_t(1234), &ints[0], int32_t(4));
+	VALIDATE_FUNCTION_CALL(int32_t, "IntAt", int32_t(2), &ints[4], int32_t(-3));
+	VALIDATE_FUNCTION_CALL(int32_t, "IntAt", int32_t(6), &ints[4], int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "UIndex", int32_t(4), &ints[0], uint32_t(3));
+
+	int64_t longs[6] = { 1, 2, 3, 4, 5, 6 };
+	VALIDATE_FUNCTION_CALL(int64_t, "ManyLocals", int64_t(2140), &longs[1]);
+	VALIDATE_FUNCTION_CALL(int64_t, "LongsBackward", int64_t(432), &longs[4], int32_t(3));
+
+	double doubles[3] = { 0.5, 9.0, 4.0 };
+	VALIDATE_FUNCTION_CALL(double, "Doubles", 3.5, &doubles[0], int32_t(1));
+
+	float floats[3] = { 1.0f, 2.0f, 3.0f };
+	VALIDATE_FUNCTION_CALL(float, "Floats", 9.0f, &floats[0], int32_t(2));
+
+	uint32_t uints[2] = { 1u, 0xFFFFFFFFu };
+	VALIDATE_FUNCTION_CALL(uint32_t, "UInts", uint32_t(0xFFFFFFFFu), &uints[0], int32_t(1));
+
+	uint64_t ulongs[2] = { 1u, 0xFFFFFFFFFFFFFFFFull };
+	VALIDATE_FUNCTION_CALL(uint64_t, "ULongs", uint64_t(0xFFFFFFFFFFFFFFFFull), &ulongs[0], int32_t(1));
+
+	VALIDATE_FUNCTION_CALL(int32_t, "Pairs", int32_t(12), int32_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Pairs", int32_t(56), int32_t(2));
+	VALIDATE_FUNCTION_CALL(int32_t, "Deref", int32_t(7), int32_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Deref", int32_t(8), int32_t(1));
+}
+
+
 DEFINE_VM_TEST(OffsetStores, "scripts/vm_OffsetStores.bond")
 {
 	using namespace Bond;
@@ -2534,6 +2574,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(CodeGenOptimizations)               \
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(OffsetLoads)                        \
+  TEST_ITEM(FusedLoads)                         \
   TEST_ITEM(OffsetStores)                       \
   TEST_ITEM(FusedBranches)                      \
   TEST_ITEM(WideTruthTests)                     \

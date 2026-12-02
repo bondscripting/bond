@@ -122,6 +122,7 @@ value* for values on the operand stack.
 | `char` | 1 | Signed 8-bit immediate. |
 | `uchar` | 1 | Unsigned 8-bit immediate. |
 | `short, char` | 3 | A signed 16-bit immediate followed by a signed 8-bit immediate. Used only by [`inci`/`incl`](#inci-incl). |
+| `short, short` | 4 | Two signed 16-bit immediates. Used only by [`load32ind`/`load64ind`](#loadind). |
 | `short` | 2 | Signed 16-bit immediate. |
 | `ushort` | 2 | Unsigned 16-bit immediate. |
 | `value32 index` | 2 | Unsigned 16-bit index into the value32 table. The entry is used as raw 32 bits. |
@@ -390,7 +391,55 @@ Add a constant byte offset to an address, then replace it with the value stored 
 read 32-bit and 64-bit fields, constant array elements and pointers at a nonzero offset that fits
 in 16 bits. Smaller types and larger offsets keep `ptraddc`. A compound assignment or increment
 duplicates the base address and pairs `load32o`/`load64o` with
-[`store32o`/`store64o`](#storeo) at the same offset.
+[`store32o`/`store64o`](#storeo) at the same offset. When the address was just pushed from the frame,
+the compiler uses [`load32ind`/`load64ind`](#loadind) instead.
+
+---
+
+<a id="loadind"></a>
+#### `load32ind`, `load64ind`
+
+Load indirectly through an address held in the frame: read the address, then push the value stored
+at a constant byte offset from it.
+
+| | |
+|---|---|
+| **Format** | `load32ind frameOffset:short, offset:short`, `load64ind frameOffset:short, offset:short` |
+| **Operands** | `frameOffset`: signed 16-bit byte offset from `fp` of the address. `offset`: signed 16-bit byte offset from that address of the value. |
+| **Stack** | `... → ..., value` |
+
+`load32ind frameOffset, offset` is equivalent to pushing the address at `fp + frameOffset` with
+`push32` or `push64` (whichever has the pointer's width), then `load32o offset`, or `load32` when
+`offset` is 0. `load64ind` is the same with `load64o` or `load64`. The address is read at the native
+pointer width, and the offset is added as by [`ptraddc`](#ptraddc).
+
+The compiler uses them for a 32-bit or 64-bit value read through a pointer parameter or local, or
+through `this`: `p->x`, `*p` and `p[k]` with a constant `k`. The frame offset must fit in 16 bits,
+so a pointer local beyond 32 KB is read with an `ext loadfp` and a load instead. Narrow values,
+structs and addresses that are reused (compound assignment, `++`/`--` and stores) keep the separate
+instructions. The push and the load are never fused when a branch can target the load.
+
+---
+
+<a id="loadx"></a>
+#### `load32x`, `load64x`
+
+Offset an address by a scaled `int` index, then replace both with the value stored at the result.
+
+| | |
+|---|---|
+| **Format** | `load32x elementSize:short`, `load64x elementSize:short` |
+| **Operands** | `elementSize`: the signed scale factor, normally the size of the array element. |
+| **Stack** | `..., address, int → ..., value` |
+
+`load32x elementSize` is equivalent to `ptroffi elementSize; load32`, and `load64x elementSize` to
+`ptroffi elementSize; load64`. The index is sign-extended as by [`ptroffi`](#ptroff).
+
+The compiler uses them to read a 32-bit or 64-bit array element, or the member at offset 0 of a
+struct element, at an index computed at run time. A member at a nonzero offset is read with
+`ptroffi` and `load32o`/`load64o`. A `long` index, or a `uint` index on 64-bit pointers, uses
+[`ptroffl`](#ptroff) and a separate load. Narrow and struct elements and addresses that are reused
+also keep `ptroffi`.
 
 ---
 
@@ -799,7 +848,8 @@ Offset an address by a scaled integer.
 
 Computes `address + offset × elementSize`. `ptroffi` sign-extends its `int` offset. The compiler
 widens `uint` offsets to `long` and uses `ptroffl` instead. When `elementSize` doesn't fit in a
-`short`, the compiler emits `muli`/`mull` and `addi`/`addl` instead.
+`short`, the compiler emits `muli`/`mull` and `addi`/`addl` instead. A `ptroffi` directly followed by
+`load32` or `load64` is emitted as [`load32x`/`load64x`](#loadx).
 
 ---
 
@@ -1456,7 +1506,7 @@ Copies `size` bytes from `address` to the return buffer supplied by the caller (
 Opcode values are assigned in the order of `BOND_OPCODE_LIST`, starting from 0. The length includes
 the opcode byte. The stack delta is the nominal value recorded in `opcodes.h`. For the branches that
 keep their condition when taken, and for `loadmem`, `invoke` and `ext`, the actual effect is
-described in the instruction's entry. Values 230 to 255 are unassigned.
+described in the instruction's entry. Values 234 to 255 are unassigned.
 
 | Dec | Hex | Mnemonic | Operand | Length (bytes) | Stack delta (slots) |
 |---:|---:|---|---|---:|---:|
@@ -1508,185 +1558,189 @@ described in the instruction's entry. Values 230 to 255 are unassigned.
 | 45 | 0x2D | `load64` | — | 1 | 0 |
 | 46 | 0x2E | `load32o` | short | 3 | 0 |
 | 47 | 0x2F | `load64o` | short | 3 | 0 |
-| 48 | 0x30 | `loadmem` | ushort | 3 | 0 |
-| 49 | 0x31 | `storec` | — | 1 | −2 |
-| 50 | 0x32 | `stores` | — | 1 | −2 |
-| 51 | 0x33 | `store32` | — | 1 | −2 |
-| 52 | 0x34 | `store64` | — | 1 | −2 |
-| 53 | 0x35 | `store32o` | short | 3 | −2 |
-| 54 | 0x36 | `store64o` | short | 3 | −2 |
-| 55 | 0x37 | `pushc` | short | 3 | +1 |
-| 56 | 0x38 | `pushuc` | short | 3 | +1 |
-| 57 | 0x39 | `pushs` | short | 3 | +1 |
-| 58 | 0x3A | `pushus` | short | 3 | +1 |
-| 59 | 0x3B | `push32` | short | 3 | +1 |
-| 60 | 0x3C | `push32_p0` | — | 1 | +1 |
-| 61 | 0x3D | `push32_p1` | — | 1 | +1 |
-| 62 | 0x3E | `push32_p2` | — | 1 | +1 |
-| 63 | 0x3F | `push32_p3` | — | 1 | +1 |
-| 64 | 0x40 | `push32_l0` | — | 1 | +1 |
-| 65 | 0x41 | `push32_l1` | — | 1 | +1 |
-| 66 | 0x42 | `push32_l2` | — | 1 | +1 |
-| 67 | 0x43 | `push32_l3` | — | 1 | +1 |
-| 68 | 0x44 | `push64` | short | 3 | +1 |
-| 69 | 0x45 | `push64_p0` | — | 1 | +1 |
-| 70 | 0x46 | `push64_p1` | — | 1 | +1 |
-| 71 | 0x47 | `push64_p2` | — | 1 | +1 |
-| 72 | 0x48 | `push64_p3` | — | 1 | +1 |
-| 73 | 0x49 | `push64_l0` | — | 1 | +1 |
-| 74 | 0x4A | `push64_l1` | — | 1 | +1 |
-| 75 | 0x4B | `push64_l2` | — | 1 | +1 |
-| 76 | 0x4C | `push64_l3` | — | 1 | +1 |
-| 77 | 0x4D | `pop` | — | 1 | −1 |
-| 78 | 0x4E | `popc` | short | 3 | −1 |
-| 79 | 0x4F | `pops` | short | 3 | −1 |
-| 80 | 0x50 | `pop32` | short | 3 | −1 |
-| 81 | 0x51 | `pop32_p0` | — | 1 | −1 |
-| 82 | 0x52 | `pop32_p1` | — | 1 | −1 |
-| 83 | 0x53 | `pop32_p2` | — | 1 | −1 |
-| 84 | 0x54 | `pop32_p3` | — | 1 | −1 |
-| 85 | 0x55 | `pop32_l0` | — | 1 | −1 |
-| 86 | 0x56 | `pop32_l1` | — | 1 | −1 |
-| 87 | 0x57 | `pop32_l2` | — | 1 | −1 |
-| 88 | 0x58 | `pop32_l3` | — | 1 | −1 |
-| 89 | 0x59 | `pop64` | short | 3 | −1 |
-| 90 | 0x5A | `pop64_p0` | — | 1 | −1 |
-| 91 | 0x5B | `pop64_p1` | — | 1 | −1 |
-| 92 | 0x5C | `pop64_p2` | — | 1 | −1 |
-| 93 | 0x5D | `pop64_p3` | — | 1 | −1 |
-| 94 | 0x5E | `pop64_l0` | — | 1 | −1 |
-| 95 | 0x5F | `pop64_l1` | — | 1 | −1 |
-| 96 | 0x60 | `pop64_l2` | — | 1 | −1 |
-| 97 | 0x61 | `pop64_l3` | — | 1 | −1 |
-| 98 | 0x62 | `memcopy` | ushort | 3 | −2 |
-| 99 | 0x63 | `memzero` | ushort | 3 | −1 |
-| 100 | 0x64 | `dup` | — | 1 | +1 |
-| 101 | 0x65 | `dupins` | — | 1 | +1 |
-| 102 | 0x66 | `swap` | — | 1 | 0 |
-| 103 | 0x67 | `itoc` | — | 1 | 0 |
-| 104 | 0x68 | `uitouc` | — | 1 | 0 |
-| 105 | 0x69 | `itos` | — | 1 | 0 |
-| 106 | 0x6A | `uitous` | — | 1 | 0 |
-| 107 | 0x6B | `itol` | — | 1 | 0 |
-| 108 | 0x6C | `uitoul` | — | 1 | 0 |
-| 109 | 0x6D | `itof` | — | 1 | 0 |
-| 110 | 0x6E | `uitof` | — | 1 | 0 |
-| 111 | 0x6F | `itod` | — | 1 | 0 |
-| 112 | 0x70 | `uitod` | — | 1 | 0 |
-| 113 | 0x71 | `ltoi` | — | 1 | 0 |
-| 114 | 0x72 | `ltof` | — | 1 | 0 |
-| 115 | 0x73 | `ultof` | — | 1 | 0 |
-| 116 | 0x74 | `ltod` | — | 1 | 0 |
-| 117 | 0x75 | `ultod` | — | 1 | 0 |
-| 118 | 0x76 | `ftoi` | — | 1 | 0 |
-| 119 | 0x77 | `ftoui` | — | 1 | 0 |
-| 120 | 0x78 | `ftol` | — | 1 | 0 |
-| 121 | 0x79 | `ftoul` | — | 1 | 0 |
-| 122 | 0x7A | `ftod` | — | 1 | 0 |
-| 123 | 0x7B | `dtoi` | — | 1 | 0 |
-| 124 | 0x7C | `dtoui` | — | 1 | 0 |
-| 125 | 0x7D | `dtol` | — | 1 | 0 |
-| 126 | 0x7E | `dtoul` | — | 1 | 0 |
-| 127 | 0x7F | `dtof` | — | 1 | 0 |
-| 128 | 0x80 | `ptraddc` | short | 3 | 0 |
-| 129 | 0x81 | `ptroffi` | short | 3 | −1 |
-| 130 | 0x82 | `ptroffl` | short | 3 | −1 |
-| 131 | 0x83 | `ptrdiff` | short | 3 | −1 |
-| 132 | 0x84 | `inci` | short, char | 4 | 0 |
-| 133 | 0x85 | `incl` | short, char | 4 | 0 |
-| 134 | 0x86 | `addi` | — | 1 | −1 |
-| 135 | 0x87 | `addl` | — | 1 | −1 |
-| 136 | 0x88 | `addf` | — | 1 | −1 |
-| 137 | 0x89 | `addd` | — | 1 | −1 |
-| 138 | 0x8A | `subi` | — | 1 | −1 |
-| 139 | 0x8B | `subl` | — | 1 | −1 |
-| 140 | 0x8C | `subf` | — | 1 | −1 |
-| 141 | 0x8D | `subd` | — | 1 | −1 |
-| 142 | 0x8E | `muli` | — | 1 | −1 |
-| 143 | 0x8F | `mull` | — | 1 | −1 |
-| 144 | 0x90 | `mulf` | — | 1 | −1 |
-| 145 | 0x91 | `muld` | — | 1 | −1 |
-| 146 | 0x92 | `divi` | — | 1 | −1 |
-| 147 | 0x93 | `divui` | — | 1 | −1 |
-| 148 | 0x94 | `divl` | — | 1 | −1 |
-| 149 | 0x95 | `divul` | — | 1 | −1 |
-| 150 | 0x96 | `divf` | — | 1 | −1 |
-| 151 | 0x97 | `divd` | — | 1 | −1 |
-| 152 | 0x98 | `remi` | — | 1 | −1 |
-| 153 | 0x99 | `remui` | — | 1 | −1 |
-| 154 | 0x9A | `reml` | — | 1 | −1 |
-| 155 | 0x9B | `remul` | — | 1 | −1 |
-| 156 | 0x9C | `lshi` | — | 1 | −1 |
-| 157 | 0x9D | `lshl` | — | 1 | −1 |
-| 158 | 0x9E | `rshi` | — | 1 | −1 |
-| 159 | 0x9F | `rshui` | — | 1 | −1 |
-| 160 | 0xA0 | `rshl` | — | 1 | −1 |
-| 161 | 0xA1 | `rshul` | — | 1 | −1 |
-| 162 | 0xA2 | `andi` | — | 1 | −1 |
-| 163 | 0xA3 | `andl` | — | 1 | −1 |
-| 164 | 0xA4 | `ori` | — | 1 | −1 |
-| 165 | 0xA5 | `orl` | — | 1 | −1 |
-| 166 | 0xA6 | `xori` | — | 1 | −1 |
-| 167 | 0xA7 | `xorl` | — | 1 | −1 |
-| 168 | 0xA8 | `negi` | — | 1 | 0 |
-| 169 | 0xA9 | `negl` | — | 1 | 0 |
-| 170 | 0xAA | `negf` | — | 1 | 0 |
-| 171 | 0xAB | `negd` | — | 1 | 0 |
-| 172 | 0xAC | `not` | — | 1 | 0 |
-| 173 | 0xAD | `tstl` | — | 1 | 0 |
-| 174 | 0xAE | `cmpeqi` | — | 1 | −1 |
-| 175 | 0xAF | `cmpeql` | — | 1 | −1 |
-| 176 | 0xB0 | `cmpeqf` | — | 1 | −1 |
-| 177 | 0xB1 | `cmpeqd` | — | 1 | −1 |
-| 178 | 0xB2 | `cmpneqi` | — | 1 | −1 |
-| 179 | 0xB3 | `cmpneql` | — | 1 | −1 |
-| 180 | 0xB4 | `cmpneqf` | — | 1 | −1 |
-| 181 | 0xB5 | `cmpneqd` | — | 1 | −1 |
-| 182 | 0xB6 | `cmplti` | — | 1 | −1 |
-| 183 | 0xB7 | `cmpltui` | — | 1 | −1 |
-| 184 | 0xB8 | `cmpltl` | — | 1 | −1 |
-| 185 | 0xB9 | `cmpltul` | — | 1 | −1 |
-| 186 | 0xBA | `cmpltf` | — | 1 | −1 |
-| 187 | 0xBB | `cmpltd` | — | 1 | −1 |
-| 188 | 0xBC | `cmplei` | — | 1 | −1 |
-| 189 | 0xBD | `cmpleui` | — | 1 | −1 |
-| 190 | 0xBE | `cmplel` | — | 1 | −1 |
-| 191 | 0xBF | `cmpleul` | — | 1 | −1 |
-| 192 | 0xC0 | `cmplef` | — | 1 | −1 |
-| 193 | 0xC1 | `cmpled` | — | 1 | −1 |
-| 194 | 0xC2 | `cmpgti` | — | 1 | −1 |
-| 195 | 0xC3 | `cmpgtui` | — | 1 | −1 |
-| 196 | 0xC4 | `cmpgtl` | — | 1 | −1 |
-| 197 | 0xC5 | `cmpgtul` | — | 1 | −1 |
-| 198 | 0xC6 | `cmpgtf` | — | 1 | −1 |
-| 199 | 0xC7 | `cmpgtd` | — | 1 | −1 |
-| 200 | 0xC8 | `cmpgei` | — | 1 | −1 |
-| 201 | 0xC9 | `cmpgeui` | — | 1 | −1 |
-| 202 | 0xCA | `cmpgel` | — | 1 | −1 |
-| 203 | 0xCB | `cmpgeul` | — | 1 | −1 |
-| 204 | 0xCC | `cmpgef` | — | 1 | −1 |
-| 205 | 0xCD | `cmpged` | — | 1 | −1 |
-| 206 | 0xCE | `brz` | off16 | 3 | −1 |
-| 207 | 0xCF | `brnz` | off16 | 3 | −1 |
-| 208 | 0xD0 | `nbrz` | off16 | 3 | −1 |
-| 209 | 0xD1 | `nbrnz` | off16 | 3 | −1 |
-| 210 | 0xD2 | `ifzi` | off16 | 3 | −1 |
-| 211 | 0xD3 | `ifnzi` | off16 | 3 | −1 |
-| 212 | 0xD4 | `ifzl` | off16 | 3 | −1 |
-| 213 | 0xD5 | `ifnzl` | off16 | 3 | −1 |
-| 214 | 0xD6 | `ifeqi` | off16 | 3 | −2 |
-| 215 | 0xD7 | `ifnei` | off16 | 3 | −2 |
-| 216 | 0xD8 | `iflti` | off16 | 3 | −2 |
-| 217 | 0xD9 | `ifgei` | off16 | 3 | −2 |
-| 218 | 0xDA | `ifgti` | off16 | 3 | −2 |
-| 219 | 0xDB | `iflei` | off16 | 3 | −2 |
-| 220 | 0xDC | `goto` | off16 | 3 | 0 |
-| 221 | 0xDD | `lookupswitch` | lookupswitch table | variable | −1 |
-| 222 | 0xDE | `tableswitch` | tableswitch table | variable | −1 |
-| 223 | 0xDF | `invoke` | name index | 3 | 0 |
-| 224 | 0xE0 | `invokeunpack` | name index | 3 | 0 |
-| 225 | 0xE1 | `return` | — | 1 | 0 |
-| 226 | 0xE2 | `return32` | — | 1 | −1 |
-| 227 | 0xE3 | `return64` | — | 1 | −1 |
-| 228 | 0xE4 | `returnmem` | ushort | 3 | −1 |
-| 229 | 0xE5 | `ext` | ext index | 3 | varies |
+| 48 | 0x30 | `load32ind` | short, short | 5 | +1 |
+| 49 | 0x31 | `load64ind` | short, short | 5 | +1 |
+| 50 | 0x32 | `load32x` | short | 3 | −1 |
+| 51 | 0x33 | `load64x` | short | 3 | −1 |
+| 52 | 0x34 | `loadmem` | ushort | 3 | 0 |
+| 53 | 0x35 | `storec` | — | 1 | −2 |
+| 54 | 0x36 | `stores` | — | 1 | −2 |
+| 55 | 0x37 | `store32` | — | 1 | −2 |
+| 56 | 0x38 | `store64` | — | 1 | −2 |
+| 57 | 0x39 | `store32o` | short | 3 | −2 |
+| 58 | 0x3A | `store64o` | short | 3 | −2 |
+| 59 | 0x3B | `pushc` | short | 3 | +1 |
+| 60 | 0x3C | `pushuc` | short | 3 | +1 |
+| 61 | 0x3D | `pushs` | short | 3 | +1 |
+| 62 | 0x3E | `pushus` | short | 3 | +1 |
+| 63 | 0x3F | `push32` | short | 3 | +1 |
+| 64 | 0x40 | `push32_p0` | — | 1 | +1 |
+| 65 | 0x41 | `push32_p1` | — | 1 | +1 |
+| 66 | 0x42 | `push32_p2` | — | 1 | +1 |
+| 67 | 0x43 | `push32_p3` | — | 1 | +1 |
+| 68 | 0x44 | `push32_l0` | — | 1 | +1 |
+| 69 | 0x45 | `push32_l1` | — | 1 | +1 |
+| 70 | 0x46 | `push32_l2` | — | 1 | +1 |
+| 71 | 0x47 | `push32_l3` | — | 1 | +1 |
+| 72 | 0x48 | `push64` | short | 3 | +1 |
+| 73 | 0x49 | `push64_p0` | — | 1 | +1 |
+| 74 | 0x4A | `push64_p1` | — | 1 | +1 |
+| 75 | 0x4B | `push64_p2` | — | 1 | +1 |
+| 76 | 0x4C | `push64_p3` | — | 1 | +1 |
+| 77 | 0x4D | `push64_l0` | — | 1 | +1 |
+| 78 | 0x4E | `push64_l1` | — | 1 | +1 |
+| 79 | 0x4F | `push64_l2` | — | 1 | +1 |
+| 80 | 0x50 | `push64_l3` | — | 1 | +1 |
+| 81 | 0x51 | `pop` | — | 1 | −1 |
+| 82 | 0x52 | `popc` | short | 3 | −1 |
+| 83 | 0x53 | `pops` | short | 3 | −1 |
+| 84 | 0x54 | `pop32` | short | 3 | −1 |
+| 85 | 0x55 | `pop32_p0` | — | 1 | −1 |
+| 86 | 0x56 | `pop32_p1` | — | 1 | −1 |
+| 87 | 0x57 | `pop32_p2` | — | 1 | −1 |
+| 88 | 0x58 | `pop32_p3` | — | 1 | −1 |
+| 89 | 0x59 | `pop32_l0` | — | 1 | −1 |
+| 90 | 0x5A | `pop32_l1` | — | 1 | −1 |
+| 91 | 0x5B | `pop32_l2` | — | 1 | −1 |
+| 92 | 0x5C | `pop32_l3` | — | 1 | −1 |
+| 93 | 0x5D | `pop64` | short | 3 | −1 |
+| 94 | 0x5E | `pop64_p0` | — | 1 | −1 |
+| 95 | 0x5F | `pop64_p1` | — | 1 | −1 |
+| 96 | 0x60 | `pop64_p2` | — | 1 | −1 |
+| 97 | 0x61 | `pop64_p3` | — | 1 | −1 |
+| 98 | 0x62 | `pop64_l0` | — | 1 | −1 |
+| 99 | 0x63 | `pop64_l1` | — | 1 | −1 |
+| 100 | 0x64 | `pop64_l2` | — | 1 | −1 |
+| 101 | 0x65 | `pop64_l3` | — | 1 | −1 |
+| 102 | 0x66 | `memcopy` | ushort | 3 | −2 |
+| 103 | 0x67 | `memzero` | ushort | 3 | −1 |
+| 104 | 0x68 | `dup` | — | 1 | +1 |
+| 105 | 0x69 | `dupins` | — | 1 | +1 |
+| 106 | 0x6A | `swap` | — | 1 | 0 |
+| 107 | 0x6B | `itoc` | — | 1 | 0 |
+| 108 | 0x6C | `uitouc` | — | 1 | 0 |
+| 109 | 0x6D | `itos` | — | 1 | 0 |
+| 110 | 0x6E | `uitous` | — | 1 | 0 |
+| 111 | 0x6F | `itol` | — | 1 | 0 |
+| 112 | 0x70 | `uitoul` | — | 1 | 0 |
+| 113 | 0x71 | `itof` | — | 1 | 0 |
+| 114 | 0x72 | `uitof` | — | 1 | 0 |
+| 115 | 0x73 | `itod` | — | 1 | 0 |
+| 116 | 0x74 | `uitod` | — | 1 | 0 |
+| 117 | 0x75 | `ltoi` | — | 1 | 0 |
+| 118 | 0x76 | `ltof` | — | 1 | 0 |
+| 119 | 0x77 | `ultof` | — | 1 | 0 |
+| 120 | 0x78 | `ltod` | — | 1 | 0 |
+| 121 | 0x79 | `ultod` | — | 1 | 0 |
+| 122 | 0x7A | `ftoi` | — | 1 | 0 |
+| 123 | 0x7B | `ftoui` | — | 1 | 0 |
+| 124 | 0x7C | `ftol` | — | 1 | 0 |
+| 125 | 0x7D | `ftoul` | — | 1 | 0 |
+| 126 | 0x7E | `ftod` | — | 1 | 0 |
+| 127 | 0x7F | `dtoi` | — | 1 | 0 |
+| 128 | 0x80 | `dtoui` | — | 1 | 0 |
+| 129 | 0x81 | `dtol` | — | 1 | 0 |
+| 130 | 0x82 | `dtoul` | — | 1 | 0 |
+| 131 | 0x83 | `dtof` | — | 1 | 0 |
+| 132 | 0x84 | `ptraddc` | short | 3 | 0 |
+| 133 | 0x85 | `ptroffi` | short | 3 | −1 |
+| 134 | 0x86 | `ptroffl` | short | 3 | −1 |
+| 135 | 0x87 | `ptrdiff` | short | 3 | −1 |
+| 136 | 0x88 | `inci` | short, char | 4 | 0 |
+| 137 | 0x89 | `incl` | short, char | 4 | 0 |
+| 138 | 0x8A | `addi` | — | 1 | −1 |
+| 139 | 0x8B | `addl` | — | 1 | −1 |
+| 140 | 0x8C | `addf` | — | 1 | −1 |
+| 141 | 0x8D | `addd` | — | 1 | −1 |
+| 142 | 0x8E | `subi` | — | 1 | −1 |
+| 143 | 0x8F | `subl` | — | 1 | −1 |
+| 144 | 0x90 | `subf` | — | 1 | −1 |
+| 145 | 0x91 | `subd` | — | 1 | −1 |
+| 146 | 0x92 | `muli` | — | 1 | −1 |
+| 147 | 0x93 | `mull` | — | 1 | −1 |
+| 148 | 0x94 | `mulf` | — | 1 | −1 |
+| 149 | 0x95 | `muld` | — | 1 | −1 |
+| 150 | 0x96 | `divi` | — | 1 | −1 |
+| 151 | 0x97 | `divui` | — | 1 | −1 |
+| 152 | 0x98 | `divl` | — | 1 | −1 |
+| 153 | 0x99 | `divul` | — | 1 | −1 |
+| 154 | 0x9A | `divf` | — | 1 | −1 |
+| 155 | 0x9B | `divd` | — | 1 | −1 |
+| 156 | 0x9C | `remi` | — | 1 | −1 |
+| 157 | 0x9D | `remui` | — | 1 | −1 |
+| 158 | 0x9E | `reml` | — | 1 | −1 |
+| 159 | 0x9F | `remul` | — | 1 | −1 |
+| 160 | 0xA0 | `lshi` | — | 1 | −1 |
+| 161 | 0xA1 | `lshl` | — | 1 | −1 |
+| 162 | 0xA2 | `rshi` | — | 1 | −1 |
+| 163 | 0xA3 | `rshui` | — | 1 | −1 |
+| 164 | 0xA4 | `rshl` | — | 1 | −1 |
+| 165 | 0xA5 | `rshul` | — | 1 | −1 |
+| 166 | 0xA6 | `andi` | — | 1 | −1 |
+| 167 | 0xA7 | `andl` | — | 1 | −1 |
+| 168 | 0xA8 | `ori` | — | 1 | −1 |
+| 169 | 0xA9 | `orl` | — | 1 | −1 |
+| 170 | 0xAA | `xori` | — | 1 | −1 |
+| 171 | 0xAB | `xorl` | — | 1 | −1 |
+| 172 | 0xAC | `negi` | — | 1 | 0 |
+| 173 | 0xAD | `negl` | — | 1 | 0 |
+| 174 | 0xAE | `negf` | — | 1 | 0 |
+| 175 | 0xAF | `negd` | — | 1 | 0 |
+| 176 | 0xB0 | `not` | — | 1 | 0 |
+| 177 | 0xB1 | `tstl` | — | 1 | 0 |
+| 178 | 0xB2 | `cmpeqi` | — | 1 | −1 |
+| 179 | 0xB3 | `cmpeql` | — | 1 | −1 |
+| 180 | 0xB4 | `cmpeqf` | — | 1 | −1 |
+| 181 | 0xB5 | `cmpeqd` | — | 1 | −1 |
+| 182 | 0xB6 | `cmpneqi` | — | 1 | −1 |
+| 183 | 0xB7 | `cmpneql` | — | 1 | −1 |
+| 184 | 0xB8 | `cmpneqf` | — | 1 | −1 |
+| 185 | 0xB9 | `cmpneqd` | — | 1 | −1 |
+| 186 | 0xBA | `cmplti` | — | 1 | −1 |
+| 187 | 0xBB | `cmpltui` | — | 1 | −1 |
+| 188 | 0xBC | `cmpltl` | — | 1 | −1 |
+| 189 | 0xBD | `cmpltul` | — | 1 | −1 |
+| 190 | 0xBE | `cmpltf` | — | 1 | −1 |
+| 191 | 0xBF | `cmpltd` | — | 1 | −1 |
+| 192 | 0xC0 | `cmplei` | — | 1 | −1 |
+| 193 | 0xC1 | `cmpleui` | — | 1 | −1 |
+| 194 | 0xC2 | `cmplel` | — | 1 | −1 |
+| 195 | 0xC3 | `cmpleul` | — | 1 | −1 |
+| 196 | 0xC4 | `cmplef` | — | 1 | −1 |
+| 197 | 0xC5 | `cmpled` | — | 1 | −1 |
+| 198 | 0xC6 | `cmpgti` | — | 1 | −1 |
+| 199 | 0xC7 | `cmpgtui` | — | 1 | −1 |
+| 200 | 0xC8 | `cmpgtl` | — | 1 | −1 |
+| 201 | 0xC9 | `cmpgtul` | — | 1 | −1 |
+| 202 | 0xCA | `cmpgtf` | — | 1 | −1 |
+| 203 | 0xCB | `cmpgtd` | — | 1 | −1 |
+| 204 | 0xCC | `cmpgei` | — | 1 | −1 |
+| 205 | 0xCD | `cmpgeui` | — | 1 | −1 |
+| 206 | 0xCE | `cmpgel` | — | 1 | −1 |
+| 207 | 0xCF | `cmpgeul` | — | 1 | −1 |
+| 208 | 0xD0 | `cmpgef` | — | 1 | −1 |
+| 209 | 0xD1 | `cmpged` | — | 1 | −1 |
+| 210 | 0xD2 | `brz` | off16 | 3 | −1 |
+| 211 | 0xD3 | `brnz` | off16 | 3 | −1 |
+| 212 | 0xD4 | `nbrz` | off16 | 3 | −1 |
+| 213 | 0xD5 | `nbrnz` | off16 | 3 | −1 |
+| 214 | 0xD6 | `ifzi` | off16 | 3 | −1 |
+| 215 | 0xD7 | `ifnzi` | off16 | 3 | −1 |
+| 216 | 0xD8 | `ifzl` | off16 | 3 | −1 |
+| 217 | 0xD9 | `ifnzl` | off16 | 3 | −1 |
+| 218 | 0xDA | `ifeqi` | off16 | 3 | −2 |
+| 219 | 0xDB | `ifnei` | off16 | 3 | −2 |
+| 220 | 0xDC | `iflti` | off16 | 3 | −2 |
+| 221 | 0xDD | `ifgei` | off16 | 3 | −2 |
+| 222 | 0xDE | `ifgti` | off16 | 3 | −2 |
+| 223 | 0xDF | `iflei` | off16 | 3 | −2 |
+| 224 | 0xE0 | `goto` | off16 | 3 | 0 |
+| 225 | 0xE1 | `lookupswitch` | lookupswitch table | variable | −1 |
+| 226 | 0xE2 | `tableswitch` | tableswitch table | variable | −1 |
+| 227 | 0xE3 | `invoke` | name index | 3 | 0 |
+| 228 | 0xE4 | `invokeunpack` | name index | 3 | 0 |
+| 229 | 0xE5 | `return` | — | 1 | 0 |
+| 230 | 0xE6 | `return32` | — | 1 | −1 |
+| 231 | 0xE7 | `return64` | — | 1 | −1 |
+| 232 | 0xE8 | `returnmem` | ushort | 3 | −1 |
+| 233 | 0xE9 | `ext` | ext index | 3 | varies |

@@ -578,6 +578,7 @@ private:
 	void EmitPushFramePointerIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 	void EmitPushFramePointerIndirectValue32(int32_t offset);
 	void EmitPushFramePointerIndirectValue64(int32_t offset);
+	void EmitPushFramePointerIndirectPointer(int32_t offset);
 	void EmitPushAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 	void EmitPushStackValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 
@@ -598,6 +599,7 @@ private:
 	void EmitPopAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 	ValueRef EmitFarFrameAddress(const ValueRef &valueRef);
 	ValueRef EmitPrepareAddressTarget(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor);
+	uint32_t GetWordAccessSize(const TypeDescriptor &typeDescriptor) const;
 	OpCode GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor, int32_t offset, bool isStore) const;
 	ValueRef EmitAccumulateAddressOffset(const ValueRef &valueRef);
 	void EmitAccumulateAddressOffset(int32_t offset);
@@ -649,6 +651,10 @@ private:
 	void EmitConditionalJump(const Expression *condition, bool jumpIfTrue, size_t toLabel);
 	void TraverseLoopBody(const ParseNode *body, const IfStatement *tailBreak, size_t loopStartLabel);
 	void EmitBinaryOpCode(const Expression *expression, OpCode opCode);
+
+	struct LoadFusionCandidate;
+	void RecordLoadFusionCandidate(LoadFusionCandidate &candidate, size_t start, int32_t operand);
+	bool TakeLoadFusionCandidate(LoadFusionCandidate &candidate);
 
 	void EmitOpCodeWithOffset(OpCode opCode, int32_t offset);
 	void EmitOpCodeWithSize(OpCode opCode, uint32_t size);
@@ -736,6 +742,23 @@ private:
 	// absorb, and the position of that instruction.
 	const Expression *mLastComparison;
 	size_t mLastComparisonPos;
+
+	// An instruction that a 32-bit or 64-bit load emitted directly after it can absorb: the push of a
+	// pointer from the frame (load32ind/load64ind) or a ptroffi (load32x/load64x). It spans mStart to
+	// mEnd in the bytecode of mFunction, and mOperand is the push's frame offset or ptroffi's element
+	// size. A candidate is only valid while its instruction, mOpCode, is the last one emitted and no
+	// label refers to a position after its start.
+	struct LoadFusionCandidate
+	{
+		LoadFusionCandidate(): mFunction(nullptr), mStart(0), mEnd(0), mOperand(0), mOpCode(OPCODE_NOP) {}
+		const CompiledFunction *mFunction;
+		size_t mStart;
+		size_t mEnd;
+		int32_t mOperand;
+		OpCode mOpCode;
+	};
+	LoadFusionCandidate mLastFramePointerPush;
+	LoadFusionCandidate mLastPointerOffset;
 
 	// The condition that EmitConditionalJump is compiling, and the last comparison against zero
 	// within such a condition that pushed a 64-bit value for ifzl or ifnzl to test.
@@ -1864,14 +1887,7 @@ void GeneratorCore::Visit(const IdentifierExpression *identifierExpression)
 				case SCOPE_STRUCT_MEMBER:
 				{
 					// Push the this pointer and add the offset.
-					if (Is64BitPointer())
-					{
-						EmitPushFramePointerIndirectValue64(-BOND_SLOT_SIZE);
-					}
-					else
-					{
-						EmitPushFramePointerIndirectValue32(-BOND_SLOT_SIZE);
-					}
+					EmitPushFramePointerIndirectPointer(-BOND_SLOT_SIZE);
 					context = ValueRef::CONTEXT_ADDRESS_INDIRECT;
 				}
 				break;
@@ -2264,15 +2280,26 @@ void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &type
 	}
 	else if (typeDescriptor.IsPointerType())
 	{
-		if (Is64BitPointer())
-		{
-			EmitPushFramePointerIndirectValue64(offset);
-		}
-		else
-		{
-			EmitPushFramePointerIndirectValue32(offset);
-		}
+		EmitPushFramePointerIndirectPointer(offset);
 	}
+}
+
+
+void GeneratorCore::EmitPushFramePointerIndirectPointer(int32_t offset)
+{
+	// Push the pointer at the given frame offset, whose range was already checked. A 32-bit or 64-bit
+	// load through it that follows directly is fused with the push into load32ind or load64ind, which
+	// also read the pointer at its native width.
+	const size_t start = GetByteCode().size();
+	if (Is64BitPointer())
+	{
+		EmitPushFramePointerIndirectValue64(offset);
+	}
+	else
+	{
+		EmitPushFramePointerIndirectValue32(offset);
+	}
+	RecordLoadFusionCandidate(mLastFramePointerPush, start, offset);
 }
 
 
@@ -2367,6 +2394,30 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	// Add the accumulated offset to the address that is already on the stack. Then push the value
 	// at the resulting address. A 32-bit or 64-bit value at a nonzero 16-bit offset is loaded with a
 	// single load32o or load64o.
+	//
+	// When the address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset,
+	// including 0, is loaded with load32ind or load64ind instead, which also reads the address. When
+	// it was just computed by ptroffi, a value at offset 0 is loaded with load32x or load64x, which
+	// also computes it.
+	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
+	if ((wordSize != 0) && IsInRange<int16_t>(offset))
+	{
+		const bool is64Bit = (wordSize == 8);
+		if (TakeLoadFusionCandidate(mLastFramePointerPush))
+		{
+			EmitOpCode(is64Bit ? OPCODE_LOAD64IND : OPCODE_LOAD32IND);
+			EmitValue16(Value16(int16_t(mLastFramePointerPush.mOperand)));
+			EmitValue16(Value16(int16_t(offset)));
+			return;
+		}
+		if ((offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
+		{
+			EmitOpCode(is64Bit ? OPCODE_LOAD64X : OPCODE_LOAD32X);
+			EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
+			return;
+		}
+	}
+
 	const OpCode offsetLoad = GetOffsetAccessOpCode(typeDescriptor, offset, false);
 	if (offsetLoad != OPCODE_NOP)
 	{
@@ -2973,17 +3024,10 @@ GeneratorCore::ValueRef GeneratorCore::EmitPrepareAddressTarget(const ValueRef &
 }
 
 
-OpCode GeneratorCore::GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor, int32_t offset, bool isStore) const
+uint32_t GeneratorCore::GetWordAccessSize(const TypeDescriptor &typeDescriptor) const
 {
-	// Returns the instruction that loads or stores a value of the given type at a constant offset
-	// from the address on the stack, or OPCODE_NOP if there is none. Only 32-bit and 64-bit values
-	// at a nonzero offset that fits in 16 bits have one.
-	if ((offset == 0) || !IsInRange<int16_t>(offset))
-	{
-		return OPCODE_NOP;
-	}
-
-	bool is64Bit = false;
+	// Returns 4 or 8 if a value of the given type is loaded and stored with a 32-bit or 64-bit
+	// instruction (load32, load32o, ...), or 0 if it needs a narrow or a block access.
 	if (typeDescriptor.IsValueType())
 	{
 		switch (typeDescriptor.GetPrimitiveType())
@@ -2991,26 +3035,35 @@ OpCode GeneratorCore::GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor
 			case Token::KEY_INT:
 			case Token::KEY_UINT:
 			case Token::KEY_FLOAT:
-				is64Bit = false;
-				break;
+				return 4;
 			case Token::KEY_LONG:
 			case Token::KEY_ULONG:
 			case Token::KEY_DOUBLE:
-				is64Bit = true;
-				break;
+				return 8;
 			default:
-				return OPCODE_NOP;
+				return 0;
 		}
 	}
 	else if (typeDescriptor.IsPointerType())
 	{
-		is64Bit = Is64BitPointer();
+		return Is64BitPointer() ? 8 : 4;
 	}
-	else
+	return 0;
+}
+
+
+OpCode GeneratorCore::GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor, int32_t offset, bool isStore) const
+{
+	// Returns the instruction that loads or stores a value of the given type at a constant offset
+	// from the address on the stack, or OPCODE_NOP if there is none. Only 32-bit and 64-bit values
+	// at a nonzero offset that fits in 16 bits have one.
+	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
+	if ((offset == 0) || !IsInRange<int16_t>(offset) || (wordSize == 0))
 	{
 		return OPCODE_NOP;
 	}
 
+	const bool is64Bit = (wordSize == 8);
 	if (isStore)
 	{
 		return is64Bit ? OPCODE_STORE64O : OPCODE_STORE32O;
@@ -4133,17 +4186,22 @@ void GeneratorCore::EmitPointerOffset(const Expression *offsetExpression, int32_
 			if (offsetDescriptor.IsMost32IntegerType() &&
 			    !(Is64BitPointer() && (offsetDescriptor.GetPrimitiveType() == Token::KEY_UINT)))
 			{
+				// A 32-bit or 64-bit load at the resulting address that follows directly is fused with
+				// the ptroffi into load32x or load64x.
 				const TypeDescriptor intTypeDescriptor = TypeDescriptor::GetIntType();
 				EmitPushValueRefAs(offsetRef, offsetDescriptor, intTypeDescriptor);
+				const size_t start = GetByteCode().size();
 				EmitOpCode(OPCODE_PTROFFI);
+				EmitValue16(Value16(elementSize));
+				RecordLoadFusionCandidate(mLastPointerOffset, start, elementSize);
 			}
 			else
 			{
 				const TypeDescriptor longTypeDescriptor = TypeDescriptor::GetLongType();
 				EmitPushValueRefAs(offsetRef, offsetDescriptor, longTypeDescriptor);
 				EmitOpCode(OPCODE_PTROFFL);
+				EmitValue16(Value16(elementSize));
 			}
-			EmitValue16(Value16(elementSize));
 		}
 		else if (Is64BitPointer())
 		{
@@ -4663,6 +4721,41 @@ void GeneratorCore::EmitBinaryOpCode(const Expression *expression, OpCode opCode
 		mLastComparisonPos = GetByteCode().size();
 	}
 	EmitOpCode(opCode);
+}
+
+
+void GeneratorCore::RecordLoadFusionCandidate(LoadFusionCandidate &candidate, size_t start, int32_t operand)
+{
+	// Remember the instruction emitted from start to the end of the bytecode.
+	const ByteCode &byteCode = GetByteCode();
+	candidate.mFunction = &GetFunction();
+	candidate.mStart = start;
+	candidate.mEnd = byteCode.size();
+	candidate.mOperand = operand;
+	candidate.mOpCode = OpCode(byteCode[start]);
+}
+
+
+bool GeneratorCore::TakeLoadFusionCandidate(LoadFusionCandidate &candidate)
+{
+	// If the candidate instruction is the last one emitted, remove it so that the caller can emit a
+	// load that does its work too. Labels never refer to a position after the candidate's start (see
+	// SetLabelValue), and the operand stack at the removed instruction is the same as at the fused
+	// load.
+	ByteCode &byteCode = GetByteCode();
+	const bool isFusable =
+		(candidate.mFunction == &GetFunction()) &&
+		(candidate.mEnd == byteCode.size()) &&
+		(candidate.mStart < candidate.mEnd) &&
+		(OpCode(byteCode[candidate.mStart]) == candidate.mOpCode);
+
+	if (isFusable)
+	{
+		byteCode.resize(candidate.mStart);
+		ApplyStackDelta(-GetStackDelta(candidate.mOpCode));
+	}
+	candidate.mFunction = nullptr;
+	return isFusable;
 }
 
 
@@ -5456,6 +5549,17 @@ size_t GeneratorCore::CreateLabel()
 void GeneratorCore::SetLabelValue(size_t label, size_t value)
 {
 	GetFunction().mLabelList[label] = value;
+
+	// A load can't absorb an instruction when a label refers to the load or to a position between
+	// them.
+	if (value > mLastFramePointerPush.mStart)
+	{
+		mLastFramePointerPush.mFunction = nullptr;
+	}
+	if (value > mLastPointerOffset.mStart)
+	{
+		mLastPointerOffset.mFunction = nullptr;
+	}
 }
 
 

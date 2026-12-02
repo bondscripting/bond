@@ -36,6 +36,8 @@ static size_t GetHistogramOperandSize(OpCode opCode)
 			return 1;
 		case OC_PARAM_SHORT_CHAR:
 			return sizeof(Value16) + 1;
+		case OC_PARAM_SHORT_SHORT:
+			return 2 * sizeof(Value16);
 		case OC_PARAM_SHORT:
 		case OC_PARAM_USHORT:
 		case OC_PARAM_VAL32:
@@ -635,6 +637,52 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset.mShort));
 				CopyValue64(reinterpret_cast<const void *>(address), sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
+			}
+			break;
+
+			case OPCODE_LOAD32IND:
+			{
+				const Value16 frameOffset(code + pc);
+				const Value16 fieldOffset(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset.mShort) + uintptr_t(intptr_t(fieldOffset.mShort));
+				CopyValue32(reinterpret_cast<const void *>(address), sp);
+				pc += 2 * sizeof(Value16);
+				sp += BOND_SLOT_SIZE;
+			}
+			break;
+
+			case OPCODE_LOAD64IND:
+			{
+				const Value16 frameOffset(code + pc);
+				const Value16 fieldOffset(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset.mShort) + uintptr_t(intptr_t(fieldOffset.mShort));
+				CopyValue64(reinterpret_cast<const void *>(address), sp);
+				pc += 2 * sizeof(Value16);
+				sp += BOND_SLOT_SIZE;
+			}
+			break;
+
+			case OPCODE_LOAD32X:
+			{
+				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const Value16 elementSize(code + pc);
+				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize.mShort));
+				CopyValue32(reinterpret_cast<const void *>(address), sp - (2 * BOND_SLOT_SIZE));
+				pc += sizeof(Value16);
+				sp -= BOND_SLOT_SIZE;
+			}
+			break;
+
+			case OPCODE_LOAD64X:
+			{
+				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const Value16 elementSize(code + pc);
+				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize.mShort));
+				CopyValue64(reinterpret_cast<const void *>(address), sp - (2 * BOND_SLOT_SIZE));
+				pc += sizeof(Value16);
+				sp -= BOND_SLOT_SIZE;
 			}
 			break;
 
