@@ -2339,7 +2339,15 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			break;
 
 			case OPCODE_NOP: break;
-			case OPCODE_MAX: break;
+
+			// CboValidator rejects opcodes >= OPCODE_MAX, so no dispatch gets here. Saying so
+			// removes the range check that compilers emit before the jump table on every dispatch.
+			// Unlike a throwing default, which adds code to the loop and was rejected for moving
+			// timings, an unreachable one adds none.
+			case OPCODE_MAX:
+			default:
+				BOND_ASSERT_FAIL();
+				BOND_UNREACHABLE();
 		}
 	}
 }

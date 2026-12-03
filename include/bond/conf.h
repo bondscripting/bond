@@ -60,6 +60,18 @@
   #define BOND_NOINLINE
 #endif
 
+/// \def BOND_UNREACHABLE
+/// \brief Tells the compiler that execution never reaches this point, so that it can omit code,
+/// e.g. the range check of a switch whose default case is impossible. Reaching it is undefined
+/// behaviour, so precede it with a BOND_ASSERT_FAIL() that traps in builds with asserts.
+#if defined(_MSC_VER)
+  #define BOND_UNREACHABLE() __assume(0)
+#elif defined(__GNUC__)
+  #define BOND_UNREACHABLE() __builtin_unreachable()
+#else
+  #define BOND_UNREACHABLE() do {} while (false)
+#endif
+
 #ifdef USER_BOND_CONFIG_HEADER
 #include USER_BOND_CONFIG_HEADER
 #endif
