@@ -191,9 +191,10 @@ public:
 	///
 	/// The tables are not copied, so they must remain valid for the lifetime of the CodeSegment.
 	/// Lookups by name use a binary search, so the function and data tables must be sorted by
-	/// name in the order defined by QualifiedName::Compare. The functions' code must be valid, as
-	/// CboValidator checks it for code loaded by CboLoader: the VM does not check opcodes, and
-	/// executing an invalid one is undefined behaviour.
+	/// name in the order defined by QualifiedName::Compare. The functions' code and frame sizes must
+	/// be valid, as CboValidator checks them for code loaded by CboLoader: the VM does not check
+	/// opcodes, nor that frame sizes are multiples of the slot size, and violating either is
+	/// undefined behaviour.
 	/// \param functionTable Array of callable functions, sorted by name.
 	/// \param functionCount Number of entries in \p functionTable.
 	/// \param staticInitializerTable Array of static initializer functions.

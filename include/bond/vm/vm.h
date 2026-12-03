@@ -422,7 +422,9 @@ private:
 	OutputStreamAdaptor mStdErr;
 	StreamFactory *mStreamFactory;
 	Allocator::Handle<uint8_t> mStack;
-	size_t mStackSize;
+
+	// One past the end of mStack. Every call checks its frame against it, so it is computed once.
+	uint8_t *mStackEnd;
 };
 
 /// @}

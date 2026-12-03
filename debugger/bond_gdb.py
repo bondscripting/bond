@@ -329,7 +329,7 @@ class VMPrinter:
 		yield "call stack", stack_frames
 		yield "code segment", vm["mCodeSegment"]
 		yield "stack base", stack_base.cast(gdb.lookup_type("void").pointer())
-		yield "stack size", vm["mStackSize"]
+		yield "stack size", int(vm["mStackEnd"] - stack_base)
 		top = stack_frames["mTop"]
 		if not _is_null(top):
 			yield "stack in use", int(top.dereference()["mValue"]["mStackPointer"] - stack_base)

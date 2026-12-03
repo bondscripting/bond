@@ -467,16 +467,16 @@ class VMProvider(ChildListProvider):
 		stack_frames = _member(vm, "mStackFrames")
 		stack_base_value = _member(_member(_member(vm, "mDummyFrame"), "mValue"), "mStackPointer")
 		stack_base = stack_base_value.GetValueAsUnsigned(0)
+		long_type = _basic_type(vm, lldb.eBasicTypeLongLong)
 		children = [
 			_renamed(vm, "call stack", stack_frames),
 			_renamed(vm, "code segment", _referent(_member(vm, "mCodeSegment"))),
 			_renamed(vm, "stack base", stack_base_value, _void_pointer_type(vm)),
-			_renamed(vm, "stack size", _member(vm, "mStackSize")),
+			_integer(vm, "stack size", _unsigned(vm, "mStackEnd") - stack_base, long_type),
 		]
 		top = _member(stack_frames, "mTop")
 		if top.GetValueAsUnsigned(0) != 0:
 			top_sp = _unsigned(_member(top.Dereference(), "mValue"), "mStackPointer")
-			long_type = _basic_type(vm, lldb.eBasicTypeLongLong)
 			children.append(_integer(vm, "stack in use", top_sp - stack_base, long_type))
 		children.append(_renamed(vm, "allocator", _referent(_member(vm, "mAllocator"))))
 		return children

@@ -263,7 +263,7 @@ VM::VM(
 	mStdErr(stdErr),
 	mStreamFactory(streamFactory),
 	mStack(allocator.AllocOwned<uint8_t>(stackSize)),
-	mStackSize(stackSize)
+	mStackEnd(mStack.get() + stackSize)
 {
 	StackFrame &top = mDummyFrame.GetValue();
 	top.mFunction = nullptr;
@@ -2545,13 +2545,13 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 			break;
 	}
 
-	uint8_t *framePointer = AlignPointerUp(argTop + function.mArgSize - function.mPackedArgSize, function.mFramePointerAlignment);
-
 	// The CboLoader selects OPCODE_INVOKEUNPACK for functions whose frame pointer requires more than
 	// slot alignment. Otherwise the packed arguments are already where the frame expects them. On a
 	// little endian host, that includes small integers widened to 32 bits.
+	uint8_t *framePointer = argTop + function.mArgSize - function.mPackedArgSize;
 	if constexpr (UNPACK_ARGUMENTS)
 	{
+		framePointer = AlignPointerUp(framePointer, function.mFramePointerAlignment);
 		const uint32_t numParams = function.mParamListSignature.mParamCount;
 		const ParamSignature *signatures = function.mParamListSignature.mParamSignatures;
 		uint8_t *source = argTop;
@@ -2563,8 +2563,19 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 			memmove(framePointer + signature.mFramePointerOffset, source, size);
 		}
 	}
+	else
+	{
+		// The operand stack, and so argTop, is slot aligned. The CboValidator checks that argument
+		// sizes are multiples of the slot size, so the frame pointer is slot aligned too, which is
+		// all that functions invoked with OPCODE_INVOKE require.
+		BOND_ASSERT(function.mFramePointerAlignment <= uint32_t(BOND_SLOT_SIZE));
+		BOND_ASSERT(framePointer == AlignPointerUp(framePointer, function.mFramePointerAlignment));
+	}
 
-	uint8_t *stackPointer = AlignPointerUp(framePointer + function.mLocalSize, BOND_SLOT_SIZE);
+	// The frame pointer is at least slot aligned, and the CboValidator checks that the size of the
+	// locals is a multiple of the slot size, so the stack pointer is slot aligned too.
+	uint8_t *stackPointer = framePointer + function.mLocalSize;
+	BOND_ASSERT(stackPointer == AlignPointerUp(stackPointer, BOND_SLOT_SIZE));
 
 	StackFrames::Element stackFrameElement(mStackFrames, *this, function, framePointer, stackPointer, returnPointer);
 	ValidateStackPointer(stackPointer, function.mStackSize);
@@ -2586,9 +2597,9 @@ void VM::ValidateStackPointer(const uint8_t *stackPointer, size_t operandStackSi
 {
 	// The frame's operand stack starts at stackPointer and grows by at most operandStackSize bytes.
 	// Compare sizes rather than computing stackPointer + operandStackSize, which could point past
-	// the end of the stack.
-	const uint8_t *stackEnd = mStack.get() + mStackSize;
-	if ((stackPointer >= stackEnd) || (size_t(stackEnd - stackPointer) < operandStackSize))
+	// the end of the stack. Both comparisons are needed, because a callee's frame can start past the
+	// end.
+	if ((stackPointer >= mStackEnd) || (size_t(mStackEnd - stackPointer) < operandStackSize))
 	{
 		RaiseError("Stack overflow");
 	}

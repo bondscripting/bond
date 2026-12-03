@@ -177,7 +177,7 @@
       <Item Name="call stack">mStackFrames</Item>
       <Item Name="code segment">mCodeSegment</Item>
       <Item Name="stack base">(void *)mStack._Mypair._Myval2</Item>
-      <Item Name="stack size">mStackSize</Item>
+      <Item Name="stack size">mStackEnd - mStack._Mypair._Myval2</Item>
       <Item Name="stack in use" Condition="mStackFrames.mTop != 0">mStackFrames.mTop-&gt;mValue.mStackPointer - mStack._Mypair._Myval2</Item>
       <Item Name="allocator">mAllocator</Item>
     </Expand>
