@@ -53,6 +53,11 @@ set_target_properties(bond_lib PROPERTIES
 if(MSVC)
   target_sources(bond_lib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/vs/bond.natvis")
 endif()
+# Align the VM's dispatch loop and opcode handlers to 32 bytes on GCC (see the comment at the top
+# of source/vm.cpp). The property must be set in this directory, where bond_lib is defined.
+set_source_files_properties("${SOURCE_DIR}/vm.cpp" PROPERTIES
+  COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-falign-labels=32>"
+)
 # CommandLineArgs uses CommandLineToArgvW from shell32.
 if(WIN32)
   target_link_libraries(bond_lib PRIVATE shell32)

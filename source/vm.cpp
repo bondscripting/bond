@@ -1,3 +1,15 @@
+// Build note for GCC: compile this file with -falign-labels=32. The CMake and GCC Makefile builds do
+// this already. Projects that build Bond's sources with their own build system should do the same.
+//
+// GCC compiles the opcode switch in VM::ExecuteScriptFunction into one shared dispatch block that
+// every handler jumps back to. Its speed depends heavily on where that block and the hot case labels
+// fall relative to cache line boundaries, which shifts with unrelated code changes. A dispatch block
+// that straddles a 64-byte line slowed every script by 15-20% in measurements. Aligning the labels to
+// 32 bytes keeps the dispatch block and the handlers from straddling lines. MSVC has no equivalent
+// option, and Clang only has internal LLVM ones. #pragma GCC optimize("align-labels=32") is not a
+// substitute, because it also changes GCC's inlining decisions in this file, making script function
+// calls slower.
+
 #include "bond/io/memoryoutputstream.h"
 #include "bond/stl/algorithm.h"
 #include "bond/systems/assert.h"

@@ -28,3 +28,7 @@ OUT_CXXFLAGS := -o
 LDLIBS :=
 
 -include Makefile.common
+
+# Align the VM's dispatch loop and opcode handlers to 32 bytes (see the comment at the top of
+# source/vm.cpp).
+$(OBJDIR)/vm$(OBJ_SUFFIX): LIB_CXXFLAGS += -falign-labels=32
