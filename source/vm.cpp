@@ -419,7 +419,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_CONSTS:
 			{
-				*reinterpret_cast<int32_t *>(sp) = Value16(code + pc).mShort;
+				*reinterpret_cast<int32_t *>(sp) = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -427,7 +427,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_CONSTUS:
 			{
-				*reinterpret_cast<uint32_t *>(sp) = Value16(code + pc).mUShort;
+				*reinterpret_cast<uint32_t *>(sp) = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -435,8 +435,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_CONST32:
 			{
-				const Value16 valueIndex(code + pc);
-				CopyValue<uint32_t>(sp, value32Table + valueIndex.mUShort);
+				const uint16_t valueIndex = LoadValue<uint16_t>(code + pc);
+				CopyValue<uint32_t>(sp, value32Table + valueIndex);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -444,8 +444,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_CONST64:
 			{
-				const Value16 valueIndex(code + pc);
-				CopyValue<uint64_t>(sp, constantTable->mValue64Table + valueIndex.mUShort);
+				const uint16_t valueIndex = LoadValue<uint16_t>(code + pc);
+				CopyValue<uint64_t>(sp, constantTable->mValue64Table + valueIndex);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -663,8 +663,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOADFP:
 			{
-				const Value16 offset(code + pc);
-				*reinterpret_cast<uint8_t **>(sp) = fp + offset.mShort;
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				*reinterpret_cast<uint8_t **>(sp) = fp + offset;
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -672,8 +672,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOADEA:
 			{
-				const Value16 dataIndex(code + pc);
-				const DataEntry &dataEntry = mCodeSegment.GetDataEntryAtIndex(dataIndex.mUShort);
+				const uint16_t dataIndex = LoadValue<uint16_t>(code + pc);
+				const DataEntry &dataEntry = mCodeSegment.GetDataEntryAtIndex(dataIndex);
 				*reinterpret_cast<void **>(sp) = dataEntry.mData;
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
@@ -682,8 +682,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOADSTR:
 			{
-				const Value16 stringIndex(code + pc);
-				*reinterpret_cast<const char **>(sp) = constantTable->mStringTable[stringIndex.mUShort].data();
+				const uint16_t stringIndex = LoadValue<uint16_t>(code + pc);
+				*reinterpret_cast<const char **>(sp) = constantTable->mStringTable[stringIndex].data();
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -733,8 +733,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOAD32O:
 			{
-				const Value16 offset(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset.mShort));
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
 				CopyValue<uint32_t>(sp - BOND_SLOT_SIZE, reinterpret_cast<const void *>(address));
 				pc += sizeof(Value16);
 			}
@@ -742,8 +742,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOAD64O:
 			{
-				const Value16 offset(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset.mShort));
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
 				CopyValue<uint64_t>(sp - BOND_SLOT_SIZE, reinterpret_cast<const void *>(address));
 				pc += sizeof(Value16);
 			}
@@ -751,9 +751,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOAD32IND:
 			{
-				const Value16 frameOffset(code + pc);
-				const Value16 fieldOffset(code + pc + sizeof(Value16));
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset.mShort) + uintptr_t(intptr_t(fieldOffset.mShort));
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
 				CopyValue<uint32_t>(sp, reinterpret_cast<const void *>(address));
 				pc += 2 * sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
@@ -762,9 +762,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOAD64IND:
 			{
-				const Value16 frameOffset(code + pc);
-				const Value16 fieldOffset(code + pc + sizeof(Value16));
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset.mShort) + uintptr_t(intptr_t(fieldOffset.mShort));
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
 				CopyValue<uint64_t>(sp, reinterpret_cast<const void *>(address));
 				pc += 2 * sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
@@ -775,8 +775,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 elementSize(code + pc);
-				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize.mShort));
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
 				CopyValue<uint32_t>(sp - (2 * BOND_SLOT_SIZE), reinterpret_cast<const void *>(address));
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
@@ -787,8 +787,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 elementSize(code + pc);
-				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize.mShort));
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
 				CopyValue<uint64_t>(sp - (2 * BOND_SLOT_SIZE), reinterpret_cast<const void *>(address));
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
@@ -797,7 +797,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_LOADMEM:
 			{
-				const size_t memSize = size_t(Value16(code + pc).mUShort);
+				const size_t memSize = size_t(LoadValue<uint16_t>(code + pc));
 				uint8_t *destAddress = sp - BOND_SLOT_SIZE;
 				const void *sourceAddress = *reinterpret_cast<void **>(destAddress);
 				pc += sizeof(Value16);
@@ -839,8 +839,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_STORE32O:
 			{
-				const Value16 offset(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset.mShort));
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));
 				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
@@ -849,8 +849,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_STORE64O:
 			{
-				const Value16 offset(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset.mShort));
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));
 				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
@@ -859,8 +859,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSHC:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<int32_t, int8_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<int32_t, int8_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -868,8 +868,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSHUC:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint32_t, uint8_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint32_t, uint8_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -877,8 +877,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSHS:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<int32_t, int16_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<int32_t, int16_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -886,8 +886,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSHUS:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint32_t, uint16_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint32_t, uint16_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -895,8 +895,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSH32:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint32_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint32_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -960,8 +960,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_PUSH64:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint64_t>(sp, fp + offset.mShort);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint64_t>(sp, fp + offset);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -1031,8 +1031,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_POPC:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<int8_t, int32_t>(fp + offset.mShort, sp - BOND_SLOT_SIZE);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<int8_t, int32_t>(fp + offset, sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1040,8 +1040,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_POPS:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<int16_t, int32_t>(fp + offset.mShort, sp - BOND_SLOT_SIZE);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<int16_t, int32_t>(fp + offset, sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1049,8 +1049,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_POP32:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint32_t>(fp + offset.mShort, sp - BOND_SLOT_SIZE);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint32_t>(fp + offset, sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1114,8 +1114,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_POP64:
 			{
-				const Value16 offset(code + pc);
-				CopyValue<uint64_t>(fp + offset.mShort, sp - BOND_SLOT_SIZE);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				CopyValue<uint64_t>(fp + offset, sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1179,7 +1179,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_MEMCOPY:
 			{
-				const size_t memSize = size_t(Value16(code + pc).mUShort);
+				const size_t memSize = size_t(LoadValue<uint16_t>(code + pc));
 				const void *sourceAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				void *destAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
@@ -1189,7 +1189,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_MEMZERO:
 			{
-				const size_t memSize = size_t(Value16(code + pc).mUShort);
+				const size_t memSize = size_t(LoadValue<uint16_t>(code + pc));
 				void *destAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
@@ -1417,8 +1417,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_PTRADDC:
 			{
 				uintptr_t *ptr = reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
-				*ptr += uintptr_t(intptr_t(offset.mShort));
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				*ptr += uintptr_t(intptr_t(offset));
 				pc += sizeof(Value16);
 			}
 			break;
@@ -1427,8 +1427,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				intptr_t *ptr = reinterpret_cast<intptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t *offset = reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 elementSize(code + pc);
-				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize.mShort);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1438,8 +1438,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				intptr_t *ptr = reinterpret_cast<intptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int64_t *offset = reinterpret_cast<int64_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 elementSize(code + pc);
-				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize.mShort);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1449,8 +1449,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				intptr_t *a = reinterpret_cast<intptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				intptr_t *b = reinterpret_cast<intptr_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 elementSize(code + pc);
-				*a = (*a - *b) / static_cast<intptr_t>(elementSize.mShort);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				*a = (*a - *b) / static_cast<intptr_t>(elementSize);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1458,19 +1458,19 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_INCI:
 			{
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uint32_t value = static_cast<uint32_t>(static_cast<int8_t>(code[pc + 2]));
 				pc += 3;
-				*reinterpret_cast<uint32_t *>(fp + offset.mShort) += value;
+				*reinterpret_cast<uint32_t *>(fp + offset) += value;
 			}
 			break;
 
 			case OPCODE_INCL:
 			{
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uint64_t value = static_cast<uint64_t>(static_cast<int8_t>(code[pc + 2]));
 				pc += 3;
-				*reinterpret_cast<uint64_t *>(fp + offset.mShort) += value;
+				*reinterpret_cast<uint64_t *>(fp + offset) += value;
 			}
 			break;
 
@@ -2156,11 +2156,11 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_BRZ:
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				if (condition == 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 				else
 				{
@@ -2179,11 +2179,11 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_BRNZ:
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				if (condition != 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 				else
 				{
@@ -2195,12 +2195,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_IFZI:
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition == 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2208,12 +2208,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_IFNZI:
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition != 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2221,12 +2221,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_IFZL:
 			{
 				const int64_t condition = *reinterpret_cast<int64_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition == 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2234,12 +2234,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_IFNZL:
 			{
 				const int64_t condition = *reinterpret_cast<int64_t *>(sp - BOND_SLOT_SIZE);
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition != 0)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2248,12 +2248,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a == b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2262,12 +2262,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a != b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2276,12 +2276,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a < b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2290,12 +2290,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a >= b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2304,12 +2304,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a > b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
@@ -2318,20 +2318,20 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			{
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const Value16 offset(code + pc);
+				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a <= b)
 				{
-					pc += offset.mShort;
+					pc += offset;
 				}
 			}
 			break;
 
 			case OPCODE_GOTO:
 			{
-				const Value16 offset(code + pc);
-				pc += sizeof(Value16) + offset.mShort;
+				const int16_t offset = LoadValue<int16_t>(code + pc);
+				pc += sizeof(Value16) + offset;
 			}
 			break;
 
@@ -2372,9 +2372,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				// Record the call site for debuggers and call stack dumps.
 				frame.mPc = pc - 1;
 				frame.mOperandStackPointer = sp;
-				const Value16 functionIndex(code + pc);
+				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
-				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex.mUShort);
+				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex);
 				sp = InvokeFunction<false>(function, sp);
 				frame.mOperandStackPointer = nullptr;
 			}
@@ -2385,9 +2385,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				// Record the call site for debuggers and call stack dumps.
 				frame.mPc = pc - 1;
 				frame.mOperandStackPointer = sp;
-				const Value16 functionIndex(code + pc);
+				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
-				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex.mUShort);
+				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex);
 				sp = InvokeFunction<true>(function, sp);
 				frame.mOperandStackPointer = nullptr;
 			}
@@ -2410,18 +2410,18 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			case OPCODE_RETURNMEM:
 			{
-				const size_t memSize = size_t(Value16(code + pc).mUShort);
+				const size_t memSize = size_t(LoadValue<uint16_t>(code + pc));
 				const void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				BOND_VM_COPY_BLOCK_AND(return, frame.mReturnPointer, address, memSize);
 			}
 
 			case OPCODE_EXT:
 			{
-				const Value16 extIndex(code + pc);
+				const uint16_t extIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				const Function &function = *frame.mFunction;
-				BOND_ASSERT(extIndex.mUShort < function.mExtCount);
-				const ExtEntry &entry = function.mExtTable[extIndex.mUShort];
+				BOND_ASSERT(extIndex < function.mExtCount);
+				const ExtEntry &entry = function.mExtTable[extIndex];
 				const ExtResult result = ExecuteExtInstruction(entry, pc, sp, fp, frame.mReturnPointer);
 				if (entry.mOpCode == OPCODE_RETURNMEM)
 				{

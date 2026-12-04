@@ -2,6 +2,7 @@
 #define BOND_TYPES_VALUE_H
 
 #include "bond/types/types.h"
+#include <cstring>
 #include <limits>
 
 namespace Bond
@@ -93,8 +94,7 @@ union Value16
 	/// order.
 	explicit Value16(const uint8_t value[])
 	{
-		mBytes[0] = value[0];
-		mBytes[1] = value[1];
+		memcpy(mBytes, value, sizeof(mBytes));
 	}
 
 	/// \brief The value as a signed 16-bit integer.
@@ -128,10 +128,7 @@ union Value32
 	/// order.
 	explicit Value32(const uint8_t value[])
 	{
-		mBytes[0] = value[0];
-		mBytes[1] = value[1];
-		mBytes[2] = value[2];
-		mBytes[3] = value[3];
+		memcpy(mBytes, value, sizeof(mBytes));
 	}
 
 	/// \brief The value as a signed 32-bit integer.
@@ -168,14 +165,7 @@ union Value64
 	/// order.
 	explicit Value64(const uint8_t value[])
 	{
-		mBytes[0] = value[0];
-		mBytes[1] = value[1];
-		mBytes[2] = value[2];
-		mBytes[3] = value[3];
-		mBytes[4] = value[4];
-		mBytes[5] = value[5];
-		mBytes[6] = value[6];
-		mBytes[7] = value[7];
+		memcpy(mBytes, value, sizeof(mBytes));
 	}
 
 	/// \brief The value as a signed 64-bit integer.
