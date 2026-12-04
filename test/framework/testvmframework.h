@@ -61,7 +61,7 @@ namespace TestFramework
 typedef void VMValidationFunction(Bond::VM &vm);
 
 /// \brief Size of the buffer that test scripts are compiled into.
-const size_t MAX_CBO_SIZE = 8 * 1024;
+const size_t MAX_CBO_SIZE = 16 * 1024;
 
 /// \brief An in-memory stream that records what a script writes to the VM's stdout or stderr.
 class CapturedOutputStream: public Bond::MemoryOutputStream

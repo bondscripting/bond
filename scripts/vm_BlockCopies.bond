@@ -1,0 +1,894 @@
+// Copies, passes, returns and zero-initializes structs of every size from 1 to 17 bytes. The VM
+// copies blocks of up to 16 bytes with one or two overlapping moves whose width depends on the size,
+// and larger ones with the CRT, so every size takes its own path. The test checks that each copy
+// writes exactly the struct's own bytes and leaves its neighbours untouched.
+//
+// The BytesN structs are declared native, with a size of N and an alignment of 1. A struct declared
+// in Bond with a char[N] member would be padded to a multiple of 4 bytes, so sizes such as 1, 3 or
+// 13 would never reach loadmem, memcopy, returnmem or invoke. The alignment of 1 also lets the test
+// place them at odd addresses. Their bytes are reached through a char pointer.
+//
+// Per size, the functions use these instructions:
+// - MakeBytesN: memzero N, then returnmem N.
+// - CopyBytesN: memcopy N.
+// - PassBytesN: loadmem N, then invoke.
+// - PassBytesNUnpack: loadmem N, then invokeunpack, which moves each argument into a frame that
+//   starts above the packed arguments, so source and destination can overlap.
+// - ZeroBytesN: memzero N, over bytes that were first filled with GUARD_VALUE.
+
+native
+{
+	struct Aligned_32_32<32, 32> {};
+	struct Bytes1<1, 1> {};
+	struct Bytes2<2, 1> {};
+	struct Bytes3<3, 1> {};
+	struct Bytes4<4, 1> {};
+	struct Bytes5<5, 1> {};
+	struct Bytes6<6, 1> {};
+	struct Bytes7<7, 1> {};
+	struct Bytes8<8, 1> {};
+	struct Bytes9<9, 1> {};
+	struct Bytes10<10, 1> {};
+	struct Bytes11<11, 1> {};
+	struct Bytes12<12, 1> {};
+	struct Bytes13<13, 1> {};
+	struct Bytes14<14, 1> {};
+	struct Bytes15<15, 1> {};
+	struct Bytes16<16, 1> {};
+	struct Bytes17<17, 1> {};
+}
+
+const int GUARD_SIZE = 24;
+const int GUARD_VALUE = 85;
+const int UNPACK_TAG = 1000;
+
+void FillBytes(char *bytes, int size, int seed)
+{
+	for (int i = 0; i < size; ++i)
+	{
+		bytes[i] = cast<char>(seed + (i * 7));
+	}
+}
+
+int HashBytes(const char *bytes, int size)
+{
+	int hash = 17;
+	for (int i = 0; i < size; ++i)
+	{
+		hash = ((hash * 31) + (bytes[i] + 128)) % 1000003;
+	}
+	return hash;
+}
+
+void FillGuard(char *bytes)
+{
+	for (int i = 0; i < GUARD_SIZE; ++i)
+	{
+		bytes[i] = cast<char>(GUARD_VALUE);
+	}
+}
+
+// The ZeroBytesN functions declare a guard array in one scope and the zeroed struct in a sibling
+// scope, so that both occupy the same frame offset. The struct must be at the guard's address,
+// otherwise the test would check nothing.
+bool CheckZeroed(const char *block, const char *fill, int size)
+{
+	if (block != fill)
+	{
+		return false;
+	}
+	for (int i = 0; i < size; ++i)
+	{
+		if (block[i] != 0)
+		{
+			return false;
+		}
+	}
+	for (int i = size; i < GUARD_SIZE; ++i)
+	{
+		if (block[i] != GUARD_VALUE)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+Bytes1 MakeBytes1(int seed)
+{
+	Bytes1 b = {};
+	FillBytes(cast<char *>(&b), 1, seed);
+	return b;
+}
+
+void CopyBytes1(Bytes1 *dest, const Bytes1 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes1(Bytes1 b)
+{
+	return HashBytes(cast<const char *>(&b), 1);
+}
+
+int HashBytes1Unpack(int tag, Bytes1 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 1) + tag;
+}
+
+int PassBytes1(const Bytes1 *source)
+{
+	return HashBytes1(*source);
+}
+
+int PassBytes1Unpack(const Bytes1 *source)
+{
+	return HashBytes1Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes1()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes1 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 1);
+	}
+}
+
+Bytes2 MakeBytes2(int seed)
+{
+	Bytes2 b = {};
+	FillBytes(cast<char *>(&b), 2, seed);
+	return b;
+}
+
+void CopyBytes2(Bytes2 *dest, const Bytes2 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes2(Bytes2 b)
+{
+	return HashBytes(cast<const char *>(&b), 2);
+}
+
+int HashBytes2Unpack(int tag, Bytes2 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 2) + tag;
+}
+
+int PassBytes2(const Bytes2 *source)
+{
+	return HashBytes2(*source);
+}
+
+int PassBytes2Unpack(const Bytes2 *source)
+{
+	return HashBytes2Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes2()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes2 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 2);
+	}
+}
+
+Bytes3 MakeBytes3(int seed)
+{
+	Bytes3 b = {};
+	FillBytes(cast<char *>(&b), 3, seed);
+	return b;
+}
+
+void CopyBytes3(Bytes3 *dest, const Bytes3 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes3(Bytes3 b)
+{
+	return HashBytes(cast<const char *>(&b), 3);
+}
+
+int HashBytes3Unpack(int tag, Bytes3 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 3) + tag;
+}
+
+int PassBytes3(const Bytes3 *source)
+{
+	return HashBytes3(*source);
+}
+
+int PassBytes3Unpack(const Bytes3 *source)
+{
+	return HashBytes3Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes3()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes3 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 3);
+	}
+}
+
+Bytes4 MakeBytes4(int seed)
+{
+	Bytes4 b = {};
+	FillBytes(cast<char *>(&b), 4, seed);
+	return b;
+}
+
+void CopyBytes4(Bytes4 *dest, const Bytes4 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes4(Bytes4 b)
+{
+	return HashBytes(cast<const char *>(&b), 4);
+}
+
+int HashBytes4Unpack(int tag, Bytes4 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 4) + tag;
+}
+
+int PassBytes4(const Bytes4 *source)
+{
+	return HashBytes4(*source);
+}
+
+int PassBytes4Unpack(const Bytes4 *source)
+{
+	return HashBytes4Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes4()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes4 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 4);
+	}
+}
+
+Bytes5 MakeBytes5(int seed)
+{
+	Bytes5 b = {};
+	FillBytes(cast<char *>(&b), 5, seed);
+	return b;
+}
+
+void CopyBytes5(Bytes5 *dest, const Bytes5 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes5(Bytes5 b)
+{
+	return HashBytes(cast<const char *>(&b), 5);
+}
+
+int HashBytes5Unpack(int tag, Bytes5 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 5) + tag;
+}
+
+int PassBytes5(const Bytes5 *source)
+{
+	return HashBytes5(*source);
+}
+
+int PassBytes5Unpack(const Bytes5 *source)
+{
+	return HashBytes5Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes5()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes5 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 5);
+	}
+}
+
+Bytes6 MakeBytes6(int seed)
+{
+	Bytes6 b = {};
+	FillBytes(cast<char *>(&b), 6, seed);
+	return b;
+}
+
+void CopyBytes6(Bytes6 *dest, const Bytes6 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes6(Bytes6 b)
+{
+	return HashBytes(cast<const char *>(&b), 6);
+}
+
+int HashBytes6Unpack(int tag, Bytes6 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 6) + tag;
+}
+
+int PassBytes6(const Bytes6 *source)
+{
+	return HashBytes6(*source);
+}
+
+int PassBytes6Unpack(const Bytes6 *source)
+{
+	return HashBytes6Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes6()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes6 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 6);
+	}
+}
+
+Bytes7 MakeBytes7(int seed)
+{
+	Bytes7 b = {};
+	FillBytes(cast<char *>(&b), 7, seed);
+	return b;
+}
+
+void CopyBytes7(Bytes7 *dest, const Bytes7 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes7(Bytes7 b)
+{
+	return HashBytes(cast<const char *>(&b), 7);
+}
+
+int HashBytes7Unpack(int tag, Bytes7 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 7) + tag;
+}
+
+int PassBytes7(const Bytes7 *source)
+{
+	return HashBytes7(*source);
+}
+
+int PassBytes7Unpack(const Bytes7 *source)
+{
+	return HashBytes7Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes7()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes7 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 7);
+	}
+}
+
+Bytes8 MakeBytes8(int seed)
+{
+	Bytes8 b = {};
+	FillBytes(cast<char *>(&b), 8, seed);
+	return b;
+}
+
+void CopyBytes8(Bytes8 *dest, const Bytes8 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes8(Bytes8 b)
+{
+	return HashBytes(cast<const char *>(&b), 8);
+}
+
+int HashBytes8Unpack(int tag, Bytes8 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 8) + tag;
+}
+
+int PassBytes8(const Bytes8 *source)
+{
+	return HashBytes8(*source);
+}
+
+int PassBytes8Unpack(const Bytes8 *source)
+{
+	return HashBytes8Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes8()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes8 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 8);
+	}
+}
+
+Bytes9 MakeBytes9(int seed)
+{
+	Bytes9 b = {};
+	FillBytes(cast<char *>(&b), 9, seed);
+	return b;
+}
+
+void CopyBytes9(Bytes9 *dest, const Bytes9 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes9(Bytes9 b)
+{
+	return HashBytes(cast<const char *>(&b), 9);
+}
+
+int HashBytes9Unpack(int tag, Bytes9 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 9) + tag;
+}
+
+int PassBytes9(const Bytes9 *source)
+{
+	return HashBytes9(*source);
+}
+
+int PassBytes9Unpack(const Bytes9 *source)
+{
+	return HashBytes9Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes9()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes9 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 9);
+	}
+}
+
+Bytes10 MakeBytes10(int seed)
+{
+	Bytes10 b = {};
+	FillBytes(cast<char *>(&b), 10, seed);
+	return b;
+}
+
+void CopyBytes10(Bytes10 *dest, const Bytes10 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes10(Bytes10 b)
+{
+	return HashBytes(cast<const char *>(&b), 10);
+}
+
+int HashBytes10Unpack(int tag, Bytes10 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 10) + tag;
+}
+
+int PassBytes10(const Bytes10 *source)
+{
+	return HashBytes10(*source);
+}
+
+int PassBytes10Unpack(const Bytes10 *source)
+{
+	return HashBytes10Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes10()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes10 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 10);
+	}
+}
+
+Bytes11 MakeBytes11(int seed)
+{
+	Bytes11 b = {};
+	FillBytes(cast<char *>(&b), 11, seed);
+	return b;
+}
+
+void CopyBytes11(Bytes11 *dest, const Bytes11 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes11(Bytes11 b)
+{
+	return HashBytes(cast<const char *>(&b), 11);
+}
+
+int HashBytes11Unpack(int tag, Bytes11 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 11) + tag;
+}
+
+int PassBytes11(const Bytes11 *source)
+{
+	return HashBytes11(*source);
+}
+
+int PassBytes11Unpack(const Bytes11 *source)
+{
+	return HashBytes11Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes11()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes11 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 11);
+	}
+}
+
+Bytes12 MakeBytes12(int seed)
+{
+	Bytes12 b = {};
+	FillBytes(cast<char *>(&b), 12, seed);
+	return b;
+}
+
+void CopyBytes12(Bytes12 *dest, const Bytes12 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes12(Bytes12 b)
+{
+	return HashBytes(cast<const char *>(&b), 12);
+}
+
+int HashBytes12Unpack(int tag, Bytes12 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 12) + tag;
+}
+
+int PassBytes12(const Bytes12 *source)
+{
+	return HashBytes12(*source);
+}
+
+int PassBytes12Unpack(const Bytes12 *source)
+{
+	return HashBytes12Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes12()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes12 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 12);
+	}
+}
+
+Bytes13 MakeBytes13(int seed)
+{
+	Bytes13 b = {};
+	FillBytes(cast<char *>(&b), 13, seed);
+	return b;
+}
+
+void CopyBytes13(Bytes13 *dest, const Bytes13 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes13(Bytes13 b)
+{
+	return HashBytes(cast<const char *>(&b), 13);
+}
+
+int HashBytes13Unpack(int tag, Bytes13 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 13) + tag;
+}
+
+int PassBytes13(const Bytes13 *source)
+{
+	return HashBytes13(*source);
+}
+
+int PassBytes13Unpack(const Bytes13 *source)
+{
+	return HashBytes13Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes13()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes13 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 13);
+	}
+}
+
+Bytes14 MakeBytes14(int seed)
+{
+	Bytes14 b = {};
+	FillBytes(cast<char *>(&b), 14, seed);
+	return b;
+}
+
+void CopyBytes14(Bytes14 *dest, const Bytes14 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes14(Bytes14 b)
+{
+	return HashBytes(cast<const char *>(&b), 14);
+}
+
+int HashBytes14Unpack(int tag, Bytes14 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 14) + tag;
+}
+
+int PassBytes14(const Bytes14 *source)
+{
+	return HashBytes14(*source);
+}
+
+int PassBytes14Unpack(const Bytes14 *source)
+{
+	return HashBytes14Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes14()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes14 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 14);
+	}
+}
+
+Bytes15 MakeBytes15(int seed)
+{
+	Bytes15 b = {};
+	FillBytes(cast<char *>(&b), 15, seed);
+	return b;
+}
+
+void CopyBytes15(Bytes15 *dest, const Bytes15 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes15(Bytes15 b)
+{
+	return HashBytes(cast<const char *>(&b), 15);
+}
+
+int HashBytes15Unpack(int tag, Bytes15 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 15) + tag;
+}
+
+int PassBytes15(const Bytes15 *source)
+{
+	return HashBytes15(*source);
+}
+
+int PassBytes15Unpack(const Bytes15 *source)
+{
+	return HashBytes15Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes15()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes15 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 15);
+	}
+}
+
+Bytes16 MakeBytes16(int seed)
+{
+	Bytes16 b = {};
+	FillBytes(cast<char *>(&b), 16, seed);
+	return b;
+}
+
+void CopyBytes16(Bytes16 *dest, const Bytes16 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes16(Bytes16 b)
+{
+	return HashBytes(cast<const char *>(&b), 16);
+}
+
+int HashBytes16Unpack(int tag, Bytes16 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 16) + tag;
+}
+
+int PassBytes16(const Bytes16 *source)
+{
+	return HashBytes16(*source);
+}
+
+int PassBytes16Unpack(const Bytes16 *source)
+{
+	return HashBytes16Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes16()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes16 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 16);
+	}
+}
+
+Bytes17 MakeBytes17(int seed)
+{
+	Bytes17 b = {};
+	FillBytes(cast<char *>(&b), 17, seed);
+	return b;
+}
+
+void CopyBytes17(Bytes17 *dest, const Bytes17 *source)
+{
+	*dest = *source;
+}
+
+int HashBytes17(Bytes17 b)
+{
+	return HashBytes(cast<const char *>(&b), 17);
+}
+
+int HashBytes17Unpack(int tag, Bytes17 b)
+{
+	Aligned_32_32 align = {};
+	return HashBytes(cast<const char *>(&b), 17) + tag;
+}
+
+int PassBytes17(const Bytes17 *source)
+{
+	return HashBytes17(*source);
+}
+
+int PassBytes17Unpack(const Bytes17 *source)
+{
+	return HashBytes17Unpack(UNPACK_TAG, *source);
+}
+
+bool ZeroBytes17()
+{
+	const char *fill = null;
+	{
+		char[GUARD_SIZE] guard = {};
+		FillGuard(&guard[0]);
+		fill = &guard[0];
+	}
+	{
+		Bytes17 b = {};
+		return CheckZeroed(cast<const char *>(&b), fill, 17);
+	}
+}

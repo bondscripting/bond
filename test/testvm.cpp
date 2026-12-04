@@ -1468,6 +1468,105 @@ DEFINE_VM_TEST(Structs, "scripts/vm_Structs.bond")
 }
 
 
+// Matches the native BytesN<N, 1> structs of vm_BlockCopies.bond.
+template <size_t N>
+struct BlockBytes
+{
+	uint8_t mBytes[N];
+};
+
+
+// Mirrors HashBytes() in vm_BlockCopies.bond, where char is signed.
+static int32_t HashBlockBytes(const uint8_t *bytes, size_t size)
+{
+	int32_t hash = 17;
+	for (size_t i = 0; i < size; ++i)
+	{
+		hash = ((hash * 31) + (int32_t(int8_t(bytes[i])) + 128)) % 1000003;
+	}
+	return hash;
+}
+
+
+// Checks that the guard bytes on either side of a block of the given size at the given offset in
+// the buffer were left untouched.
+static bool BlockGuardsIntact(const uint8_t *buffer, size_t bufferSize, size_t offset, size_t size, uint8_t guard)
+{
+	for (size_t i = 0; i < bufferSize; ++i)
+	{
+		if (((i < offset) || (i >= (offset + size))) && (buffer[i] != guard))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+
+template <size_t N>
+void ValidateBlockCopies(Bond::VM &vm)
+{
+	using Block = BlockBytes<N>;
+	const uint8_t GUARD = 0xa5;
+	const size_t GUARD_SIZE = 16;
+	// An odd offset, so that the VM's copies to and from the buffers are unaligned.
+	const size_t OFFSET = GUARD_SIZE + 1;
+	const unsigned size = unsigned(N);
+	char name[32];
+
+	// MakeBytesN: memzero and returnmem, into a block surrounded by guard bytes.
+	uint8_t made[N + (2 * GUARD_SIZE) + 1];
+	memset(made, GUARD, sizeof(made));
+	const int32_t seed = -int32_t(N);
+	snprintf(name, sizeof(name), "MakeBytes%u", size);
+	vm.CallFunction(name, reinterpret_cast<Block *>(made + OFFSET), seed);
+	for (size_t i = 0; i < N; ++i)
+	{
+		const uint8_t expected = uint8_t(int8_t(seed + int32_t(i * 7)));
+		ASSERT_FORMAT(made[OFFSET + i] == expected, "%s(): byte %u is %u, expected %u.",
+			name, unsigned(i), unsigned(made[OFFSET + i]), unsigned(expected));
+	}
+	ASSERT_FORMAT(BlockGuardsIntact(made, sizeof(made), OFFSET, N, GUARD), "%s() wrote outside the struct.", name);
+
+	// CopyBytesN: memcopy, between two odd addresses.
+	uint8_t source[N + 1];
+	for (size_t i = 0; i < N; ++i)
+	{
+		source[i + 1] = uint8_t((i * 13) + N);
+	}
+	uint8_t copied[N + (2 * GUARD_SIZE) + 1];
+	memset(copied, GUARD, sizeof(copied));
+	snprintf(name, sizeof(name), "CopyBytes%u", size);
+	vm.CallVoidFunction(name, reinterpret_cast<Block *>(copied + OFFSET), reinterpret_cast<const Block *>(source + 1));
+	ASSERT_FORMAT(memcmp(copied + OFFSET, source + 1, N) == 0, "%s() copied incorrect bytes.", name);
+	ASSERT_FORMAT(BlockGuardsIntact(copied, sizeof(copied), OFFSET, N, GUARD), "%s() wrote outside the struct.", name);
+
+	// PassBytesN and PassBytesNUnpack: loadmem, then invoke or invokeunpack.
+	const int32_t hash = HashBlockBytes(source + 1, N);
+	snprintf(name, sizeof(name), "PassBytes%u", size);
+	VALIDATE_FUNCTION_CALL(int32_t, name, hash, reinterpret_cast<const Block *>(source + 1));
+	snprintf(name, sizeof(name), "PassBytes%uUnpack", size);
+	VALIDATE_FUNCTION_CALL(int32_t, name, int32_t(hash + 1000), reinterpret_cast<const Block *>(source + 1));
+
+	// ZeroBytesN: memzero over guard bytes, checked by the script.
+	snprintf(name, sizeof(name), "ZeroBytes%u", size);
+	VALIDATE_FUNCTION_CALL(uint32_t, name, uint32_t(1));
+}
+
+
+template <size_t... SIZES>
+void ValidateBlockCopiesOfSizes(Bond::VM &vm)
+{
+	(ValidateBlockCopies<SIZES>(vm), ...);
+}
+
+
+DEFINE_VM_TEST(BlockCopies, "scripts/vm_BlockCopies.bond")
+{
+	ValidateBlockCopiesOfSizes<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17>(vm);
+}
+
+
 DEFINE_VM_TEST(Initializers, "scripts/vm_Initializers.bond")
 {
 	using namespace Bond;
@@ -2559,6 +2658,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(CompoundAssignmentOperators)        \
   TEST_ITEM(FunctionCalls)                      \
   TEST_ITEM(Structs)                            \
+  TEST_ITEM(BlockCopies)                        \
   TEST_ITEM(Initializers)                       \
   TEST_ITEM(Enums)                              \
   TEST_ITEM(ArithmeticConversions)              \
