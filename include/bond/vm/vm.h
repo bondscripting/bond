@@ -409,7 +409,7 @@ private:
 
 	void ExecuteScriptFunction(StackFrame &frame);
 	static ExtResult ExecuteExtInstruction(const ExtEntry &entry, size_t pc, uint8_t *sp, uint8_t *fp, uint8_t *returnPointer);
-	template <bool UNPACK_ARGUMENTS>
+	template <bool ALIGN_FRAME>
 	uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
 	void ValidateStackPointer(const uint8_t *stackPointer, size_t operandStackSize) const;
 

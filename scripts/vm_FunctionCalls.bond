@@ -46,13 +46,14 @@ struct OverAligned
 	int value;
 };
 
-// The over-aligned parameter requires the arguments to be unpacked into the frame.
+// The over-aligned parameter requires the arguments to be moved into an aligned frame, each by its
+// own amount, because the frame has padding between the parameters.
 int OverAlignedParam(char a, OverAligned b, short c, int d)
 {
 	return a + b.value + c + d;
 }
 
-// The over-aligned local requires the arguments to be unpacked into the frame.
+// The over-aligned local requires the arguments to be moved into an aligned frame, as one block.
 int OverAlignedLocal(char a, short b, int c)
 {
 	Aligned_32_32 s = {};

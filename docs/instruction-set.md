@@ -1377,23 +1377,25 @@ the same.
 
 ---
 
-<a id="invokeunpack"></a>
-#### `invokeunpack`
+<a id="invokealign"></a>
+#### `invokealign`
 
-Call a function whose parameters require more than slot alignment.
+Call a function whose frame pointer requires more than slot alignment.
 
 | | |
 |---|---|
-| **Format** | `invokeunpack function:name index` |
+| **Format** | `invokealign function:name index` |
 | **Operands** | `function`: the index of the function in the `CodeSegment`. |
 | **Stack** | same as [`invoke`](#invoke) |
 
 The compiler never emits this opcode, and it never appears in a CBO file. When the `CboLoader`
-resolves an `invoke`, it substitutes `invokeunpack` if the callee's frame pointer alignment exceeds
-`BOND_SLOT_SIZE`. In that case the packed arguments on the caller's stack aren't where the callee's
-frame expects them. Before executing the callee, `invokeunpack` moves each argument from its packed
-position to its frame pointer offset, as recorded in the callee's parameter signatures. Apart from
-that, it behaves exactly like `invoke`.
+resolves an `invoke`, it substitutes `invokealign` if the callee's frame pointer alignment exceeds
+`BOND_SLOT_SIZE`, because of an over-aligned parameter or local. In that case the packed arguments
+on the caller's stack aren't where the callee's frame expects them. Before executing the callee,
+`invokealign` moves the arguments up the stack to the aligned frame. If the callee's parameters
+have no padding between them, the arguments keep their packed layout and move as one block.
+Otherwise each argument moves to its frame pointer offset, as recorded in the callee's parameter
+signatures. Apart from that, it behaves exactly like `invoke`.
 
 ---
 
@@ -1741,7 +1743,7 @@ described in the instruction's entry. Values 234 to 255 are unassigned.
 | 225 | 0xE1 | `lookupswitch` | lookupswitch table | variable | −1 |
 | 226 | 0xE2 | `tableswitch` | tableswitch table | variable | −1 |
 | 227 | 0xE3 | `invoke` | name index | 3 | 0 |
-| 228 | 0xE4 | `invokeunpack` | name index | 3 | 0 |
+| 228 | 0xE4 | `invokealign` | name index | 3 | 0 |
 | 229 | 0xE5 | `return` | — | 1 | 0 |
 | 230 | 0xE6 | `return32` | — | 1 | −1 |
 | 231 | 0xE7 | `return64` | — | 1 | −1 |

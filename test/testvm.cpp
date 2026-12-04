@@ -1541,11 +1541,11 @@ void ValidateBlockCopies(Bond::VM &vm)
 	ASSERT_FORMAT(memcmp(copied + OFFSET, source + 1, N) == 0, "%s() copied incorrect bytes.", name);
 	ASSERT_FORMAT(BlockGuardsIntact(copied, sizeof(copied), OFFSET, N, GUARD), "%s() wrote outside the struct.", name);
 
-	// PassBytesN and PassBytesNUnpack: loadmem, then invoke or invokeunpack.
+	// PassBytesN and PassBytesNAlign: loadmem, then invoke or invokealign.
 	const int32_t hash = HashBlockBytes(source + 1, N);
 	snprintf(name, sizeof(name), "PassBytes%u", size);
 	VALIDATE_FUNCTION_CALL(int32_t, name, hash, reinterpret_cast<const Block *>(source + 1));
-	snprintf(name, sizeof(name), "PassBytes%uUnpack", size);
+	snprintf(name, sizeof(name), "PassBytes%uAlign", size);
 	VALIDATE_FUNCTION_CALL(int32_t, name, int32_t(hash + 1000), reinterpret_cast<const Block *>(source + 1));
 
 	// ZeroBytesN: memzero over guard bytes, checked by the script.
@@ -1957,7 +1957,7 @@ bool IsInvokeAt(const Bond::VM &vm, const char *functionName, int64_t pc)
 		return false;
 	}
 	const Bond::OpCode opCode = static_cast<Bond::OpCode>(function->mCode[pc]);
-	return (opCode == Bond::OPCODE_INVOKE) || (opCode == Bond::OPCODE_INVOKEUNPACK);
+	return (opCode == Bond::OPCODE_INVOKE) || (opCode == Bond::OPCODE_INVOKEALIGN);
 }
 }
 

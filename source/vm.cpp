@@ -220,7 +220,7 @@ inline void ZeroWordPair(void *dest, size_t size)
 
 
 // Copies, or zeroes, the blocks of the struct instructions: loadmem, memcopy, memzero, returnmem and
-// the arguments of invokeunpack. Their sizes are known only at run time, but are mostly small, such
+// the arguments of invokealign. Their sizes are known only at run time, but are mostly small, such
 // as an 8-byte Vec2. Blocks of up to 16 bytes are copied with at most two moves, instead of a call
 // to the CRT.
 //
@@ -2380,7 +2380,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			break;
 
-			case OPCODE_INVOKEUNPACK:
+			case OPCODE_INVOKEALIGN:
 			{
 				// Record the call site for debuggers and call stack dumps.
 				frame.mPc = pc - 1;
@@ -2608,7 +2608,7 @@ BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, siz
 }
 
 
-template <bool UNPACK_ARGUMENTS>
+template <bool ALIGN_FRAME>
 uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 {
 	// Functions return values on top of the stack with the exception of functions that return
@@ -2639,23 +2639,36 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 			break;
 	}
 
-	// The CboLoader selects OPCODE_INVOKEUNPACK for functions whose frame pointer requires more than
+	// The CboLoader selects OPCODE_INVOKEALIGN for functions whose frame pointer requires more than
 	// slot alignment. Otherwise the packed arguments are already where the frame expects them. On a
 	// little endian host, that includes small integers widened to 32 bits.
 	uint8_t *framePointer = argTop + function.mArgSize - function.mPackedArgSize;
-	if constexpr (UNPACK_ARGUMENTS)
+	if constexpr (ALIGN_FRAME)
 	{
+		// The aligned frame may start a few bytes above the packed arguments, so the source and the
+		// destination of each move can overlap. Every argument moves up, never down.
 		framePointer = AlignPointerUp(framePointer, function.mFramePointerAlignment);
-		const uint32_t numParams = function.mParamListSignature.mParamCount;
-		const ParamSignature *signatures = function.mParamListSignature.mParamSignatures;
-		uint8_t *source = argTop;
-		for (uint32_t i = 0; i < numParams; ++i)
+		if (function.mArgSize == function.mPackedArgSize)
 		{
-			const ParamSignature &signature = signatures[i];
-			const size_t size = signature.mSize;
-			source -= AlignUp(size, size_t(BOND_SLOT_SIZE));
-			// The frame may start a few bytes above the packed arguments, so the blocks can overlap.
-			CopyBlock(framePointer + signature.mFramePointerOffset, source, size);
+			// No padding between the parameters, so the frame keeps the packed layout and all the
+			// arguments move up by the same amount, as one block.
+			CopyBlock(framePointer - function.mArgSize, argTop - function.mPackedArgSize, function.mPackedArgSize);
+		}
+		else
+		{
+			// Over-aligned parameters are padded in the frame, so each argument moves by its own
+			// amount. Parameter 0 is the highest, so moving them in order never overwrites an argument
+			// that has yet to be moved.
+			const uint32_t numParams = function.mParamListSignature.mParamCount;
+			const ParamSignature *signatures = function.mParamListSignature.mParamSignatures;
+			uint8_t *source = argTop;
+			for (uint32_t i = 0; i < numParams; ++i)
+			{
+				const ParamSignature &signature = signatures[i];
+				const size_t size = signature.mSize;
+				source -= AlignUp(size, size_t(BOND_SLOT_SIZE));
+				CopyBlock(framePointer + signature.mFramePointerOffset, source, size);
+			}
 		}
 	}
 	else

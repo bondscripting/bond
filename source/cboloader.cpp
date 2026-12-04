@@ -330,17 +330,18 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 						}
 						break;
 						case OPCODE_INVOKE:
-						case OPCODE_INVOKEUNPACK:
+						case OPCODE_INVOKEALIGN:
 						{
 							resolvedIndex = codeSegment.GetFunctionIndex(name);
 							if (resolvedIndex >= 0)
 							{
 								// Arguments are pushed packed into consecutive slots. They are already where
 								// the callee's frame expects them unless its frame pointer needs more than
-								// slot alignment, so decide here rather than on every call.
+								// slot alignment, in which case they must be moved to align the frame.
+								// Decide here rather than on every call.
 								const Function &callee = codeSegment.GetFunctionAtIndex(uint32_t(resolvedIndex));
-								const bool unpackArguments = callee.mFramePointerAlignment > uint32_t(BOND_SLOT_SIZE);
-								code[-1] = uint8_t(unpackArguments ? OPCODE_INVOKEUNPACK : OPCODE_INVOKE);
+								const bool alignFrame = callee.mFramePointerAlignment > uint32_t(BOND_SLOT_SIZE);
+								code[-1] = uint8_t(alignFrame ? OPCODE_INVOKEALIGN : OPCODE_INVOKE);
 							}
 						}
 						break;

@@ -277,8 +277,9 @@ namespace Bond
 	                                                               \
 	BOND_OPCODE_ITEM(INVOKE,       invoke,       NAME,         0)  \
 	/* Never emitted by the compiler. The CboLoader substitutes it for */ \
-	/* invoke when the callee's arguments must be moved into its frame. */ \
-	BOND_OPCODE_ITEM(INVOKEUNPACK, invokeunpack, NAME,         0)  \
+	/* invoke when the callee's frame pointer needs more than slot */ \
+	/* alignment, so the arguments must be moved into an aligned frame. */ \
+	BOND_OPCODE_ITEM(INVOKEALIGN,  invokealign,  NAME,         0)  \
 	                                                               \
 	BOND_OPCODE_ITEM(RETURN,       return,       NONE,         0)  \
 	BOND_OPCODE_ITEM(RETURN32,     return32,     NONE,         -1) \

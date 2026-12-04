@@ -12,8 +12,9 @@
 // - MakeBytesN: memzero N, then returnmem N.
 // - CopyBytesN: memcopy N.
 // - PassBytesN: loadmem N, then invoke.
-// - PassBytesNUnpack: loadmem N, then invokeunpack, which moves each argument into a frame that
-//   starts above the packed arguments, so source and destination can overlap.
+// - PassBytesNAlign: loadmem N, then invokealign, which moves the arguments into an aligned frame
+//   that starts above the packed arguments, so source and destination can overlap. HashBytesNAlign
+//   is over-aligned only by a local, so its parameters have no padding and move as one block.
 // - ZeroBytesN: memzero N, over bytes that were first filled with GUARD_VALUE.
 
 native
@@ -40,7 +41,7 @@ native
 
 const int GUARD_SIZE = 24;
 const int GUARD_VALUE = 85;
-const int UNPACK_TAG = 1000;
+const int ALIGN_TAG = 1000;
 
 void FillBytes(char *bytes, int size, int seed)
 {
@@ -111,7 +112,7 @@ int HashBytes1(Bytes1 b)
 	return HashBytes(cast<const char *>(&b), 1);
 }
 
-int HashBytes1Unpack(int tag, Bytes1 b)
+int HashBytes1Align(int tag, Bytes1 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 1) + tag;
@@ -122,9 +123,9 @@ int PassBytes1(const Bytes1 *source)
 	return HashBytes1(*source);
 }
 
-int PassBytes1Unpack(const Bytes1 *source)
+int PassBytes1Align(const Bytes1 *source)
 {
-	return HashBytes1Unpack(UNPACK_TAG, *source);
+	return HashBytes1Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes1()
@@ -158,7 +159,7 @@ int HashBytes2(Bytes2 b)
 	return HashBytes(cast<const char *>(&b), 2);
 }
 
-int HashBytes2Unpack(int tag, Bytes2 b)
+int HashBytes2Align(int tag, Bytes2 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 2) + tag;
@@ -169,9 +170,9 @@ int PassBytes2(const Bytes2 *source)
 	return HashBytes2(*source);
 }
 
-int PassBytes2Unpack(const Bytes2 *source)
+int PassBytes2Align(const Bytes2 *source)
 {
-	return HashBytes2Unpack(UNPACK_TAG, *source);
+	return HashBytes2Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes2()
@@ -205,7 +206,7 @@ int HashBytes3(Bytes3 b)
 	return HashBytes(cast<const char *>(&b), 3);
 }
 
-int HashBytes3Unpack(int tag, Bytes3 b)
+int HashBytes3Align(int tag, Bytes3 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 3) + tag;
@@ -216,9 +217,9 @@ int PassBytes3(const Bytes3 *source)
 	return HashBytes3(*source);
 }
 
-int PassBytes3Unpack(const Bytes3 *source)
+int PassBytes3Align(const Bytes3 *source)
 {
-	return HashBytes3Unpack(UNPACK_TAG, *source);
+	return HashBytes3Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes3()
@@ -252,7 +253,7 @@ int HashBytes4(Bytes4 b)
 	return HashBytes(cast<const char *>(&b), 4);
 }
 
-int HashBytes4Unpack(int tag, Bytes4 b)
+int HashBytes4Align(int tag, Bytes4 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 4) + tag;
@@ -263,9 +264,9 @@ int PassBytes4(const Bytes4 *source)
 	return HashBytes4(*source);
 }
 
-int PassBytes4Unpack(const Bytes4 *source)
+int PassBytes4Align(const Bytes4 *source)
 {
-	return HashBytes4Unpack(UNPACK_TAG, *source);
+	return HashBytes4Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes4()
@@ -299,7 +300,7 @@ int HashBytes5(Bytes5 b)
 	return HashBytes(cast<const char *>(&b), 5);
 }
 
-int HashBytes5Unpack(int tag, Bytes5 b)
+int HashBytes5Align(int tag, Bytes5 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 5) + tag;
@@ -310,9 +311,9 @@ int PassBytes5(const Bytes5 *source)
 	return HashBytes5(*source);
 }
 
-int PassBytes5Unpack(const Bytes5 *source)
+int PassBytes5Align(const Bytes5 *source)
 {
-	return HashBytes5Unpack(UNPACK_TAG, *source);
+	return HashBytes5Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes5()
@@ -346,7 +347,7 @@ int HashBytes6(Bytes6 b)
 	return HashBytes(cast<const char *>(&b), 6);
 }
 
-int HashBytes6Unpack(int tag, Bytes6 b)
+int HashBytes6Align(int tag, Bytes6 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 6) + tag;
@@ -357,9 +358,9 @@ int PassBytes6(const Bytes6 *source)
 	return HashBytes6(*source);
 }
 
-int PassBytes6Unpack(const Bytes6 *source)
+int PassBytes6Align(const Bytes6 *source)
 {
-	return HashBytes6Unpack(UNPACK_TAG, *source);
+	return HashBytes6Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes6()
@@ -393,7 +394,7 @@ int HashBytes7(Bytes7 b)
 	return HashBytes(cast<const char *>(&b), 7);
 }
 
-int HashBytes7Unpack(int tag, Bytes7 b)
+int HashBytes7Align(int tag, Bytes7 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 7) + tag;
@@ -404,9 +405,9 @@ int PassBytes7(const Bytes7 *source)
 	return HashBytes7(*source);
 }
 
-int PassBytes7Unpack(const Bytes7 *source)
+int PassBytes7Align(const Bytes7 *source)
 {
-	return HashBytes7Unpack(UNPACK_TAG, *source);
+	return HashBytes7Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes7()
@@ -440,7 +441,7 @@ int HashBytes8(Bytes8 b)
 	return HashBytes(cast<const char *>(&b), 8);
 }
 
-int HashBytes8Unpack(int tag, Bytes8 b)
+int HashBytes8Align(int tag, Bytes8 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 8) + tag;
@@ -451,9 +452,9 @@ int PassBytes8(const Bytes8 *source)
 	return HashBytes8(*source);
 }
 
-int PassBytes8Unpack(const Bytes8 *source)
+int PassBytes8Align(const Bytes8 *source)
 {
-	return HashBytes8Unpack(UNPACK_TAG, *source);
+	return HashBytes8Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes8()
@@ -487,7 +488,7 @@ int HashBytes9(Bytes9 b)
 	return HashBytes(cast<const char *>(&b), 9);
 }
 
-int HashBytes9Unpack(int tag, Bytes9 b)
+int HashBytes9Align(int tag, Bytes9 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 9) + tag;
@@ -498,9 +499,9 @@ int PassBytes9(const Bytes9 *source)
 	return HashBytes9(*source);
 }
 
-int PassBytes9Unpack(const Bytes9 *source)
+int PassBytes9Align(const Bytes9 *source)
 {
-	return HashBytes9Unpack(UNPACK_TAG, *source);
+	return HashBytes9Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes9()
@@ -534,7 +535,7 @@ int HashBytes10(Bytes10 b)
 	return HashBytes(cast<const char *>(&b), 10);
 }
 
-int HashBytes10Unpack(int tag, Bytes10 b)
+int HashBytes10Align(int tag, Bytes10 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 10) + tag;
@@ -545,9 +546,9 @@ int PassBytes10(const Bytes10 *source)
 	return HashBytes10(*source);
 }
 
-int PassBytes10Unpack(const Bytes10 *source)
+int PassBytes10Align(const Bytes10 *source)
 {
-	return HashBytes10Unpack(UNPACK_TAG, *source);
+	return HashBytes10Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes10()
@@ -581,7 +582,7 @@ int HashBytes11(Bytes11 b)
 	return HashBytes(cast<const char *>(&b), 11);
 }
 
-int HashBytes11Unpack(int tag, Bytes11 b)
+int HashBytes11Align(int tag, Bytes11 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 11) + tag;
@@ -592,9 +593,9 @@ int PassBytes11(const Bytes11 *source)
 	return HashBytes11(*source);
 }
 
-int PassBytes11Unpack(const Bytes11 *source)
+int PassBytes11Align(const Bytes11 *source)
 {
-	return HashBytes11Unpack(UNPACK_TAG, *source);
+	return HashBytes11Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes11()
@@ -628,7 +629,7 @@ int HashBytes12(Bytes12 b)
 	return HashBytes(cast<const char *>(&b), 12);
 }
 
-int HashBytes12Unpack(int tag, Bytes12 b)
+int HashBytes12Align(int tag, Bytes12 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 12) + tag;
@@ -639,9 +640,9 @@ int PassBytes12(const Bytes12 *source)
 	return HashBytes12(*source);
 }
 
-int PassBytes12Unpack(const Bytes12 *source)
+int PassBytes12Align(const Bytes12 *source)
 {
-	return HashBytes12Unpack(UNPACK_TAG, *source);
+	return HashBytes12Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes12()
@@ -675,7 +676,7 @@ int HashBytes13(Bytes13 b)
 	return HashBytes(cast<const char *>(&b), 13);
 }
 
-int HashBytes13Unpack(int tag, Bytes13 b)
+int HashBytes13Align(int tag, Bytes13 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 13) + tag;
@@ -686,9 +687,9 @@ int PassBytes13(const Bytes13 *source)
 	return HashBytes13(*source);
 }
 
-int PassBytes13Unpack(const Bytes13 *source)
+int PassBytes13Align(const Bytes13 *source)
 {
-	return HashBytes13Unpack(UNPACK_TAG, *source);
+	return HashBytes13Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes13()
@@ -722,7 +723,7 @@ int HashBytes14(Bytes14 b)
 	return HashBytes(cast<const char *>(&b), 14);
 }
 
-int HashBytes14Unpack(int tag, Bytes14 b)
+int HashBytes14Align(int tag, Bytes14 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 14) + tag;
@@ -733,9 +734,9 @@ int PassBytes14(const Bytes14 *source)
 	return HashBytes14(*source);
 }
 
-int PassBytes14Unpack(const Bytes14 *source)
+int PassBytes14Align(const Bytes14 *source)
 {
-	return HashBytes14Unpack(UNPACK_TAG, *source);
+	return HashBytes14Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes14()
@@ -769,7 +770,7 @@ int HashBytes15(Bytes15 b)
 	return HashBytes(cast<const char *>(&b), 15);
 }
 
-int HashBytes15Unpack(int tag, Bytes15 b)
+int HashBytes15Align(int tag, Bytes15 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 15) + tag;
@@ -780,9 +781,9 @@ int PassBytes15(const Bytes15 *source)
 	return HashBytes15(*source);
 }
 
-int PassBytes15Unpack(const Bytes15 *source)
+int PassBytes15Align(const Bytes15 *source)
 {
-	return HashBytes15Unpack(UNPACK_TAG, *source);
+	return HashBytes15Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes15()
@@ -816,7 +817,7 @@ int HashBytes16(Bytes16 b)
 	return HashBytes(cast<const char *>(&b), 16);
 }
 
-int HashBytes16Unpack(int tag, Bytes16 b)
+int HashBytes16Align(int tag, Bytes16 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 16) + tag;
@@ -827,9 +828,9 @@ int PassBytes16(const Bytes16 *source)
 	return HashBytes16(*source);
 }
 
-int PassBytes16Unpack(const Bytes16 *source)
+int PassBytes16Align(const Bytes16 *source)
 {
-	return HashBytes16Unpack(UNPACK_TAG, *source);
+	return HashBytes16Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes16()
@@ -863,7 +864,7 @@ int HashBytes17(Bytes17 b)
 	return HashBytes(cast<const char *>(&b), 17);
 }
 
-int HashBytes17Unpack(int tag, Bytes17 b)
+int HashBytes17Align(int tag, Bytes17 b)
 {
 	Aligned_32_32 align = {};
 	return HashBytes(cast<const char *>(&b), 17) + tag;
@@ -874,9 +875,9 @@ int PassBytes17(const Bytes17 *source)
 	return HashBytes17(*source);
 }
 
-int PassBytes17Unpack(const Bytes17 *source)
+int PassBytes17Align(const Bytes17 *source)
 {
-	return HashBytes17Unpack(UNPACK_TAG, *source);
+	return HashBytes17Align(ALIGN_TAG, *source);
 }
 
 bool ZeroBytes17()
