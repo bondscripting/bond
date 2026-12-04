@@ -33,6 +33,7 @@ container format that holds the bytecode is described in [`cbo-file-format.md`](
    - [Switches](#318-switches)
    - [Function invocation](#319-function-invocation)
    - [Function return](#320-function-return)
+   - [Extended instructions](#321-extended-instructions)
 4. [Appendix: opcode table](#4-appendix-opcode-table)
 
 ---
@@ -1242,51 +1243,6 @@ Branch unconditionally.
 
 ---
 
-<a id="ext"></a>
-#### `ext`
-
-Execute an entry of the function's extended instruction table.
-
-| | |
-|---|---|
-| **Format** | `ext index:ext index` |
-| **Operands** | `index`: index into the function's extended instruction table. |
-| **Stack** | that of the entry's instruction |
-
-Each function has its own extended instruction table, stored after its code in the CBO file (see
-[`cbo-file-format.md`](cbo-file-format.md#func-blob-func)). An entry holds a 16-bit opcode and a
-signed 32-bit operand. `ext` executes the entry's instruction with that operand in place of the
-instruction's normal 16-bit operand. It is how the compiler encodes an operand that doesn't fit in
-16 bits, without a separate wide opcode for each instruction:
-
-- A **branch** ([`ifzi`](#ifzi-ifnzi) … [`iflei`](#ifeqi-iflei), [`brz`](#brz-brnz) …
-  [`nbrnz`](#nbrz-nbrnz) and [`goto`](#goto)) whose target is more than 32 KB away. The offset is
-  relative to the end of the `ext` instruction, exactly as for the short branch, which `ext`
-  replaces byte for byte.
-- [`loadfp`](#loadfp) with a frame offset outside the 16-bit range.
-- [`loadmem`](#loadmem), [`memcopy`](#memcopy), [`memzero`](#memzero) and
-  [`returnmem`](#returnmem) with a size over 65535 bytes. The operand is the size, read as an
-  unsigned 32-bit value.
-
-No other opcodes are valid in an entry. Opcode values of 256 and above are reserved for a secondary
-opcode space for rarely executed instructions. None is defined yet, so the `CboValidator` rejects
-them, as it rejects an index beyond the end of the table and a branch target outside the
-function's code. Entries are deduplicated within a function, so several `ext` instructions can
-share one.
-
-```
-// int F(int a) { char[40000] pad = {}; int x = a; return x; }
-     ...
-     6: ext         loadfp 40000   // push fp + 40000, the address of x
-     9: push32_p0
-    10: store32
-```
-
-`ext` costs more than the instruction it executes: the VM reads the table entry and dispatches on
-it a second time, out of line. The compiler emits it only where the short form can't be used.
-
----
-
 ### 3.18 Switches
 
 Both switch instructions pop an `int` key and branch to the matching case. Their operand is an
@@ -1498,6 +1454,53 @@ Copies `size` bytes from `address` to the return buffer supplied by the caller (
      8: loadfp      0
     11: returnmem   24
 ```
+
+---
+
+### 3.21 Extended instructions
+
+<a id="ext"></a>
+#### `ext`
+
+Execute an entry of the function's extended instruction table.
+
+| | |
+|---|---|
+| **Format** | `ext index:ext index` |
+| **Operands** | `index`: index into the function's extended instruction table. |
+| **Stack** | that of the entry's instruction |
+
+Each function has its own extended instruction table, stored after its code in the CBO file (see
+[`cbo-file-format.md`](cbo-file-format.md#func-blob-func)). An entry holds a 16-bit opcode and a
+signed 32-bit operand. `ext` executes the entry's instruction with that operand in place of the
+instruction's normal 16-bit operand. It is how the compiler encodes an operand that doesn't fit in
+16 bits, without a separate wide opcode for each instruction:
+
+- A **branch** ([`ifzi`](#ifzi-ifnzi) … [`iflei`](#ifeqi-iflei), [`brz`](#brz-brnz) …
+  [`nbrnz`](#nbrz-nbrnz) and [`goto`](#goto)) whose target is more than 32 KB away. The offset is
+  relative to the end of the `ext` instruction, exactly as for the short branch, which `ext`
+  replaces byte for byte.
+- [`loadfp`](#loadfp) with a frame offset outside the 16-bit range.
+- [`loadmem`](#loadmem), [`memcopy`](#memcopy), [`memzero`](#memzero) and
+  [`returnmem`](#returnmem) with a size over 65535 bytes. The operand is the size, read as an
+  unsigned 32-bit value.
+
+No other opcodes are valid in an entry. Opcode values of 256 and above are reserved for a secondary
+opcode space for rarely executed instructions. None is defined yet, so the `CboValidator` rejects
+them, as it rejects an index beyond the end of the table and a branch target outside the
+function's code. Entries are deduplicated within a function, so several `ext` instructions can
+share one.
+
+```
+// int F(int a) { char[40000] pad = {}; int x = a; return x; }
+     ...
+     6: ext         loadfp 40000   // push fp + 40000, the address of x
+     9: push32_p0
+    10: store32
+```
+
+`ext` costs more than the instruction it executes: the VM reads the table entry and dispatches on
+it a second time, out of line. The compiler emits it only where the short form can't be used.
 
 ---
 
