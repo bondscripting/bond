@@ -378,7 +378,6 @@ VM::~VM()
 void VM::ExecuteScriptFunction(StackFrame &frame)
 {
 	const ConstantTable *constantTable = frame.mFunction->mConstantTable;
-	const Value32 *value32Table = constantTable->mValue32Table;
 	const uint8_t *code = frame.mFunction->mCode;
 	uint8_t *const fp = frame.mFramePointer;
 	uint8_t *sp = frame.mStackPointer;
@@ -436,7 +435,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			case OPCODE_CONST32:
 			{
 				const uint16_t valueIndex = LoadValue<uint16_t>(code + pc);
-				CopyValue<uint32_t>(sp, value32Table + valueIndex);
+				CopyValue<uint32_t>(sp, constantTable->mValue32Table + valueIndex);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
