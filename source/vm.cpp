@@ -509,13 +509,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CONSTI_N2)
-			{
-				*reinterpret_cast<int32_t *>(sp) = static_cast<int32_t>(-2);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(CONSTI_N1)
 			{
 				*reinterpret_cast<int32_t *>(sp) = static_cast<int32_t>(-1);
@@ -544,13 +537,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CONSTI_3)
-			{
-				*reinterpret_cast<int32_t *>(sp) = static_cast<int32_t>(3);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(CONSTI_4)
 			{
 				*reinterpret_cast<int32_t *>(sp) = static_cast<int32_t>(4);
@@ -561,13 +547,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(CONSTI_8)
 			{
 				*reinterpret_cast<int32_t *>(sp) = static_cast<int32_t>(8);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTL_N2)
-			{
-				*reinterpret_cast<int64_t *>(sp) = static_cast<int64_t>(-2);
 				sp += BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
@@ -600,13 +579,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CONSTL_3)
-			{
-				*reinterpret_cast<int64_t *>(sp) = static_cast<int64_t>(3);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(CONSTL_4)
 			{
 				*reinterpret_cast<int64_t *>(sp) = static_cast<int64_t>(4);
@@ -621,37 +593,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CONSTF_N2)
-			{
-				*reinterpret_cast<float *>(sp) = static_cast<float>(-2.0f);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTF_N1)
-			{
-				*reinterpret_cast<float *>(sp) = static_cast<float>(-1.0f);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTF_NH)
-			{
-				*reinterpret_cast<float *>(sp) = static_cast<float>(-0.5f);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(CONSTF_0)
 			{
 				*reinterpret_cast<float *>(sp) = static_cast<float>(0.0f);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTF_H)
-			{
-				*reinterpret_cast<float *>(sp) = static_cast<float>(0.5f);
 				sp += BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
@@ -670,37 +614,9 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CONSTD_N2)
-			{
-				*reinterpret_cast<double *>(sp) = static_cast<double>(-2.0);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTD_N1)
-			{
-				*reinterpret_cast<double *>(sp) = static_cast<double>(-1.0);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTD_NH)
-			{
-				*reinterpret_cast<double *>(sp) = static_cast<double>(-0.5);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(CONSTD_0)
 			{
 				*reinterpret_cast<double *>(sp) = static_cast<double>(0.0);
-				sp += BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(CONSTD_H)
-			{
-				*reinterpret_cast<double *>(sp) = static_cast<double>(0.5);
 				sp += BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
@@ -1114,34 +1030,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(POP32_P0)
-			{
-				CopyValue<uint32_t>(fp - (1 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP32_P1)
-			{
-				CopyValue<uint32_t>(fp - (2 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP32_P2)
-			{
-				CopyValue<uint32_t>(fp - (3 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP32_P3)
-			{
-				CopyValue<uint32_t>(fp - (4 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
 			BOND_VM_CASE(POP32_L0)
 			{
 				CopyValue<uint32_t>(fp + (0 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
@@ -1175,34 +1063,6 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				CopyValue<uint64_t>(fp + offset, sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP64_P0)
-			{
-				CopyValue<uint64_t>(fp - (1 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP64_P1)
-			{
-				CopyValue<uint64_t>(fp - (2 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP64_P2)
-			{
-				CopyValue<uint64_t>(fp - (3 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
-				sp -= BOND_SLOT_SIZE;
-			}
-			BOND_VM_NEXT();
-
-			BOND_VM_CASE(POP64_P3)
-			{
-				CopyValue<uint64_t>(fp - (4 * BOND_SLOT_SIZE), sp - BOND_SLOT_SIZE);
 				sp -= BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();

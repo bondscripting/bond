@@ -98,8 +98,6 @@ private:
 };
 
 
-static const OpCodeSet CONST1_OPCODES(OPCODE_CONSTI_1, OPCODE_CONSTL_1, OPCODE_CONSTF_1, OPCODE_CONSTD_1);
-static const OpCodeSet CONSTN1_OPCODES(OPCODE_CONSTI_N1, OPCODE_CONSTL_N1, OPCODE_CONSTF_N1, OPCODE_CONSTD_N1);
 static const OpCodeSet INC_OPCODES(OPCODE_INCI, OPCODE_INCL);
 static const OpCodeSet LOAD_OPCODES(OPCODE_LOAD32, OPCODE_LOAD64);
 static const OpCodeSet STORE_OPCODES(OPCODE_STORE32, OPCODE_STORE64);
@@ -590,6 +588,7 @@ private:
 	void EmitPushConstantULong(uint64_t value);
 	void EmitPushConstantFloat(float value);
 	void EmitPushConstantDouble(double value);
+	void EmitPushConstantUnit(int sign, const TypeDescriptor &typeDescriptor);
 
 	void EmitPopValueRefAs(const ValueRef &valueRef, const TypeDescriptor &sourceType, const TypeDescriptor &destType);
 	void EmitPopValueRef(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor);
@@ -2554,9 +2553,6 @@ void GeneratorCore::EmitPushConstantInt(int32_t value)
 {
 	switch (value)
 	{
-		case -2:
-			EmitOpCode(OPCODE_CONSTI_N2);
-			break;
 		case -1:
 			EmitOpCode(OPCODE_CONSTI_N1);
 			break;
@@ -2568,9 +2564,6 @@ void GeneratorCore::EmitPushConstantInt(int32_t value)
 			break;
 		case 2:
 			EmitOpCode(OPCODE_CONSTI_2);
-			break;
-		case 3:
-			EmitOpCode(OPCODE_CONSTI_3);
 			break;
 		case 4:
 			EmitOpCode(OPCODE_CONSTI_4);
@@ -2622,9 +2615,6 @@ void GeneratorCore::EmitPushConstantUInt(uint32_t value)
 		case 2:
 			EmitOpCode(OPCODE_CONSTI_2);
 			break;
-		case 3:
-			EmitOpCode(OPCODE_CONSTI_3);
-			break;
 		case 4:
 			EmitOpCode(OPCODE_CONSTI_4);
 			break;
@@ -2656,9 +2646,6 @@ void GeneratorCore::EmitPushConstantLong(int64_t value)
 {
 	switch (value)
 	{
-		case -2:
-			EmitOpCode(OPCODE_CONSTL_N2);
-			break;
 		case -1:
 			EmitOpCode(OPCODE_CONSTL_N1);
 			break;
@@ -2670,9 +2657,6 @@ void GeneratorCore::EmitPushConstantLong(int64_t value)
 			break;
 		case 2:
 			EmitOpCode(OPCODE_CONSTL_2);
-			break;
-		case 3:
-			EmitOpCode(OPCODE_CONSTL_3);
 			break;
 		case 4:
 			EmitOpCode(OPCODE_CONSTL_4);
@@ -2703,9 +2687,6 @@ void GeneratorCore::EmitPushConstantULong(uint64_t value)
 		case 2:
 			EmitOpCode(OPCODE_CONSTL_2);
 			break;
-		case 3:
-			EmitOpCode(OPCODE_CONSTL_3);
-			break;
 		case 4:
 			EmitOpCode(OPCODE_CONSTL_4);
 			break;
@@ -2724,25 +2705,9 @@ void GeneratorCore::EmitPushConstantULong(uint64_t value)
 
 void GeneratorCore::EmitPushConstantFloat(float value)
 {
-	if (value == -2.0f)
-	{
-		EmitOpCode(OPCODE_CONSTF_N2);
-	}
-	else if (value == -1.0f)
-	{
-		EmitOpCode(OPCODE_CONSTF_N1);
-	}
-	else if (value == -0.5f)
-	{
-		EmitOpCode(OPCODE_CONSTF_NH);
-	}
-	else if ((value == 0.0f) && !Bond::signbit(value))
+	if ((value == 0.0f) && !Bond::signbit(value))
 	{
 		EmitOpCode(OPCODE_CONSTF_0);
-	}
-	else if (value == 0.5f)
-	{
-		EmitOpCode(OPCODE_CONSTF_H);
 	}
 	else if (value == 1.0f)
 	{
@@ -2762,25 +2727,9 @@ void GeneratorCore::EmitPushConstantFloat(float value)
 
 void GeneratorCore::EmitPushConstantDouble(double value)
 {
-	if (value == -2.0)
-	{
-		EmitOpCode(OPCODE_CONSTD_N2);
-	}
-	else if (value == -1.0)
-	{
-		EmitOpCode(OPCODE_CONSTD_N1);
-	}
-	else if (value == -0.5)
-	{
-		EmitOpCode(OPCODE_CONSTD_NH);
-	}
-	else if ((value == 0.0) && !Bond::signbit(value))
+	if ((value == 0.0) && !Bond::signbit(value))
 	{
 		EmitOpCode(OPCODE_CONSTD_0);
-	}
-	else if (value == 0.5)
-	{
-		EmitOpCode(OPCODE_CONSTD_H);
 	}
 	else if (value == 1.0)
 	{
@@ -2794,6 +2743,28 @@ void GeneratorCore::EmitPushConstantDouble(double value)
 	{
 		EmitOpCode(OPCODE_CONST64);
 		EmitIndexedValue64(Value64(value));
+	}
+}
+
+
+void GeneratorCore::EmitPushConstantUnit(int sign, const TypeDescriptor &typeDescriptor)
+{
+	// Pushes +1 or -1 of the given promoted type, for ++, -- and ~.
+	switch (typeDescriptor.GetPrimitiveType())
+	{
+		case Token::KEY_LONG:
+		case Token::KEY_ULONG:
+			EmitPushConstantLong(int64_t(sign));
+			break;
+		case Token::KEY_FLOAT:
+			EmitPushConstantFloat(float(sign));
+			break;
+		case Token::KEY_DOUBLE:
+			EmitPushConstantDouble(double(sign));
+			break;
+		default:
+			EmitPushConstantInt(int32_t(sign));
+			break;
 	}
 }
 
@@ -2880,18 +2851,6 @@ void GeneratorCore::EmitPopFramePointerIndirectValue32(int32_t offset)
 {
 	switch (offset)
 	{
-		case -4 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP32_P3);
-			break;
-		case -3 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP32_P2);
-			break;
-		case -2 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP32_P1);
-			break;
-		case -1 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP32_P0);
-			break;
 		case 0 * BOND_SLOT_SIZE:
 			EmitOpCode(OPCODE_POP32_L0);
 			break;
@@ -2915,18 +2874,6 @@ void GeneratorCore::EmitPopFramePointerIndirectValue64(int32_t offset)
 {
 	switch (offset)
 	{
-		case -4 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP64_P3);
-			break;
-		case -3 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP64_P2);
-			break;
-		case -2 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP64_P1);
-			break;
-		case -1 * BOND_SLOT_SIZE:
-			EmitOpCode(OPCODE_POP64_P0);
-			break;
 		case 0 * BOND_SLOT_SIZE:
 			EmitOpCode(OPCODE_POP64_L0);
 			break;
@@ -4332,7 +4279,6 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 {
 	const TypeDescriptor &operandDescriptor = operand->GetTypeDescriptor();
 	const TypeDescriptor intermediateDescriptor = PromoteType(operandDescriptor);
-	const OpCodeSet &constOpCodeSet = (sign > 0) ? CONST1_OPCODES : CONSTN1_OPCODES;
 	uint32_t stackTop = mStackTop.GetTop();
 
 	auto operandRef = mValueRef.Push();
@@ -4368,7 +4314,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
-		EmitOpCode(constOpCodeSet.GetOpCode(intermediateDescriptor));
+		EmitPushConstantUnit(sign, intermediateDescriptor);
 		EmitOpCode(ADD_OPCODES.GetOpCode(intermediateDescriptor));
 		EmitCast(intermediateDescriptor, operandDescriptor);
 
@@ -4401,7 +4347,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 			EmitOpCode(valueDupOpCode);
 		}
 
-		EmitOpCode(constOpCodeSet.GetOpCode(intermediateDescriptor));
+		EmitPushConstantUnit(sign, intermediateDescriptor);
 		EmitOpCode(ADD_OPCODES.GetOpCode(intermediateDescriptor));
 
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
@@ -4506,7 +4452,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitBitwiseNotOperator(const UnaryExpress
 
 	if (negated)
 	{
-		EmitOpCode(CONSTN1_OPCODES.GetOpCode(resultDescriptor));
+		EmitPushConstantUnit(-1, resultDescriptor);
 		EmitOpCode(XOR_OPCODES.GetOpCode(resultDescriptor));
 	}
 

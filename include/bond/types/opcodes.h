@@ -28,34 +28,22 @@ namespace Bond
 	BOND_OPCODE_ITEM(CONSTUS,      constus,      USHORT,       1)  \
 	BOND_OPCODE_ITEM(CONST32,      const32,      VAL32,        1)  \
 	BOND_OPCODE_ITEM(CONST64,      const64,      VAL64,        1)  \
-	BOND_OPCODE_ITEM(CONSTI_N2,    consti_n2,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_N1,    consti_n1,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_0,     consti_0,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_1,     consti_1,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_2,     consti_2,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTI_3,     consti_3,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_4,     consti_4,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTI_8,     consti_8,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTL_N2,    constl_n2,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_N1,    constl_n1,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_0,     constl_0,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_1,     constl_1,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_2,     constl_2,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTL_3,     constl_3,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_4,     constl_4,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTL_8,     constl_8,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTF_N2,    constf_n2,    NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTF_N1,    constf_n1,    NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTF_NH,    constf_nh,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTF_0,     constf_0,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTF_H,     constf_h,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTF_1,     constf_1,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTF_2,     constf_2,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTD_N2,    constd_n2,    NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTD_N1,    constd_n1,    NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTD_NH,    constd_nh,    NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTD_0,     constd_0,     NONE,         1)  \
-	BOND_OPCODE_ITEM(CONSTD_H,     constd_h,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTD_1,     constd_1,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTD_2,     constd_2,     NONE,         1)  \
 	                                                               \
@@ -112,19 +100,11 @@ namespace Bond
 	BOND_OPCODE_ITEM(POPC,         popc,         SHORT,        -1) \
 	BOND_OPCODE_ITEM(POPS,         pops,         SHORT,        -1) \
 	BOND_OPCODE_ITEM(POP32,        pop32,        SHORT,        -1) \
-	BOND_OPCODE_ITEM(POP32_P0,     pop32_p0,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP32_P1,     pop32_p1,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP32_P2,     pop32_p2,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP32_P3,     pop32_p3,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP32_L0,     pop32_l0,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP32_L1,     pop32_l1,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP32_L2,     pop32_l2,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP32_L3,     pop32_l3,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP64,        pop64,        SHORT,        -1) \
-	BOND_OPCODE_ITEM(POP64_P0,     pop64_p0,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP64_P1,     pop64_p1,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP64_P2,     pop64_p2,     NONE,         -1) \
-	BOND_OPCODE_ITEM(POP64_P3,     pop64_p3,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP64_L0,     pop64_l0,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP64_L1,     pop64_l1,     NONE,         -1) \
 	BOND_OPCODE_ITEM(POP64_L2,     pop64_l2,     NONE,         -1) \

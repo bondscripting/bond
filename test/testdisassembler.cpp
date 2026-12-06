@@ -1124,18 +1124,18 @@ DEFINE_TEST(OffsetStores)
 		"     0: push64_p0   \n"
 		"     1: dup         \n"
 		"     2: load32o     4\n"
-		"     5: consti_3    \n"
-		"     6: addi        \n"
-		"     7: store32o    4\n"
-		"    10: push64_p0   \n"
-		"    11: dup         \n"
-		"    12: load64o     8\n"
-		"    15: constl_1    \n"
-		"    16: addl        \n"
-		"    17: store64o    8\n"
-		"    20: push64_p0   \n"
-		"    21: constc      7\n"
-		"    23: store32o    4\n",
+		"     5: constc      3\n"
+		"     7: addi        \n"
+		"     8: store32o    4\n"
+		"    11: push64_p0   \n"
+		"    12: dup         \n"
+		"    13: load64o     8\n"
+		"    16: constl_1    \n"
+		"    17: addl        \n"
+		"    18: store64o    8\n"
+		"    21: push64_p0   \n"
+		"    22: constc      7\n"
+		"    24: store32o    4\n",
 		Bond::POINTER_64BIT);
 
 	ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -1430,7 +1430,7 @@ DEFINE_TEST(FusedFrameLoads)
 		"    11: addi        \n"
 		"    12: pop32_l0    \n"
 		"    13: load64ind   -8, 8\n"
-		"    18: pop64_p0    \n",
+		"    18: pop64       -8\n",
 		Bond::POINTER_64BIT);
 }
 
