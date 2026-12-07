@@ -705,7 +705,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD32O)
+			BOND_VM_CASE(LOAD32_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
@@ -714,7 +714,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD64O)
+			BOND_VM_CASE(LOAD64_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
@@ -723,7 +723,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD32IND)
+			BOND_VM_CASE(LOAD32_IND)
 			{
 				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
 				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
@@ -734,7 +734,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD64IND)
+			BOND_VM_CASE(LOAD64_IND)
 			{
 				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
 				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
@@ -745,7 +745,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD32X)
+			BOND_VM_CASE(LOAD32_X)
 			{
 				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
@@ -757,7 +757,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOAD64X)
+			BOND_VM_CASE(LOAD64_X)
 			{
 				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
@@ -811,7 +811,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(STORE32O)
+			BOND_VM_CASE(STORE32_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));
@@ -821,7 +821,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(STORE64O)
+			BOND_VM_CASE(STORE64_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));

@@ -56,12 +56,12 @@ namespace Bond
 	BOND_OPCODE_ITEM(LOADUS,       loadus,       NONE,         0)  \
 	BOND_OPCODE_ITEM(LOAD32,       load32,       NONE,         0)  \
 	BOND_OPCODE_ITEM(LOAD64,       load64,       NONE,         0)  \
-	BOND_OPCODE_ITEM(LOAD32O,      load32o,      SHORT,        0)  \
-	BOND_OPCODE_ITEM(LOAD64O,      load64o,      SHORT,        0)  \
-	BOND_OPCODE_ITEM(LOAD32IND,    load32ind,    SHORT_SHORT,  1)  \
-	BOND_OPCODE_ITEM(LOAD64IND,    load64ind,    SHORT_SHORT,  1)  \
-	BOND_OPCODE_ITEM(LOAD32X,      load32x,      SHORT,        -1) \
-	BOND_OPCODE_ITEM(LOAD64X,      load64x,      SHORT,        -1) \
+	BOND_OPCODE_ITEM(LOAD32_O,     load32_o,     SHORT,        0)  \
+	BOND_OPCODE_ITEM(LOAD64_O,     load64_o,     SHORT,        0)  \
+	BOND_OPCODE_ITEM(LOAD32_IND,   load32_ind,   SHORT_SHORT,  1)  \
+	BOND_OPCODE_ITEM(LOAD64_IND,   load64_ind,   SHORT_SHORT,  1)  \
+	BOND_OPCODE_ITEM(LOAD32_X,     load32_x,     SHORT,        -1) \
+	BOND_OPCODE_ITEM(LOAD64_X,     load64_x,     SHORT,        -1) \
 	/* The delta is for a struct of at most one slot. The code generator */ \
 	/* accounts for the additional slots occupied by larger structs. */ \
 	BOND_OPCODE_ITEM(LOADMEM,      loadmem,      USHORT,       0)  \
@@ -70,8 +70,8 @@ namespace Bond
 	BOND_OPCODE_ITEM(STORES,       stores,       NONE,         -2) \
 	BOND_OPCODE_ITEM(STORE32,      store32,      NONE,         -2) \
 	BOND_OPCODE_ITEM(STORE64,      store64,      NONE,         -2) \
-	BOND_OPCODE_ITEM(STORE32O,     store32o,     SHORT,        -2) \
-	BOND_OPCODE_ITEM(STORE64O,     store64o,     SHORT,        -2) \
+	BOND_OPCODE_ITEM(STORE32_O,    store32_o,    SHORT,        -2) \
+	BOND_OPCODE_ITEM(STORE64_O,    store64_o,    SHORT,        -2) \
 	                                                               \
 	BOND_OPCODE_ITEM(PUSHC,        pushc,        SHORT,        1)  \
 	BOND_OPCODE_ITEM(PUSHUC,       pushuc,       SHORT,        1)  \

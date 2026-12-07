@@ -1,5 +1,6 @@
-// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is loaded with a single
-// load32o or load64o. Other sizes, a zero offset and larger offsets keep ptraddc and a plain load.
+// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is loaded with a
+// single load32_o or load64_o. Other sizes, a zero offset and larger offsets keep ptraddc and a
+// plain load.
 
 struct Mixed
 {

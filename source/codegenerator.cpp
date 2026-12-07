@@ -743,10 +743,10 @@ private:
 	size_t mLastComparisonPos;
 
 	// An instruction that a 32-bit or 64-bit load emitted directly after it can absorb: the push of a
-	// pointer from the frame (load32ind/load64ind) or a ptroffi (load32x/load64x). It spans mStart to
-	// mEnd in the bytecode of mFunction, and mOperand is the push's frame offset or ptroffi's element
-	// size. A candidate is only valid while its instruction, mOpCode, is the last one emitted and no
-	// label refers to a position after its start.
+	// pointer from the frame (load32_ind/load64_ind) or a ptroffi (load32_x/load64_x). It spans
+	// mStart to mEnd in the bytecode of mFunction, and mOperand is the push's frame offset or
+	// ptroffi's element size. A candidate is only valid while its instruction, mOpCode, is the last
+	// one emitted and no label refers to a position after its start.
 	struct LoadFusionCandidate
 	{
 		LoadFusionCandidate(): mFunction(nullptr), mStart(0), mEnd(0), mOperand(0), mOpCode(OPCODE_NOP) {}
@@ -2287,8 +2287,8 @@ void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &type
 void GeneratorCore::EmitPushFramePointerIndirectPointer(int32_t offset)
 {
 	// Push the pointer at the given frame offset, whose range was already checked. A 32-bit or 64-bit
-	// load through it that follows directly is fused with the push into load32ind or load64ind, which
-	// also read the pointer at its native width.
+	// load through it that follows directly is fused with the push into load32_ind or load64_ind,
+	// which also read the pointer at its native width.
 	const size_t start = GetByteCode().size();
 	if (Is64BitPointer())
 	{
@@ -2392,26 +2392,26 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 {
 	// Add the accumulated offset to the address that is already on the stack. Then push the value
 	// at the resulting address. A 32-bit or 64-bit value at a nonzero 16-bit offset is loaded with a
-	// single load32o or load64o.
+	// single load32_o or load64_o.
 	//
 	// When the address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset,
-	// including 0, is loaded with load32ind or load64ind instead, which also reads the address. When
-	// it was just computed by ptroffi, a value at offset 0 is loaded with load32x or load64x, which
-	// also computes it.
+	// including 0, is loaded with load32_ind or load64_ind instead, which also reads the address.
+	// When it was just computed by ptroffi, a value at offset 0 is loaded with load32_x or load64_x,
+	// which also computes it.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	if ((wordSize != 0) && IsInRange<int16_t>(offset))
 	{
 		const bool is64Bit = (wordSize == 8);
 		if (TakeLoadFusionCandidate(mLastFramePointerPush))
 		{
-			EmitOpCode(is64Bit ? OPCODE_LOAD64IND : OPCODE_LOAD32IND);
+			EmitOpCode(is64Bit ? OPCODE_LOAD64_IND : OPCODE_LOAD32_IND);
 			EmitValue16(Value16(int16_t(mLastFramePointerPush.mOperand)));
 			EmitValue16(Value16(int16_t(offset)));
 			return;
 		}
 		if ((offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
 		{
-			EmitOpCode(is64Bit ? OPCODE_LOAD64X : OPCODE_LOAD32X);
+			EmitOpCode(is64Bit ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
 			EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
 			return;
 		}
@@ -2896,8 +2896,8 @@ void GeneratorCore::EmitPopFramePointerIndirectValue64(int32_t offset)
 void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset)
 {
 	// The address is below the value on the stack. A 32-bit or 64-bit value at a nonzero 16-bit
-	// offset is stored with a single store32o or store64o. Any other offset must have been added to
-	// the address before the value was pushed (see EmitPrepareAddressTarget).
+	// offset is stored with a single store32_o or store64_o. Any other offset must have been added
+	// to the address before the value was pushed (see EmitPrepareAddressTarget).
 	const OpCode offsetStore = GetOffsetAccessOpCode(typeDescriptor, offset, true);
 	if (offsetStore != OPCODE_NOP)
 	{
@@ -2959,8 +2959,8 @@ GeneratorCore::ValueRef GeneratorCore::EmitFarFrameAddress(const ValueRef &value
 GeneratorCore::ValueRef GeneratorCore::EmitPrepareAddressTarget(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor)
 {
 	// The address of an assignment target is pushed before the value. Keep a constant offset on the
-	// ref when the value can be loaded and stored at that offset with load32o/load64o and
-	// store32o/store64o. Otherwise add it to the address now, since it can't be added once the
+	// ref when the value can be loaded and stored at that offset with load32_o/load64_o and
+	// store32_o/store64_o. Otherwise add it to the address now, since it can't be added once the
 	// value is above the address on the stack.
 	if ((valueRef.mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT) &&
 	    (GetOffsetAccessOpCode(typeDescriptor, valueRef.mOffset, true) != OPCODE_NOP))
@@ -2974,7 +2974,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPrepareAddressTarget(const ValueRef &
 uint32_t GeneratorCore::GetWordAccessSize(const TypeDescriptor &typeDescriptor) const
 {
 	// Returns 4 or 8 if a value of the given type is loaded and stored with a 32-bit or 64-bit
-	// instruction (load32, load32o, ...), or 0 if it needs a narrow or a block access.
+	// instruction (load32, load32_o, ...), or 0 if it needs a narrow or a block access.
 	if (typeDescriptor.IsValueType())
 	{
 		switch (typeDescriptor.GetPrimitiveType())
@@ -3013,9 +3013,9 @@ OpCode GeneratorCore::GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor
 	const bool is64Bit = (wordSize == 8);
 	if (isStore)
 	{
-		return is64Bit ? OPCODE_STORE64O : OPCODE_STORE32O;
+		return is64Bit ? OPCODE_STORE64_O : OPCODE_STORE32_O;
 	}
-	return is64Bit ? OPCODE_LOAD64O : OPCODE_LOAD32O;
+	return is64Bit ? OPCODE_LOAD64_O : OPCODE_LOAD32_O;
 }
 
 
@@ -4134,7 +4134,7 @@ void GeneratorCore::EmitPointerOffset(const Expression *offsetExpression, int32_
 			    !(Is64BitPointer() && (offsetDescriptor.GetPrimitiveType() == Token::KEY_UINT)))
 			{
 				// A 32-bit or 64-bit load at the resulting address that follows directly is fused with
-				// the ptroffi into load32x or load64x.
+				// the ptroffi into load32_x or load64_x.
 				const TypeDescriptor intTypeDescriptor = TypeDescriptor::GetIntType();
 				EmitPushValueRefAs(offsetRef, offsetDescriptor, intTypeDescriptor);
 				const size_t start = GetByteCode().size();

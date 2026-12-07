@@ -124,7 +124,7 @@ value* for values on the operand stack.
 | `char` | 1 | Signed 8-bit immediate. |
 | `uchar` | 1 | Unsigned 8-bit immediate. |
 | `short, char` | 3 | A signed 16-bit immediate followed by a signed 8-bit immediate. Used only by [`inci`/`incl`](#inci-incl). |
-| `short, short` | 4 | Two signed 16-bit immediates. Used only by [`load32ind`/`load64ind`](#loadind). |
+| `short, short` | 4 | Two signed 16-bit immediates. Used only by [`load32_ind`/`load64_ind`](#loadind). |
 | `short` | 2 | Signed 16-bit immediate. |
 | `ushort` | 2 | Unsigned 16-bit immediate. |
 | `value32 index` | 2 | Unsigned 16-bit index into the value32 table. The entry is used as raw 32 bits. |
@@ -183,6 +183,53 @@ Each instruction entry in the reference gives:
 
 Families of instructions that differ only in a built-in constant or a type are documented in one
 entry, with a table that describes each opcode.
+
+### Mnemonics
+
+A mnemonic is built from up to three parts:
+
+```
+mnemonic := operation [type] ["_" variant]
+```
+
+- **Operation**: what the instruction does, such as `const`, `load`, `store`, `push`, `inc`,
+  `add`, `cmplt` or `iflt`. Relations are written `eq`, `ne`, `lt`, `le`, `gt` and `ge`, and truth
+  tests `z` and `nz`. Conversions name both types instead, source first: `itoc`, `uitoul`, `dtof`.
+- **Type**: what the operands are. It is one of two kinds:
+
+  | Kind | Suffixes | Used when | Examples |
+  |---|---|---|---|
+  | Value type | `i`, `ui`, `l`, `ul`, `f`, `d` | the instruction interprets the bits | `addi`, `divui`, `cmpltd`, `inci`, `ptroffi` (the type of the index) |
+  | Storage width | `c`, `uc`, `s`, `us`, `32`, `64`, `mem` | the instruction only moves the bits | `loaduc`, `push32`, `store64`, `return32`, `loadmem` |
+
+  `i` and `l` also stand for the unsigned types, and for pointers of the same width, wherever
+  signedness doesn't change the result (`addi`, `inci`, `cmpeqi`). `ui` and `ul` appear only where
+  it does (`divui`, `cmpltui`, `rshui`). A read of a `c` or `s` width sign-extends and a read of a
+  `uc` or `us` width zero-extends. A write of a `c` or `s` width truncates, so it has no unsigned
+  form. An instruction that has only one form has no type (`dup`, `not`, `ptrdiff`, `goto`).
+- **Variant**: an operand built into the opcode, or the addressing form of a memory access,
+  written after an underscore:
+
+  | Variant | Meaning | Examples |
+  |---|---|---|
+  | `p0`–`p3`, `l0`–`l3` | a built-in parameter or local slot | `push32_p0`, `pop64_l2` |
+  | `n1`, `0`, `1`, `2`, `4`, `8` | a built-in constant | `consti_n1`, `constd_1` |
+  | `o` | memory at the address on the stack plus a constant offset | `load32_o`, `store64_o` |
+  | `x` | memory at the address on the stack plus an `int` index times a scale | `load32_x` |
+  | `ind` | memory at an address held in the frame plus a constant offset | `load64_ind` |
+
+  A new addressing form gets its own variant name. A form that combines two joins their names: an
+  address held in the frame plus an index would be `indx`.
+
+Because the variant follows an underscore, it never runs into a type suffix. The indirect form of
+`inci` is `inci_ind`, not `inciind` or `inc32ind`.
+
+A few older mnemonics don't follow the scheme:
+
+- In `ptraddc`, the `c` means a constant operand, not `char`.
+- `cmpneqi`, `cmpneql`, `cmpneqf` and `cmpneqd` spell the relation `neq`, while every branch
+  spells it `ne` (`ifnei`).
+- `loadfp`, `loadea` and `loadstr` push an address, while every other `load` reads memory.
 
 ---
 
@@ -372,42 +419,42 @@ the pointer size. The address must be suitably aligned for the type.
 ---
 
 <a id="loado"></a>
-#### `load32o`, `load64o`
+#### `load32_o`, `load64_o`
 
 Add a constant byte offset to an address, then replace it with the value stored at the result.
 
 | | |
 |---|---|
-| **Format** | `load32o offset:short`, `load64o offset:short` |
+| **Format** | `load32_o offset:short`, `load64_o offset:short` |
 | **Operands** | `offset`: signed 16-bit byte offset. |
 | **Stack** | `..., address → ..., value` |
 
-`load32o offset` is equivalent to `ptraddc offset; load32`, and `load64o offset` to
+`load32_o offset` is equivalent to `ptraddc offset; load32`, and `load64_o offset` to
 `ptraddc offset; load64`. The addition wraps like [`ptraddc`](#ptraddc). The compiler uses them to
 read 32-bit and 64-bit fields, constant array elements and pointers at a nonzero offset that fits
 in 16 bits. Smaller types and larger offsets keep `ptraddc`. A compound assignment or increment
-duplicates the base address and pairs `load32o`/`load64o` with
-[`store32o`/`store64o`](#storeo) at the same offset. When the address was just pushed from the frame,
-the compiler uses [`load32ind`/`load64ind`](#loadind) instead.
+duplicates the base address and pairs `load32_o`/`load64_o` with
+[`store32_o`/`store64_o`](#storeo) at the same offset. When the address was just pushed from the
+frame, the compiler uses [`load32_ind`/`load64_ind`](#loadind) instead.
 
 ---
 
 <a id="loadind"></a>
-#### `load32ind`, `load64ind`
+#### `load32_ind`, `load64_ind`
 
 Load indirectly through an address held in the frame: read the address, then push the value stored
 at a constant byte offset from it.
 
 | | |
 |---|---|
-| **Format** | `load32ind frameOffset:short, offset:short`, `load64ind frameOffset:short, offset:short` |
+| **Format** | `load32_ind frameOffset:short, offset:short`, `load64_ind frameOffset:short, offset:short` |
 | **Operands** | `frameOffset`: signed 16-bit byte offset from `fp` of the address. `offset`: signed 16-bit byte offset from that address of the value. |
 | **Stack** | `... → ..., value` |
 
-`load32ind frameOffset, offset` is equivalent to pushing the address at `fp + frameOffset` with
-`push32` or `push64` (whichever has the pointer's width), then `load32o offset`, or `load32` when
-`offset` is 0. `load64ind` is the same with `load64o` or `load64`. The address is read at the native
-pointer width, and the offset is added as by [`ptraddc`](#ptraddc).
+`load32_ind frameOffset, offset` is equivalent to pushing the address at `fp + frameOffset` with
+`push32` or `push64` (whichever has the pointer's width), then `load32_o offset`, or `load32` when
+`offset` is 0. `load64_ind` is the same with `load64_o` or `load64`. The address is read at the
+native pointer width, and the offset is added as by [`ptraddc`](#ptraddc).
 
 The compiler uses them for a 32-bit or 64-bit value read through a pointer parameter or local, or
 through `this`: `p->x`, `*p` and `p[k]` with a constant `k`. The frame offset must fit in 16 bits,
@@ -418,22 +465,22 @@ instructions. The push and the load are never fused when a branch can target the
 ---
 
 <a id="loadx"></a>
-#### `load32x`, `load64x`
+#### `load32_x`, `load64_x`
 
 Offset an address by a scaled `int` index, then replace both with the value stored at the result.
 
 | | |
 |---|---|
-| **Format** | `load32x elementSize:short`, `load64x elementSize:short` |
+| **Format** | `load32_x elementSize:short`, `load64_x elementSize:short` |
 | **Operands** | `elementSize`: the signed scale factor, normally the size of the array element. |
 | **Stack** | `..., address, int → ..., value` |
 
-`load32x elementSize` is equivalent to `ptroffi elementSize; load32`, and `load64x elementSize` to
+`load32_x elementSize` is equivalent to `ptroffi elementSize; load32`, and `load64_x elementSize` to
 `ptroffi elementSize; load64`. The index is sign-extended as by [`ptroffi`](#ptroff).
 
 The compiler uses them to read a 32-bit or 64-bit array element, or the member at offset 0 of a
 struct element, at an index computed at run time. A member at a nonzero offset is read with
-`ptroffi` and `load32o`/`load64o`. A `long` index, or a `uint` index on 64-bit pointers, uses
+`ptroffi` and `load32_o`/`load64_o`. A `long` index, or a `uint` index on 64-bit pointers, uses
 [`ptroffl`](#ptroff) and a separate load. Narrow and struct elements and addresses that are reused
 also keep `ptroffi`.
 
@@ -486,31 +533,31 @@ values.
 ---
 
 <a id="storeo"></a>
-#### `store32o`, `store64o`
+#### `store32_o`, `store64_o`
 
 Store a value at a constant byte offset from an address.
 
 | | |
 |---|---|
-| **Format** | `store32o offset:short`, `store64o offset:short` |
+| **Format** | `store32_o offset:short`, `store64_o offset:short` |
 | **Operands** | `offset`: signed 16-bit byte offset. |
 | **Stack** | `..., address, value → ...` |
 
 Stores the value at `address + offset`. The addition wraps like [`ptraddc`](#ptraddc).
-`store32o offset` has the same effect as `store32` on an address that `ptraddc offset` was applied
-to before the value was pushed, and `store64o` likewise for `store64`. The compiler uses them for
+`store32_o offset` has the same effect as `store32` on an address that `ptraddc offset` was applied
+to before the value was pushed, and `store64_o` likewise for `store64`. The compiler uses them for
 32-bit and 64-bit fields, constant array elements and pointers at a nonzero offset that fits in 16
 bits. The offset stays out of the address until the store, so a compound assignment or an increment
-duplicates the base address and uses [`load32o`/`load64o`](#loado) at the same offset:
+duplicates the base address and uses [`load32_o`/`load64_o`](#loado) at the same offset:
 
 ```
 // struct T { int a; int b; }; void F(T *p) { p->b += 3; }   (64-bit pointers)
      0: push64_p0
      1: dup
-     2: load32o     4
+     2: load32_o    4
      5: constc      3
      7: addi
-     8: store32o    4
+     8: store32_o   4
     11: return
 ```
 
@@ -837,7 +884,7 @@ Offset an address by a scaled integer.
 Computes `address + offset × elementSize`. `ptroffi` sign-extends its `int` offset. The compiler
 widens `uint` offsets to `long` and uses `ptroffl` instead. When `elementSize` doesn't fit in a
 `short`, the compiler emits `muli`/`mull` and `addi`/`addl` instead. A `ptroffi` directly followed by
-`load32` or `load64` is emitted as [`load32x`/`load64x`](#loadx).
+`load32` or `load64` is emitted as [`load32_x`/`load64_x`](#loadx).
 
 ---
 
@@ -1536,19 +1583,19 @@ described in the instruction's entry. Values 214 to 255 are unassigned.
 | 31 | 0x1F | `loadus` | — | 1 | 0 |
 | 32 | 0x20 | `load32` | — | 1 | 0 |
 | 33 | 0x21 | `load64` | — | 1 | 0 |
-| 34 | 0x22 | `load32o` | short | 3 | 0 |
-| 35 | 0x23 | `load64o` | short | 3 | 0 |
-| 36 | 0x24 | `load32ind` | short, short | 5 | +1 |
-| 37 | 0x25 | `load64ind` | short, short | 5 | +1 |
-| 38 | 0x26 | `load32x` | short | 3 | −1 |
-| 39 | 0x27 | `load64x` | short | 3 | −1 |
+| 34 | 0x22 | `load32_o` | short | 3 | 0 |
+| 35 | 0x23 | `load64_o` | short | 3 | 0 |
+| 36 | 0x24 | `load32_ind` | short, short | 5 | +1 |
+| 37 | 0x25 | `load64_ind` | short, short | 5 | +1 |
+| 38 | 0x26 | `load32_x` | short | 3 | −1 |
+| 39 | 0x27 | `load64_x` | short | 3 | −1 |
 | 40 | 0x28 | `loadmem` | ushort | 3 | 0 |
 | 41 | 0x29 | `storec` | — | 1 | −2 |
 | 42 | 0x2A | `stores` | — | 1 | −2 |
 | 43 | 0x2B | `store32` | — | 1 | −2 |
 | 44 | 0x2C | `store64` | — | 1 | −2 |
-| 45 | 0x2D | `store32o` | short | 3 | −2 |
-| 46 | 0x2E | `store64o` | short | 3 | −2 |
+| 45 | 0x2D | `store32_o` | short | 3 | −2 |
+| 46 | 0x2E | `store64_o` | short | 3 | −2 |
 | 47 | 0x2F | `pushc` | short | 3 | +1 |
 | 48 | 0x30 | `pushuc` | short | 3 | +1 |
 | 49 | 0x31 | `pushs` | short | 3 | +1 |

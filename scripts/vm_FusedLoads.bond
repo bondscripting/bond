@@ -1,6 +1,6 @@
-// Fused loads. load32ind and load64ind read a pointer from the frame and load the value at a constant
-// offset from it. load32x and load64x compute the address of an array element from an int index and
-// load the element. The cases that keep separate instructions are run too.
+// Fused loads. load32_ind and load64_ind read a pointer from the frame and load the value at a
+// constant offset from it. load32_x and load64_x compute the address of an array element from an int
+// index and load the element. The cases that keep separate instructions are run too.
 
 struct Fields
 {

@@ -1,6 +1,7 @@
-// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is stored with a single
-// store32o or store64o. Compound assignments and increments duplicate the base address and load and
-// store at the offset. The guard members g0 and g1 check that no store lands next to its target.
+// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is stored with a
+// single store32_o or store64_o. Compound assignments and increments duplicate the base address and
+// load and store at the offset. The guard members g0 and g1 check that no store lands next to its
+// target.
 
 struct Fields
 {
