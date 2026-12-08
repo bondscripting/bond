@@ -152,6 +152,8 @@ namespace Bond
 	                                                               \
 	BOND_OPCODE_ITEM(INCI,         inci,         SHORT_CHAR,   0)  \
 	BOND_OPCODE_ITEM(INCL,         incl,         SHORT_CHAR,   0)  \
+	BOND_OPCODE_ITEM(INCI_IND,     inci_ind,     SHORT_SHORT_CHAR, 0) \
+	BOND_OPCODE_ITEM(INCL_IND,     incl_ind,     SHORT_SHORT_CHAR, 0) \
 	                                                               \
 	BOND_OPCODE_ITEM(ADDI,         addi,         NONE,         -1) \
 	BOND_OPCODE_ITEM(ADDL,         addl,         NONE,         -1) \
@@ -304,6 +306,10 @@ enum OpCodeParam
 
 	/// \brief A signed 16-bit frame offset followed by a signed 16-bit field offset.
 	OC_PARAM_SHORT_SHORT,
+
+	/// \brief A signed 16-bit frame offset, followed by a signed 16-bit field offset and a signed
+	/// 8-bit increment.
+	OC_PARAM_SHORT_SHORT_CHAR,
 
 	/// \brief A signed 16-bit value.
 	OC_PARAM_SHORT,

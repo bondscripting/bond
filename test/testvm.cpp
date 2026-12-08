@@ -2224,6 +2224,21 @@ DEFINE_VM_TEST(FusedLoads, "scripts/vm_FusedLoads.bond")
 }
 
 
+DEFINE_VM_TEST(IncrementThroughPointer, "scripts/vm_IncrementThroughPointer.bond")
+{
+	using namespace Bond;
+
+	VALIDATE_FUNCTION_CALL(int32_t, "Integers", int32_t(0x1F), int32_t(5));
+	VALIDATE_FUNCTION_CALL(int32_t, "Integers", int32_t(0x1F), int32_t(-1000));
+	VALIDATE_FUNCTION_CALL(int32_t, "Wrap", int32_t(0x3F));
+	VALIDATE_FUNCTION_CALL(int32_t, "ValueContexts", int32_t(0x7), int32_t(11));
+	VALIDATE_FUNCTION_CALL(int32_t, "Pointers", int32_t(0x7));
+	VALIDATE_FUNCTION_CALL(int32_t, "Member", int32_t(0x7), int32_t(-4));
+	VALIDATE_FUNCTION_CALL(int32_t, "PointerLocal", int32_t(0x7), int32_t(20));
+	VALIDATE_FUNCTION_CALL(int32_t, "FarPointer", int32_t(16), int32_t(10));
+}
+
+
 DEFINE_VM_TEST(OffsetStores, "scripts/vm_OffsetStores.bond")
 {
 	using namespace Bond;
@@ -2675,6 +2690,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(OffsetLoads)                        \
   TEST_ITEM(FusedLoads)                         \
+  TEST_ITEM(IncrementThroughPointer)            \
   TEST_ITEM(OffsetStores)                       \
   TEST_ITEM(FusedBranches)                      \
   TEST_ITEM(WideTruthTests)                     \

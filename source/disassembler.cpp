@@ -245,6 +245,14 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 				mOutStream.Print("%" BOND_PRId32 ", %" BOND_PRId32, offset, field);
 			}
 				break;
+			case OC_PARAM_SHORT_SHORT_CHAR:
+			{
+				const int32_t offset = int32_t(ReadValue16().mShort);
+				const int32_t field = int32_t(ReadValue16().mShort);
+				const int32_t value = int32_t(int8_t(mCboStream.Read()));
+				mOutStream.Print("%" BOND_PRId32 ", %" BOND_PRId32 ", %" BOND_PRId32, offset, field, value);
+			}
+				break;
 			case OC_PARAM_SHORT:
 				mOutStream.Print("%" BOND_PRId32, int32_t(ReadValue16().mShort));
 				break;

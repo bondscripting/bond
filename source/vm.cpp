@@ -65,6 +65,8 @@ static size_t GetHistogramOperandSize(OpCode opCode)
 			return sizeof(Value16) + 1;
 		case OC_PARAM_SHORT_SHORT:
 			return 2 * sizeof(Value16);
+		case OC_PARAM_SHORT_SHORT_CHAR:
+			return (2 * sizeof(Value16)) + 1;
 		case OC_PARAM_SHORT:
 		case OC_PARAM_USHORT:
 		case OC_PARAM_VAL32:
@@ -1389,6 +1391,28 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				const uint64_t value = static_cast<uint64_t>(static_cast<int8_t>(code[pc + 2]));
 				pc += 3;
 				*reinterpret_cast<uint64_t *>(fp + offset) += value;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(INCI_IND)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uint32_t value = static_cast<uint32_t>(static_cast<int8_t>(code[pc + (2 * sizeof(Value16))]));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
+				pc += (2 * sizeof(Value16)) + 1;
+				*reinterpret_cast<uint32_t *>(address) += value;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(INCL_IND)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uint64_t value = static_cast<uint64_t>(static_cast<int8_t>(code[pc + (2 * sizeof(Value16))]));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
+				pc += (2 * sizeof(Value16)) + 1;
+				*reinterpret_cast<uint64_t *>(address) += value;
 			}
 			BOND_VM_NEXT();
 

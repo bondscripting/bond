@@ -578,6 +578,7 @@ private:
 	void EmitPushFramePointerIndirectValue64(int32_t offset);
 	void EmitPushFramePointerIndirectPointer(int32_t offset);
 	void EmitPushAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
+	void EmitLoadThroughFramePointer(uint32_t wordSize, int32_t frameOffset, int32_t offset);
 	void EmitPushStackValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 
 	void EmitPushConstantAs(const TypeAndValue &typeAndValue, const TypeDescriptor &destType);
@@ -623,6 +624,7 @@ private:
 	bool IsFrameLocation(const Expression *expression) const;
 	bool IsSelfIncrement(const Expression *lhs, const Expression *rhs, int64_t &delta) const;
 	bool TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor &lhDescriptor, int64_t delta);
+	bool TryEmitIndirectIncrement(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor, int64_t delta, Fixedness fixedness);
 	static bool IsIncrementTarget(const ValueRef &valueRef);
 	void EmitIncrementInstruction(OpCode opCode, int32_t frameOffset, int64_t delta);
 	ValueRef EmitPointerCompoundAssignmentOperator(const Expression *pointerExpression, const Expression *offsetExpression, int sign);
@@ -2401,17 +2403,14 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	if ((wordSize != 0) && IsInRange<int16_t>(offset))
 	{
-		const bool is64Bit = (wordSize == 8);
 		if (TakeLoadFusionCandidate(mLastFramePointerPush))
 		{
-			EmitOpCode(is64Bit ? OPCODE_LOAD64_IND : OPCODE_LOAD32_IND);
-			EmitValue16(Value16(int16_t(mLastFramePointerPush.mOperand)));
-			EmitValue16(Value16(int16_t(offset)));
+			EmitLoadThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
 			return;
 		}
 		if ((offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
 		{
-			EmitOpCode(is64Bit ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
+			EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
 			EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
 			return;
 		}
@@ -2463,6 +2462,16 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	{
 		EmitOpCode(LOAD_OPCODES.GetPointerOpCode(mPointerSize));
 	}
+}
+
+
+void GeneratorCore::EmitLoadThroughFramePointer(uint32_t wordSize, int32_t frameOffset, int32_t offset)
+{
+	// Push the 32-bit or 64-bit value at the given offset from the pointer at the given frame offset,
+	// both of which fit in 16 bits.
+	EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_IND : OPCODE_LOAD32_IND);
+	EmitValue16(Value16(int16_t(frameOffset)));
+	EmitValue16(Value16(int16_t(offset)));
 }
 
 
@@ -3734,7 +3743,9 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 	auto lhRef = mValueRef.Push();
 	Traverse(lhs);
 
-	if (isIncrement && TryEmitIncrement(lhRef, lhDescriptor, delta))
+	if (isIncrement &&
+	    (TryEmitIncrement(lhRef, lhDescriptor, delta) ||
+	     TryEmitIndirectIncrement(lhRef, lhDescriptor, delta, PREFIX)))
 	{
 		// The increment instruction performs the whole operation.
 	}
@@ -3906,6 +3917,46 @@ bool GeneratorCore::TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor
 }
 
 
+// Adds a constant to a 32-bit or 64-bit integer or pointer at a constant offset from a pointer in the
+// frame with a single inci_ind or incl_ind. This applies when the push of that pointer is still the
+// last instruction emitted (see EmitPushFramePointerIndirectPointer), which the increment then
+// replaces. When the value of the expression is used, it is loaded with load32_ind or load64_ind,
+// before the increment for a postfix operator and after it otherwise. Returns false, having emitted
+// nothing, if the increment doesn't apply. For a pointer, delta is in bytes.
+bool GeneratorCore::TryEmitIndirectIncrement(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor, int64_t delta, Fixedness fixedness)
+{
+	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
+	const bool isEligibleType = typeDescriptor.IsLeast32IntegerType() || typeDescriptor.IsPointerType();
+	if ((valueRef.mContext != ValueRef::CONTEXT_ADDRESS_INDIRECT) ||
+	    !IsInRange<int16_t>(valueRef.mOffset) ||
+	    !isEligibleType ||
+	    (wordSize == 0) ||
+	    !IsInRange<int8_t>(delta) ||
+	    !TakeLoadFusionCandidate(mLastFramePointerPush))
+	{
+		return false;
+	}
+
+	const int32_t frameOffset = mLastFramePointerPush.mOperand;
+	const bool pushValue = GetEmitOptionalTemporaries();
+	if (pushValue && (fixedness == POSTFIX))
+	{
+		EmitLoadThroughFramePointer(wordSize, frameOffset, valueRef.mOffset);
+	}
+
+	EmitOpCode((wordSize == 8) ? OPCODE_INCL_IND : OPCODE_INCI_IND);
+	EmitValue16(Value16(int16_t(frameOffset)));
+	EmitValue16(Value16(int16_t(valueRef.mOffset)));
+	GetByteCode().push_back(uint8_t(delta));
+
+	if (pushValue && (fixedness == PREFIX))
+	{
+		EmitLoadThroughFramePointer(wordSize, frameOffset, valueRef.mOffset);
+	}
+	return true;
+}
+
+
 // Returns whether an increment instruction can address the value directly. Its operand is a signed
 // 16-bit byte offset from the frame pointer, like that of push32, so it reaches any frame location
 // that a push reaches: a variable, a struct member, or an array element at a constant index.
@@ -3954,6 +4005,11 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 				EmitPushFramePointerIndirectValue32(frameOffset);
 			}
 		}
+	}
+	else if (offsetTav.IsValueDefined() &&
+	         TryEmitIndirectIncrement(pointerRef, pointerDescriptor, offset, PREFIX))
+	{
+		// The increment instruction performs the whole operation.
 	}
 	else if (pointerRef.GetValue().mContext == ValueRef::CONTEXT_NATIVE_MEMBER)
 	{
@@ -4212,6 +4268,10 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 			}
 		}
 	}
+	else if (TryEmitIndirectIncrement(operandRef, operandDescriptor, pointerOffset, fixedness))
+	{
+		// The increment instruction performs the whole operation.
+	}
 	else if (operandRef.GetValue().mContext == ValueRef::CONTEXT_NATIVE_MEMBER)
 	{
 		{
@@ -4297,6 +4357,10 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 		{
 			EmitPushValueRef(operandRef, operandDescriptor);
 		}
+	}
+	else if (TryEmitIndirectIncrement(operandRef, operandDescriptor, sign, fixedness))
+	{
+		// The increment instruction performs the whole operation.
 	}
 	else if (operandRef.GetValue().mContext == ValueRef::CONTEXT_NATIVE_MEMBER)
 	{
