@@ -747,10 +747,11 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
+			// The indexed loads take the index below the base address.
 			BOND_VM_CASE(LOAD32_X)
 			{
-				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
-				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int16_t elementSize = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
 				CopyValue<uint32_t>(sp - (2 * BOND_SLOT_SIZE), reinterpret_cast<const void *>(address));
@@ -761,13 +762,45 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			BOND_VM_CASE(LOAD64_X)
 			{
-				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE));
-				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int16_t elementSize = LoadValue<int16_t>(code + pc);
 				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
 				CopyValue<uint64_t>(sp - (2 * BOND_SLOT_SIZE), reinterpret_cast<const void *>(address));
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			// The loads indexed through an address in the frame replace the index on top of the stack
+			// with the element. Like the indexed stores, they compute their address in one expression.
+			BOND_VM_CASE(LOADC_INDX)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(fp + LoadValue<int16_t>(code + pc)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc + sizeof(Value16))));
+				CopyValue<int32_t, int8_t>(sp - BOND_SLOT_SIZE, reinterpret_cast<const void *>(address));
+				pc += 2 * sizeof(Value16);
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(LOAD32_INDX)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(fp + LoadValue<int16_t>(code + pc)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc + sizeof(Value16))));
+				CopyValue<uint32_t>(sp - BOND_SLOT_SIZE, reinterpret_cast<const void *>(address));
+				pc += 2 * sizeof(Value16);
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(LOAD64_INDX)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(fp + LoadValue<int16_t>(code + pc)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc + sizeof(Value16))));
+				CopyValue<uint64_t>(sp - BOND_SLOT_SIZE, reinterpret_cast<const void *>(address));
+				pc += 2 * sizeof(Value16);
 			}
 			BOND_VM_NEXT();
 
@@ -858,12 +891,12 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			// The indexed stores compute their address in a single expression. Written as separate
 			// statements like load32_x's, the three handlers made MSVC fall back to one shared
 			// dispatch (1 indirect jump instead of about 200). Check msvc-listing.ps1 after changing
-			// them.
+			// them. They take the index below the base address.
 			BOND_VM_CASE(STOREC_X)
 			{
 				const uintptr_t address =
-					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
-					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+					*reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE))) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
 				CopyValue<int8_t, int32_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
 				sp -= 3 * BOND_SLOT_SIZE;
@@ -873,8 +906,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(STORE32_X)
 			{
 				const uintptr_t address =
-					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
-					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+					*reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE))) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
 				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
 				sp -= 3 * BOND_SLOT_SIZE;
@@ -884,11 +917,39 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(STORE64_X)
 			{
 				const uintptr_t address =
-					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
-					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+					*reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE))) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
 				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
 				sp -= 3 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			// The stores indexed through an address in the frame pop the index and the value below it.
+			// Written as single expressions like the loads above, these two handlers, together with
+			// ptroffi and ptroffl written with separate locals for the base and the offset, made MSVC
+			// fall back to one shared dispatch. Check msvc-listing.ps1 after changing any of them.
+			BOND_VM_CASE(STORE32_INDX)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
+				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - (2 * BOND_SLOT_SIZE));
+				pc += 2 * sizeof(Value16);
+				sp -= 2 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(STORE64_INDX)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
+				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - (2 * BOND_SLOT_SIZE));
+				pc += 2 * sizeof(Value16);
+				sp -= 2 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
 
@@ -1402,12 +1463,13 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
+			// ptroffi and ptroffl take the index below the base address, and replace both with the
+			// resulting address. See STORE32_INDX before changing their form.
 			BOND_VM_CASE(PTROFFI)
 			{
 				intptr_t *ptr = reinterpret_cast<intptr_t *>(sp - (2 * BOND_SLOT_SIZE));
-				const int32_t *offset = reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const int16_t elementSize = LoadValue<int16_t>(code + pc);
-				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize);
+				*ptr = *reinterpret_cast<intptr_t *>(sp - BOND_SLOT_SIZE) +
+					(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(ptr)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}
@@ -1416,9 +1478,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(PTROFFL)
 			{
 				intptr_t *ptr = reinterpret_cast<intptr_t *>(sp - (2 * BOND_SLOT_SIZE));
-				const int64_t *offset = reinterpret_cast<int64_t *>(sp - (1 * BOND_SLOT_SIZE));
-				const int16_t elementSize = LoadValue<int16_t>(code + pc);
-				*ptr += static_cast<intptr_t>(*offset) * static_cast<intptr_t>(elementSize);
+				*ptr = *reinterpret_cast<intptr_t *>(sp - BOND_SLOT_SIZE) +
+					(static_cast<intptr_t>(*reinterpret_cast<int64_t *>(ptr)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 			}

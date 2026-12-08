@@ -2261,6 +2261,22 @@ DEFINE_VM_TEST(ValueFirstStores, "scripts/vm_ValueFirstStores.bond")
 }
 
 
+DEFINE_VM_TEST(BaseOnTopIndexing, "scripts/vm_BaseOnTopIndexing.bond")
+{
+	using namespace Bond;
+
+	VALIDATE_FUNCTION_CALL(int32_t, "Loads", int32_t(0xFF), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Stores", int32_t(0x3F), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Bases", int32_t(0x7F), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Order", int32_t(0x7F), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Order", int32_t(0x7F), int32_t(2));
+
+	int32_t ints[4] = { 1, 2, 3, 4 };
+	VALIDATE_FUNCTION_CALL(int32_t, "FarPointer", int32_t(4), &ints[0], int32_t(2));
+	ASSERT_MESSAGE((ints[1] == 2) && (ints[2] == 4) && (ints[3] == 4), "FarPointer() stored at the wrong address.");
+}
+
+
 DEFINE_VM_TEST(OffsetStores, "scripts/vm_OffsetStores.bond")
 {
 	using namespace Bond;
@@ -2715,6 +2731,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(IncrementThroughPointer)            \
   TEST_ITEM(OffsetStores)                       \
   TEST_ITEM(ValueFirstStores)                   \
+  TEST_ITEM(BaseOnTopIndexing)                  \
   TEST_ITEM(FusedBranches)                      \
   TEST_ITEM(WideTruthTests)                     \
   TEST_ITEM(TailBreakLoops)                     \

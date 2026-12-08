@@ -643,7 +643,10 @@ private:
 	static bool IsIncrementTarget(const ValueRef &valueRef);
 	void EmitIncrementInstruction(OpCode opCode, int32_t frameOffset, int64_t delta);
 	ValueRef EmitPointerCompoundAssignmentOperator(const Expression *pointerExpression, const Expression *offsetExpression, int sign);
-	ValueRef EmitPointerArithmetic(const Expression *pointerExpression, const Expression *offsetExpression, int sign);
+	ValueRef EmitPointerArithmetic(const Expression *pointerExpression, const Expression *offsetExpression, int sign, bool isSubscript);
+	bool IsUnobservableIndexFirst(const Expression *base, const Expression *index) const;
+	bool IsFixedAddressBase(const Expression *base) const;
+	bool IsFixedLocation(const Expression *expression) const;
 	ValueRef EmitPointerComparison(const BinaryExpression *binaryExpression, const OpCodeSet &opCodeSet);
 	ValueRef EmitPointerDifference(const Expression *lhs, const Expression *rhs);
 	void EmitPointerOffset(const Expression *offsetExpression, int32_t elementSize);
@@ -672,7 +675,10 @@ private:
 
 	struct LoadFusionCandidate;
 	void RecordLoadFusionCandidate(LoadFusionCandidate &candidate, size_t start, int32_t operand);
+	bool IsLoadFusionCandidateLast(const LoadFusionCandidate &candidate);
 	bool TakeLoadFusionCandidate(LoadFusionCandidate &candidate);
+	bool TakeFramePointerIndex();
+	bool TakePointerOffset();
 
 	void EmitOpCodeWithOffset(OpCode opCode, int32_t offset);
 	void EmitOpCodeWithSize(OpCode opCode, uint32_t size);
@@ -761,22 +767,31 @@ private:
 	const Expression *mLastComparison;
 	size_t mLastComparisonPos;
 
-	// An instruction that a 32-bit or 64-bit load emitted directly after it can absorb: the push of a
-	// pointer from the frame (load32_ind/load64_ind) or a ptroffi (load32_x/load64_x). It spans
-	// mStart to mEnd in the bytecode of mFunction, and mOperand is the push's frame offset or
-	// ptroffi's element size. A candidate is only valid while its instruction, mOpCode, is the last
-	// one emitted and no label refers to a position after its start.
+	// Instructions that a load or a store emitted directly after them can absorb:
+	// - mLastFramePointerPush: the push of a pointer from the frame (load32_ind/load64_ind,
+	//   store32_ind/store64_ind). mOperand is the frame offset.
+	// - mLastPointerOffset: a ptroffi (load32_x/load64_x, storec_x/store32_x/store64_x). mOperand is
+	//   the element size.
+	// - mLastFramePointerIndex: the push of a pointer from the frame followed by a ptroffi that adds
+	//   an index below it (loadc_indx/load32_indx/load64_indx, store32_indx/store64_indx). mOperand is
+	//   the frame offset and mElementSize the element size. Its ptroffi is mLastPointerOffset too.
+	// A candidate spans mStart to mEnd in the bytecode of mFunction, and changes the stack by
+	// mStackDelta. It is only valid while it ends the bytecode, its first instruction is still
+	// mOpCode and no label refers to a position after its start.
 	struct LoadFusionCandidate
 	{
-		LoadFusionCandidate(): mFunction(nullptr), mStart(0), mEnd(0), mOperand(0), mOpCode(OPCODE_NOP) {}
+		LoadFusionCandidate(): mFunction(nullptr), mStart(0), mEnd(0), mOperand(0), mElementSize(0), mStackDelta(0), mOpCode(OPCODE_NOP) {}
 		const CompiledFunction *mFunction;
 		size_t mStart;
 		size_t mEnd;
 		int32_t mOperand;
+		int32_t mElementSize;
+		int32_t mStackDelta;
 		OpCode mOpCode;
 	};
 	LoadFusionCandidate mLastFramePointerPush;
 	LoadFusionCandidate mLastPointerOffset;
+	LoadFusionCandidate mLastFramePointerIndex;
 
 	// The condition that EmitConditionalJump is compiling, and the last comparison against zero
 	// within such a condition that pushed a 64-bit value for ifzl or ifnzl to test.
@@ -1566,11 +1581,11 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			{
 				if (lhDescriptor.IsPointerType())
 				{
-					valueRef = EmitPointerArithmetic(lhs, rhs, 1);
+					valueRef = EmitPointerArithmetic(lhs, rhs, 1, false);
 				}
 				else if (rhDescriptor.IsPointerType())
 				{
-					valueRef = EmitPointerArithmetic(rhs, lhs, 1);
+					valueRef = EmitPointerArithmetic(rhs, lhs, 1, false);
 				}
 				else
 				{
@@ -1586,11 +1601,11 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				else if (lhDescriptor.IsPointerType())
 				{
-					valueRef = EmitPointerArithmetic(lhs, rhs, -1);
+					valueRef = EmitPointerArithmetic(lhs, rhs, -1, false);
 				}
 				else if (rhDescriptor.IsPointerType())
 				{
-					valueRef = EmitPointerArithmetic(rhs, lhs, -1);
+					valueRef = EmitPointerArithmetic(rhs, lhs, -1, false);
 				}
 				else
 				{
@@ -1769,7 +1784,7 @@ void GeneratorCore::Visit(const ArraySubscriptExpression *arraySubscriptExpressi
 	{
 		const Expression *lhs = arraySubscriptExpression->GetLhs();
 		const Expression *index = arraySubscriptExpression->GetIndex();
-		ValueRef valueRef = EmitPointerArithmetic(lhs, index, 1);
+		ValueRef valueRef = EmitPointerArithmetic(lhs, index, 1, true);
 		if (!arraySubscriptExpression->GetTypeDescriptor().IsArrayType())
 		{
 			valueRef = EmitDereferenceValueRef(valueRef, &lhs->GetTypeDescriptor());
@@ -2443,22 +2458,30 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	//
 	// When the address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset,
 	// including 0, is loaded with load32_ind or load64_ind instead, which also reads the address.
-	// When it was just computed by ptroffi, a value at offset 0 is loaded with load32_x or load64_x,
-	// which also computes it.
+	// When it was just computed by ptroffi from an index and a pointer pushed from the frame, a
+	// 32-bit, 64-bit or char value at offset 0 is loaded with load32_indx, load64_indx or loadc_indx,
+	// which also read the pointer and compute the address. When it was computed by ptroffi from
+	// another address, a 32-bit or 64-bit value at offset 0 is loaded with load32_x or load64_x,
+	// which also compute it.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
-	if ((wordSize != 0) && IsInRange<int16_t>(offset))
+	const bool isChar = typeDescriptor.IsValueType() && (typeDescriptor.GetPrimitiveType() == Token::KEY_CHAR);
+	if ((wordSize != 0) && IsInRange<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
 	{
-		if (TakeLoadFusionCandidate(mLastFramePointerPush))
-		{
-			EmitLoadThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
-			return;
-		}
-		if ((offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
-		{
-			EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
-			EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
-			return;
-		}
+		EmitLoadThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
+		return;
+	}
+	if (((wordSize != 0) || isChar) && (offset == 0) && TakeFramePointerIndex())
+	{
+		EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_INDX : (wordSize == 4) ? OPCODE_LOAD32_INDX : OPCODE_LOADC_INDX);
+		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mOperand)));
+		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mElementSize)));
+		return;
+	}
+	if ((wordSize != 0) && (offset == 0) && TakePointerOffset())
+	{
+		EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
+		EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
+		return;
 	}
 
 	const OpCode offsetLoad = GetOffsetAccessOpCode(typeDescriptor, offset, false);
@@ -2953,8 +2976,10 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 	// swap (see EmitStoreReadModifyWrite), so then no candidate is the last instruction. When the
 	// address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset, including
 	// 0, is stored with store32_ind or store64_ind instead, which also read the address. When it was
-	// just computed by ptroffi, a value at offset 0 is stored with storec_x, store32_x or store64_x,
-	// which also compute it.
+	// just computed by ptroffi from an index and a pointer pushed from the frame, a 32-bit or 64-bit
+	// value at offset 0 is stored with store32_indx or store64_indx, which also read the pointer and
+	// compute the address. Otherwise, when it was just computed by ptroffi, a value at offset 0 is
+	// stored with storec_x, store32_x or store64_x, which also compute it.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	const bool isByte =
 		typeDescriptor.IsValueType() &&
@@ -2966,7 +2991,14 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 		EmitStoreThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
 		return;
 	}
-	if (((wordSize != 0) || isByte) && (offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
+	if ((wordSize != 0) && (offset == 0) && TakeFramePointerIndex())
+	{
+		EmitOpCode((wordSize == 8) ? OPCODE_STORE64_INDX : OPCODE_STORE32_INDX);
+		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mOperand)));
+		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mElementSize)));
+		return;
+	}
+	if (((wordSize != 0) || isByte) && (offset == 0) && TakePointerOffset())
 	{
 		EmitOpCode((wordSize == 8) ? OPCODE_STORE64_X : (wordSize == 4) ? OPCODE_STORE32_X : OPCODE_STOREC_X);
 		EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
@@ -4208,10 +4240,10 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 	const int64_t offset = offsetTav.AsLongValue() * elementSize;
 	uint32_t stackTop = mStackTop.GetTop();
 
-	// The offset is evaluated before the pointer (C++17). When that can't be observed, the pointer is
-	// evaluated and read first instead, which needs no swap before ptroffi or ptroffl. A constant
-	// offset is always in that case.
-	const bool lhsFirst = IsUnobservableLhsFirst(pointerExpression, offsetExpression);
+	// The offset is evaluated before the pointer (C++17), which suits ptroffi and ptroffl, since they
+	// take the offset below the pointer. A constant offset is added after the pointer is read
+	// instead, which can't be observed.
+	const bool lhsFirst = offsetTav.IsValueDefined();
 	OpCode offsetOpCode = OPCODE_NOP;
 	if (!lhsFirst)
 	{
@@ -4263,12 +4295,6 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 		}
 		else
 		{
-			// ptroffi and ptroffl take the index above the pointer. The add of a scaled offset is
-			// commutative.
-			if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
-			{
-				EmitOpCode(OPCODE_SWAP);
-			}
 			EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
 		}
 
@@ -4294,12 +4320,6 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 		}
 		else
 		{
-			// ptroffi and ptroffl take the index above the pointer. The add of a scaled offset is
-			// commutative.
-			if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
-			{
-				EmitOpCode(OPCODE_SWAP);
-			}
 			EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
 		}
 
@@ -4316,40 +4336,140 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 }
 
 
-GeneratorCore::ValueRef GeneratorCore::EmitPointerArithmetic(const Expression *pointerExpression, const Expression *offsetExpression, int sign)
+// Computes a pointer plus or minus an offset, for pointer arithmetic and for subscripts (which
+// dereference the result). A constant offset is folded into the returned ref, or added to the
+// pointer. Otherwise ptroffi and ptroffl take the offset below the pointer, so the offset is
+// evaluated first and the pointer is pushed last, where a load or a store can absorb its push (see
+// EmitApplyPointerOffsetIndex). The language leaves the order of the operands of + and -
+// unspecified, but a subscript E1[E2] evaluates E1 first. So a subscript evaluates the offset first
+// only when that can't be observed (IsUnobservableIndexFirst), and otherwise evaluates the pointer
+// first and swaps it above the offset.
+GeneratorCore::ValueRef GeneratorCore::EmitPointerArithmetic(const Expression *pointerExpression, const Expression *offsetExpression, int sign, bool isSubscript)
 {
 	const TypeDescriptor &pointerDescriptor = pointerExpression->GetTypeDescriptor();
 	const int32_t elementSize = int32_t(sign * pointerDescriptor.GetDereferencedType().GetSize(mPointerSize));
 	const TypeAndValue &offsetTav = offsetExpression->GetTypeAndValue();
 	const int64_t offset = offsetTav.AsLongValue() * elementSize;
 
-	auto pointerRef = mValueRef.Push();
-	Traverse(pointerExpression);
-
 	ValueRef valueRef(ValueRef::CONTEXT_STACK_VALUE);
 
-	if (offsetTav.IsValueDefined() && IsInRange<int32_t>(offset))
+	if (offsetTav.IsValueDefined())
 	{
-		switch (pointerRef.GetValue().mContext)
+		auto pointerRef = mValueRef.Push();
+		Traverse(pointerExpression);
+
+		if (IsInRange<int32_t>(offset))
 		{
-			case ValueRef::CONTEXT_ADDRESS_INDIRECT:
-			case ValueRef::CONTEXT_FP_INDIRECT:
-			case ValueRef::CONTEXT_CONSTANT_VALUE:
-			case ValueRef::CONTEXT_NATIVE_MEMBER:
-				EmitPushValueRef(pointerRef, pointerDescriptor);
-				break;
-			default:
-				valueRef = pointerRef;
+			switch (pointerRef.GetValue().mContext)
+			{
+				case ValueRef::CONTEXT_ADDRESS_INDIRECT:
+				case ValueRef::CONTEXT_FP_INDIRECT:
+				case ValueRef::CONTEXT_CONSTANT_VALUE:
+				case ValueRef::CONTEXT_NATIVE_MEMBER:
+					EmitPushValueRef(pointerRef, pointerDescriptor);
+					break;
+				default:
+					valueRef = pointerRef;
+			}
+			valueRef.mOffset += int32_t(offset);
 		}
-		valueRef.mOffset += int32_t(offset);
-	}
-	else
-	{
-		EmitPushValueRef(pointerRef, pointerDescriptor);
-		EmitPointerOffset(offsetExpression, elementSize);
+		else
+		{
+			EmitPushValueRef(pointerRef, pointerDescriptor);
+			EmitPointerOffset(offsetExpression, elementSize);
+		}
+		return valueRef;
 	}
 
+	const bool indexFirst = !isSubscript || IsUnobservableIndexFirst(pointerExpression, offsetExpression);
+	OpCode offsetOpCode = OPCODE_NOP;
+	if (indexFirst)
+	{
+		offsetOpCode = EmitPushPointerOffsetIndex(offsetExpression, elementSize);
+	}
+
+	{
+		auto pointerRef = mValueRef.Push();
+		Traverse(pointerExpression);
+		EmitPushValueRef(pointerRef, pointerDescriptor);
+	}
+
+	if (!indexFirst)
+	{
+		offsetOpCode = EmitPushPointerOffsetIndex(offsetExpression, elementSize);
+		if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
+		{
+			EmitOpCode(OPCODE_SWAP);
+		}
+	}
+
+	EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
 	return valueRef;
+}
+
+
+// Returns whether a subscript can evaluate its index before its base without the difference being
+// observable. The language evaluates the base first. Evaluating the index first is cheaper, because
+// ptroffi takes the base on top. That is the case when neither has side effects, or when only the
+// index does but nothing can change the base's value.
+bool GeneratorCore::IsUnobservableIndexFirst(const Expression *base, const Expression *index) const
+{
+	return
+		!HasSideEffects(base) &&
+		(!HasSideEffects(index) || IsFixedAddressBase(base));
+}
+
+
+// Returns whether the expression's value is an address that no evaluation can change: 'this', which
+// can't be assigned, or an array at a fixed location (see IsFixedLocation).
+bool GeneratorCore::IsFixedAddressBase(const Expression *base) const
+{
+	return
+		(CastNode<ThisExpression>(base) != nullptr) ||
+		(base->GetTypeDescriptor().IsArrayType() && IsFixedLocation(base));
+}
+
+
+// Returns whether the expression names a location whose address no evaluation can change: a frame
+// location (see IsFrameLocation), a global, a member of 'this', or a '.' member of one of these.
+// Native struct members are not locations.
+bool GeneratorCore::IsFixedLocation(const Expression *expression) const
+{
+	if (expression->GetTypeAndValue().IsValueDefined())
+	{
+		return false;
+	}
+
+	if (IsFrameLocation(expression))
+	{
+		return true;
+	}
+
+	if (const IdentifierExpression *identifier = CastNode<IdentifierExpression>(expression))
+	{
+		const NamedInitializer *namedInitializer = CastNode<NamedInitializer>(identifier->GetDefinition());
+		return
+			(namedInitializer != nullptr) &&
+			!namedInitializer->IsNativeStructMember() &&
+			((namedInitializer->GetScope() == SCOPE_GLOBAL) || (namedInitializer->GetScope() == SCOPE_STRUCT_MEMBER));
+	}
+
+	if (const MemberExpression *memberExpression = CastNode<MemberExpression>(expression))
+	{
+		const NamedInitializer *member = CastNode<NamedInitializer>(memberExpression->GetDefinition());
+		if ((member == nullptr) || member->IsNativeStructMember())
+		{
+			return false;
+		}
+		const Expression *lhs = memberExpression->GetLhs();
+		if (memberExpression->GetOperator()->GetTokenType() == Token::OP_ARROW)
+		{
+			return CastNode<ThisExpression>(lhs) != nullptr;
+		}
+		return IsFixedLocation(lhs);
+	}
+
+	return false;
 }
 
 
@@ -4433,7 +4553,13 @@ void GeneratorCore::EmitPointerOffset(const Expression *offsetExpression, int32_
 	}
 	else
 	{
+		// ptroffi and ptroffl take the offset below the pointer. Callers avoid this case by
+		// evaluating the offset first (see EmitPointerArithmetic).
 		const OpCode offsetOpCode = EmitPushPointerOffsetIndex(offsetExpression, elementSize);
+		if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
+		{
+			EmitOpCode(OPCODE_SWAP);
+		}
 		EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
 	}
 }
@@ -4482,19 +4608,35 @@ OpCode GeneratorCore::EmitPushPointerOffsetIndex(const Expression *offsetExpress
 }
 
 
-// Adds an offset pushed by EmitPushPointerOffsetIndex to the pointer below it on the stack. A
-// 32-bit or 64-bit load or a store at the resulting address that follows a ptroffi directly is
-// fused with it into load*_x or store*_x.
+// Adds an offset pushed by EmitPushPointerOffsetIndex, below it on the stack, to the pointer on
+// top. A 32-bit or 64-bit load or a store at the resulting address that follows a ptroffi directly
+// is fused with it into load*_x or store*_x. When the pointer was just pushed from the frame, a
+// 32-bit or 64-bit load or store, or a char load, is fused with both into load*_indx or
+// store*_indx instead.
 void GeneratorCore::EmitApplyPointerOffsetIndex(OpCode offsetOpCode, int32_t elementSize)
 {
 	if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
 	{
+		const bool isFramePointerBase =
+			(offsetOpCode == OPCODE_PTROFFI) &&
+			IsInRange<int16_t>(mLastFramePointerPush.mOperand) &&
+			IsLoadFusionCandidateLast(mLastFramePointerPush);
+		const LoadFusionCandidate framePointerPush = mLastFramePointerPush;
+
 		const size_t start = GetByteCode().size();
 		EmitOpCode(offsetOpCode);
 		EmitValue16(Value16(elementSize));
 		if (offsetOpCode == OPCODE_PTROFFI)
 		{
 			RecordLoadFusionCandidate(mLastPointerOffset, start, elementSize);
+		}
+
+		if (isFramePointerBase)
+		{
+			mLastFramePointerIndex = framePointerPush;
+			mLastFramePointerIndex.mEnd = GetByteCode().size();
+			mLastFramePointerIndex.mElementSize = elementSize;
+			mLastFramePointerIndex.mStackDelta = framePointerPush.mStackDelta + GetStackDelta(offsetOpCode);
 		}
 	}
 	else
@@ -5004,29 +5146,62 @@ void GeneratorCore::RecordLoadFusionCandidate(LoadFusionCandidate &candidate, si
 	candidate.mStart = start;
 	candidate.mEnd = byteCode.size();
 	candidate.mOperand = operand;
+	candidate.mElementSize = 0;
 	candidate.mOpCode = OpCode(byteCode[start]);
+	candidate.mStackDelta = GetStackDelta(candidate.mOpCode);
+}
+
+
+bool GeneratorCore::IsLoadFusionCandidateLast(const LoadFusionCandidate &candidate)
+{
+	// Labels never refer to a position after the candidate's start (see SetLabelValue).
+	const ByteCode &byteCode = GetByteCode();
+	return
+		(candidate.mFunction == &GetFunction()) &&
+		(candidate.mEnd == byteCode.size()) &&
+		(candidate.mStart < candidate.mEnd) &&
+		(OpCode(byteCode[candidate.mStart]) == candidate.mOpCode);
 }
 
 
 bool GeneratorCore::TakeLoadFusionCandidate(LoadFusionCandidate &candidate)
 {
-	// If the candidate instruction is the last one emitted, remove it so that the caller can emit a
-	// load that does its work too. Labels never refer to a position after the candidate's start (see
-	// SetLabelValue), and the operand stack at the removed instruction is the same as at the fused
-	// load.
-	ByteCode &byteCode = GetByteCode();
-	const bool isFusable =
-		(candidate.mFunction == &GetFunction()) &&
-		(candidate.mEnd == byteCode.size()) &&
-		(candidate.mStart < candidate.mEnd) &&
-		(OpCode(byteCode[candidate.mStart]) == candidate.mOpCode);
-
+	// If the candidate instructions are the last ones emitted, remove them so that the caller can
+	// emit a load or a store that does their work too. The operand stack at the removed instructions
+	// is the same as at the fused instruction.
+	const bool isFusable = IsLoadFusionCandidateLast(candidate);
 	if (isFusable)
 	{
-		byteCode.resize(candidate.mStart);
-		ApplyStackDelta(-GetStackDelta(candidate.mOpCode));
+		GetByteCode().resize(candidate.mStart);
+		ApplyStackDelta(-candidate.mStackDelta);
 	}
 	candidate.mFunction = nullptr;
+	return isFusable;
+}
+
+
+// Takes mLastFramePointerIndex (see TakeLoadFusionCandidate). Its ptroffi is mLastPointerOffset
+// too, which can't be taken afterwards.
+bool GeneratorCore::TakeFramePointerIndex()
+{
+	const bool isFusable = TakeLoadFusionCandidate(mLastFramePointerIndex);
+	if (isFusable)
+	{
+		mLastPointerOffset.mFunction = nullptr;
+	}
+	return isFusable;
+}
+
+
+// Takes mLastPointerOffset (see TakeLoadFusionCandidate). An instruction that replaces its ptroffi
+// has the same size, so mLastFramePointerIndex, which spans it, could otherwise still look valid.
+bool GeneratorCore::TakePointerOffset()
+{
+	const bool isFusable = TakeLoadFusionCandidate(mLastPointerOffset);
+	if (isFusable)
+	{
+		mLastFramePointerIndex.mFunction = nullptr;
+	}
 	return isFusable;
 }
 
@@ -5831,6 +6006,10 @@ void GeneratorCore::SetLabelValue(size_t label, size_t value)
 	if (value > mLastPointerOffset.mStart)
 	{
 		mLastPointerOffset.mFunction = nullptr;
+	}
+	if (value > mLastFramePointerIndex.mStart)
+	{
+		mLastFramePointerIndex.mFunction = nullptr;
 	}
 }
 

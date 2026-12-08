@@ -219,7 +219,9 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 		const OpCode opCode = static_cast<OpCode>(mCboStream.Read());
 		const OpCodeParam param = GetOpCodeParamType(opCode);
 
-		mOutStream.Print("%6" BOND_PRIu32 ": %-12s", opCodeAddress, GetOpCodeMnemonic(opCode));
+		// Mnemonics are padded to 12 columns. A longer one, such as store32_indx, is followed by a single
+		// space instead.
+		mOutStream.Print("%6" BOND_PRIu32 ": %-11s ", opCodeAddress, GetOpCodeMnemonic(opCode));
 
 		switch (param)
 		{
