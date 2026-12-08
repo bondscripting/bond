@@ -60,6 +60,7 @@ namespace Bond
 	BOND_OPCODE_ITEM(LOAD64_O,     load64_o,     SHORT,        0)  \
 	BOND_OPCODE_ITEM(LOAD32_IND,   load32_ind,   SHORT_SHORT,  1)  \
 	BOND_OPCODE_ITEM(LOAD64_IND,   load64_ind,   SHORT_SHORT,  1)  \
+	BOND_OPCODE_ITEM(LOADC_X,      loadc_x,      SHORT,        -1) \
 	BOND_OPCODE_ITEM(LOAD32_X,     load32_x,     SHORT,        -1) \
 	BOND_OPCODE_ITEM(LOAD64_X,     load64_x,     SHORT,        -1) \
 	BOND_OPCODE_ITEM(LOADC_INDX,   loadc_indx,   SHORT_SHORT,  0)  \
@@ -80,6 +81,7 @@ namespace Bond
 	BOND_OPCODE_ITEM(STOREC_X,     storec_x,     SHORT,        -3) \
 	BOND_OPCODE_ITEM(STORE32_X,    store32_x,    SHORT,        -3) \
 	BOND_OPCODE_ITEM(STORE64_X,    store64_x,    SHORT,        -3) \
+	BOND_OPCODE_ITEM(STOREC_INDX,  storec_indx,  SHORT_SHORT,  -2) \
 	BOND_OPCODE_ITEM(STORE32_INDX, store32_indx, SHORT_SHORT,  -2) \
 	BOND_OPCODE_ITEM(STORE64_INDX, store64_indx, SHORT_SHORT,  -2) \
 	                                                               \

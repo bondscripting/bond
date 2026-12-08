@@ -770,11 +770,12 @@ private:
 	// Instructions that a load or a store emitted directly after them can absorb:
 	// - mLastFramePointerPush: the push of a pointer from the frame (load32_ind/load64_ind,
 	//   store32_ind/store64_ind). mOperand is the frame offset.
-	// - mLastPointerOffset: a ptroffi (load32_x/load64_x, storec_x/store32_x/store64_x). mOperand is
-	//   the element size.
+	// - mLastPointerOffset: a ptroffi (loadc_x/load32_x/load64_x, storec_x/store32_x/store64_x).
+	//   mOperand is the element size.
 	// - mLastFramePointerIndex: the push of a pointer from the frame followed by a ptroffi that adds
-	//   an index below it (loadc_indx/load32_indx/load64_indx, store32_indx/store64_indx). mOperand is
-	//   the frame offset and mElementSize the element size. Its ptroffi is mLastPointerOffset too.
+	//   an index below it (loadc_indx/load32_indx/load64_indx, storec_indx/store32_indx/
+	//   store64_indx). mOperand is the frame offset and mElementSize the element size. Its ptroffi is
+	//   mLastPointerOffset too.
 	// A candidate spans mStart to mEnd in the bytecode of mFunction, and changes the stack by
 	// mStackDelta. It is only valid while it ends the bytecode, its first instruction is still
 	// mOpCode and no label refers to a position after its start.
@@ -2461,8 +2462,8 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	// When it was just computed by ptroffi from an index and a pointer pushed from the frame, a
 	// 32-bit, 64-bit or char value at offset 0 is loaded with load32_indx, load64_indx or loadc_indx,
 	// which also read the pointer and compute the address. When it was computed by ptroffi from
-	// another address, a 32-bit or 64-bit value at offset 0 is loaded with load32_x or load64_x,
-	// which also compute it.
+	// another address, a 32-bit, 64-bit or char value at offset 0 is loaded with load32_x, load64_x
+	// or loadc_x, which also compute it. uchar and bool keep ptroffi and loaduc.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	const bool isChar = typeDescriptor.IsValueType() && (typeDescriptor.GetPrimitiveType() == Token::KEY_CHAR);
 	if ((wordSize != 0) && IsInRange<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
@@ -2477,9 +2478,9 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mElementSize)));
 		return;
 	}
-	if ((wordSize != 0) && (offset == 0) && TakePointerOffset())
+	if (((wordSize != 0) || isChar) && (offset == 0) && TakePointerOffset())
 	{
-		EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_X : OPCODE_LOAD32_X);
+		EmitOpCode((wordSize == 8) ? OPCODE_LOAD64_X : (wordSize == 4) ? OPCODE_LOAD32_X : OPCODE_LOADC_X);
 		EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
 		return;
 	}
@@ -2976,10 +2977,10 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 	// swap (see EmitStoreReadModifyWrite), so then no candidate is the last instruction. When the
 	// address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset, including
 	// 0, is stored with store32_ind or store64_ind instead, which also read the address. When it was
-	// just computed by ptroffi from an index and a pointer pushed from the frame, a 32-bit or 64-bit
-	// value at offset 0 is stored with store32_indx or store64_indx, which also read the pointer and
-	// compute the address. Otherwise, when it was just computed by ptroffi, a value at offset 0 is
-	// stored with storec_x, store32_x or store64_x, which also compute it.
+	// just computed by ptroffi from an index and a pointer pushed from the frame, a 32-bit, 64-bit or
+	// byte value at offset 0 is stored with store32_indx, store64_indx or storec_indx, which also read
+	// the pointer and compute the address. Otherwise, when it was just computed by ptroffi, a value at
+	// offset 0 is stored with storec_x, store32_x or store64_x, which also compute it.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	const bool isByte =
 		typeDescriptor.IsValueType() &&
@@ -2991,9 +2992,9 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 		EmitStoreThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
 		return;
 	}
-	if ((wordSize != 0) && (offset == 0) && TakeFramePointerIndex())
+	if (((wordSize != 0) || isByte) && (offset == 0) && TakeFramePointerIndex())
 	{
-		EmitOpCode((wordSize == 8) ? OPCODE_STORE64_INDX : OPCODE_STORE32_INDX);
+		EmitOpCode((wordSize == 8) ? OPCODE_STORE64_INDX : (wordSize == 4) ? OPCODE_STORE32_INDX : OPCODE_STOREC_INDX);
 		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mOperand)));
 		EmitValue16(Value16(int16_t(mLastFramePointerIndex.mElementSize)));
 		return;

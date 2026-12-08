@@ -2266,7 +2266,8 @@ DEFINE_VM_TEST(BaseOnTopIndexing, "scripts/vm_BaseOnTopIndexing.bond")
 	using namespace Bond;
 
 	VALIDATE_FUNCTION_CALL(int32_t, "Loads", int32_t(0xFF), int32_t(1));
-	VALIDATE_FUNCTION_CALL(int32_t, "Stores", int32_t(0x3F), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Stores", int32_t(0xFF), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "CharLoads", int32_t(0x7), int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "Bases", int32_t(0x7F), int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "Order", int32_t(0x7F), int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "Order", int32_t(0x7F), int32_t(2));

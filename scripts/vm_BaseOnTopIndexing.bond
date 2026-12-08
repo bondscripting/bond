@@ -1,8 +1,9 @@
 // ptroffi, ptroffl and the indexed loads and stores take the index below the base, so an indexed
-// access evaluates the index before the base when that can't be observed. A 32-bit, 64-bit or char
+// access evaluates the index before the base when that can't be observed. A 32-bit, 64-bit or byte
 // element through a pointer in the frame is accessed with load32_indx, load64_indx, loadc_indx,
-// store32_indx or store64_indx. A subscript whose index has side effects reads a pointer base first.
-// Each array keeps guard elements around the ones that are accessed.
+// store32_indx, store64_indx or storec_indx. A char at an address on the stack is loaded with loadc_x.
+// A subscript whose index has side effects reads a pointer base first. Each array keeps guard
+// elements around the ones that are accessed.
 
 struct Elem
 {
@@ -32,6 +33,12 @@ struct Machine
 };
 
 
+struct CharHolder
+{
+	char *a;
+};
+
+
 int GetInt(int *a, int i) { return a[i]; }
 uint GetUInt(uint *a, int i) { return a[i]; }
 float GetFloat(float *a, int i) { return a[i]; }
@@ -47,7 +54,12 @@ void SetFloat(float *a, int i, float v) { a[i] = v; }
 void SetLong(long *a, int i, long v) { a[i] = v; }
 void SetDouble(double *a, int i, double v) { a[i] = v; }
 void SetChar(char *a, int i, char v) { a[i] = v; }
+void SetUChar(uchar *a, int i, uchar v) { a[i] = v; }
+void SetBool(bool *a, int i, bool v) { a[i] = v; }
 void SetPtr(int **a, int i, int *v) { a[i] = v; }
+
+char GetCharThrough(CharHolder *h, int i) { return h->a[i]; }
+char GetCharEither(bool c, char *p, char *q, int i) { return (c ? p : q)[i]; }
 
 
 // Loads of every type through a pointer parameter at negative, zero and positive indexes.
@@ -86,6 +98,8 @@ int Stores(int i)
 	long[5] longs = { 10l, 11l, 12l, 13l, 14l };
 	double[3] doubles = { 1.0, 2.0, 3.0 };
 	char[3] chars = { cast<char>(1), cast<char>(2), cast<char>(3) };
+	uchar[4] uchars = { cast<uchar>(1), cast<uchar>(2), cast<uchar>(3), cast<uchar>(4) };
+	bool[4] bools = { false, false, true, false };
 	int x = 0;
 	int *[3] ptrs = { null, null, null };
 
@@ -97,6 +111,10 @@ int Stores(int i)
 	SetLong(&longs[2], i, 0x7FFFFFFFFFFFFFFFl);
 	SetDouble(&doubles[1], -i, -4.5);
 	SetChar(&chars[1], 0, cast<char>(-7));
+	SetUChar(&uchars[2], -i, cast<uchar>(200));
+	SetUChar(&uchars[2], 0, cast<uchar>(255));
+	SetBool(&bools[1], -i, true);
+	SetBool(&bools[1], i, false);
 	SetPtr(&ptrs[1], 0, &x);
 
 	int r = 0;
@@ -106,6 +124,24 @@ int Stores(int i)
 	r = r | (((doubles[0] == -4.5) && (doubles[1] == 2.0) && (doubles[2] == 3.0)) ? 0x8 : 0);
 	r = r | (((chars[0] == cast<char>(1)) && (chars[1] == cast<char>(-7)) && (chars[2] == cast<char>(3))) ? 0x10 : 0);
 	r = r | (((ptrs[0] == null) && (ptrs[1] == &x) && (ptrs[2] == null)) ? 0x20 : 0);
+	r = r | (((cast<int>(uchars[0]) == 1) && (cast<int>(uchars[1]) == 200) && (cast<int>(uchars[2]) == 255) && (cast<int>(uchars[3]) == 4)) ? 0x40 : 0);
+	r = r | ((bools[0] && !bools[1] && !bools[2] && !bools[3]) ? 0x80 : 0);
+	return r;
+}
+
+
+// A char in a frame array, through a pointer loaded from a struct and through the arms of a
+// conditional, at negative, zero and positive indexes. Each value is sign-extended.
+int CharLoads(int i)
+{
+	char[4] chars = { cast<char>(1), cast<char>(-100), cast<char>(127), cast<char>(4) };
+	char[3] others = { cast<char>(5), cast<char>(-6), cast<char>(7) };
+	CharHolder h = { &chars[2] };
+
+	int r = 0;
+	r = r | (((cast<int>(chars[i]) == -100) && (cast<int>(chars[i + 1]) == 127) && (cast<int>(chars[i - 1]) == 1)) ? 0x1 : 0);
+	r = r | (((cast<int>(GetCharThrough(&h, -i)) == -100) && (cast<int>(GetCharThrough(&h, 0)) == 127) && (cast<int>(GetCharThrough(&h, i)) == 4)) ? 0x2 : 0);
+	r = r | (((cast<int>(GetCharEither(true, &chars[0], &others[0], i)) == -100) && (cast<int>(GetCharEither(false, &chars[0], &others[0], i)) == -6)) ? 0x4 : 0);
 	return r;
 }
 

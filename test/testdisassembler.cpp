@@ -1199,16 +1199,16 @@ DEFINE_TEST(ValueFirstStores)
 			pointerSize);
 
 		// Indexed stores of every width, through pointers and into a frame array. The index is pushed
-		// below the base. 32-bit and 64-bit values through a pointer in the frame are stored with
-		// store32_indx and store64_indx, and bytes with storec_x after the push of the pointer.
+		// below the base. Values through a pointer in the frame are stored with store32_indx,
+		// store64_indx and, for bool, char and uchar, storec_indx.
 		const char *const INDEXED =
 			"void F(int *a, long *b, double *d, char *c, bool *e, int i) { a[i] = 1; b[i] = 2l; d[i] = 3.0; c[i] = cast<char>(4); e[i] = true; }";
 		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "     0: consti_1    \n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "     1: push32      -48\n     4: store32_indx -8, 4\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    13: store64_indx -16, 8\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    24: store64_indx -24, 8\n", pointerSize);
-		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    34: storec_x    1\n", pointerSize);
-		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    44: storec_x    1\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    33: storec_indx -32, 1\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    42: storec_indx -40, 1\n", pointerSize);
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(INDEXED, "ptroffi", pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -1860,12 +1860,12 @@ DEFINE_TEST(IncrementThroughPointer)
 }
 
 
-// A 32-bit or 64-bit array element at an int index, at offset 0 from the address that ptroffi
-// computes, is loaded with a single load32_x or load64_x, which computes the address and loads the
-// value. The index is pushed below the base. A nonzero offset, a long index, a reused address,
-// narrow and struct values keep ptroffi. The bases here are loaded from a struct, because a pointer
-// pushed from the frame is indexed with load32_indx or load64_indx instead (see
-// BaseOnTopIndexing).
+// A 32-bit, 64-bit or char array element at an int index, at offset 0 from the address that ptroffi
+// computes, is loaded with a single load32_x, load64_x or loadc_x, which computes the address and
+// loads the value. The index is pushed below the base. A nonzero offset, a long index, a reused
+// address, uchar, bool, short and struct values keep ptroffi. The bases here are loaded from a
+// struct, because a pointer pushed from the frame is indexed with load32_indx, load64_indx or
+// loadc_indx instead (see BaseOnTopIndexing).
 DEFINE_TEST(IndexedLoads)
 {
 	const Bond::PointerSize POINTER_SIZES[] = { Bond::POINTER_32BIT, Bond::POINTER_64BIT };
@@ -1955,12 +1955,20 @@ DEFINE_TEST(IndexedLoads)
 		ASSERT_DISASSEMBLY_CONTAINS_P(REUSED, "    17: store32_x   4\n    20: push32_p1   \n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(REUSED, "    26: ptroffi     4\n    29: dup         \n    30: load32      \n", pointerSize);
 
-		// Narrow and struct values.
+		// Narrow and struct values. A char is loaded with loadc_x, while uchar and bool keep ptroffi
+		// and loaduc.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"struct H { char *a; };"
 			"char F(H *h, int i) { return h->a[i]; }",
+			"     6: loadc_x     1\n"
+			"     9: return32    \n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct H { uchar *a; };"
+			"uchar F(H *h, int i) { return h->a[i]; }",
 			"     6: ptroffi     1\n"
-			"     9: loadc       \n",
+			"     9: loaduc      \n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
@@ -2003,9 +2011,10 @@ DEFINE_TEST(IndexedLoads)
 
 // ptroffi takes its index below the base, so an indexed access evaluates the index first and the
 // base last, right before the access. A 32-bit, 64-bit or char element at offset 0 through a pointer
-// just pushed from the frame is loaded with load32_indx, load64_indx or loadc_indx, and a 32-bit or
-// 64-bit one is stored with store32_indx or store64_indx. A subscript evaluates its base first when
-// evaluating the index first could be observed, and then swaps the base above the index.
+// just pushed from the frame is loaded with load32_indx, load64_indx or loadc_indx, and a 32-bit,
+// 64-bit or byte one is stored with store32_indx, store64_indx or storec_indx. A subscript evaluates
+// its base first when evaluating the index first could be observed, and then swaps the base above
+// the index.
 DEFINE_TEST(BaseOnTopIndexing)
 {
 	const Bond::PointerSize POINTER_SIZES[] = { Bond::POINTER_32BIT, Bond::POINTER_64BIT };
@@ -2049,10 +2058,36 @@ DEFINE_TEST(BaseOnTopIndexing)
 			"    10: load64_indx -8, 8\n",
 			pointerSize);
 
-		// char is the only narrow type with an indexed load.
+		// Bytes. Every byte type is stored with storec_indx, since truncation doesn't depend on the
+		// sign, but char is the only narrow type with an indexed load, since loadc sign-extends.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"char F(char *a, int i) { return a[i]; }",
 			"     1: loadc_indx  -8, 1\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"void F(char *a, int i, char v) { a[i] = v; }",
+			"     0: pushc       -24\n"
+			"     3: push32_p1   \n"
+			"     4: storec_indx -8, 1\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"void F(uchar *a, int i, uchar v) { a[i] = v; }",
+			"     4: storec_indx -8, 1\n",
+			pointerSize);
+
+		// A char in a frame array or through the arms of a conditional is loaded with loadc_x.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"char F(int i) { char[8] a = {}; return a[i]; }",
+			"     6: push32_p0   \n"
+			"     7: loadfp      0\n"
+			"    10: loadc_x     1\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"char F(bool c, char *p, char *q, int i) { return (c ? p : q)[i]; }",
+			"    12: loadc_x     1\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(

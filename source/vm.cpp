@@ -748,6 +748,18 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_NEXT();
 
 			// The indexed loads take the index below the base address.
+			BOND_VM_CASE(LOADC_X)
+			{
+				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
+				const int16_t elementSize = LoadValue<int16_t>(code + pc);
+				const uintptr_t address = base + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
+				CopyValue<int32_t, int8_t>(sp - (2 * BOND_SLOT_SIZE), reinterpret_cast<const void *>(address));
+				pc += sizeof(Value16);
+				sp -= BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
 			BOND_VM_CASE(LOAD32_X)
 			{
 				const uintptr_t base = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
@@ -926,9 +938,21 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_NEXT();
 
 			// The stores indexed through an address in the frame pop the index and the value below it.
-			// Written as single expressions like the loads above, these two handlers, together with
+			// Written as single expressions like the loads above, these handlers, together with
 			// ptroffi and ptroffl written with separate locals for the base and the offset, made MSVC
 			// fall back to one shared dispatch. Check msvc-listing.ps1 after changing any of them.
+			BOND_VM_CASE(STOREC_INDX)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t elementSize = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const int32_t index = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(static_cast<intptr_t>(index) * static_cast<intptr_t>(elementSize));
+				CopyValue<int8_t, int32_t>(reinterpret_cast<void *>(address), sp - (2 * BOND_SLOT_SIZE));
+				pc += 2 * sizeof(Value16);
+				sp -= 2 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
 			BOND_VM_CASE(STORE32_INDX)
 			{
 				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
