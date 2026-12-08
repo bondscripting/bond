@@ -783,32 +783,32 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			BOND_VM_CASE(STOREC)
 			{
-				void *address = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
-				CopyValue<int8_t, int32_t>(address, sp - BOND_SLOT_SIZE);
+				void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+				CopyValue<int8_t, int32_t>(address, sp - (2 * BOND_SLOT_SIZE));
 				sp -= 2 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
 
 			BOND_VM_CASE(STORES)
 			{
-				void *address = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
-				CopyValue<int16_t, int32_t>(address, sp - BOND_SLOT_SIZE);
+				void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+				CopyValue<int16_t, int32_t>(address, sp - (2 * BOND_SLOT_SIZE));
 				sp -= 2 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
 
 			BOND_VM_CASE(STORE32)
 			{
-				void *address = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
-				CopyValue<uint32_t>(address, sp - BOND_SLOT_SIZE);
+				void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+				CopyValue<uint32_t>(address, sp - (2 * BOND_SLOT_SIZE));
 				sp -= 2 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
 
 			BOND_VM_CASE(STORE64)
 			{
-				void *address = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
-				CopyValue<uint64_t>(address, sp - BOND_SLOT_SIZE);
+				void *address = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
+				CopyValue<uint64_t>(address, sp - (2 * BOND_SLOT_SIZE));
 				sp -= 2 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
@@ -816,8 +816,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(STORE32_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));
-				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
+				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - (2 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 			}
@@ -826,10 +826,69 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(STORE64_O)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
-				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) + uintptr_t(intptr_t(offset));
-				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE) + uintptr_t(intptr_t(offset));
+				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - (2 * BOND_SLOT_SIZE));
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(STORE32_IND)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
+				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
+				pc += 2 * sizeof(Value16);
+				sp -= BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(STORE64_IND)
+			{
+				const int16_t frameOffset = LoadValue<int16_t>(code + pc);
+				const int16_t fieldOffset = LoadValue<int16_t>(code + pc + sizeof(Value16));
+				const uintptr_t address = *reinterpret_cast<uintptr_t *>(fp + frameOffset) + uintptr_t(intptr_t(fieldOffset));
+				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - BOND_SLOT_SIZE);
+				pc += 2 * sizeof(Value16);
+				sp -= BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			// The indexed stores compute their address in a single expression. Written as separate
+			// statements like load32_x's, the three handlers made MSVC fall back to one shared
+			// dispatch (1 indirect jump instead of about 200). Check msvc-listing.ps1 after changing
+			// them.
+			BOND_VM_CASE(STOREC_X)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+				CopyValue<int8_t, int32_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
+				pc += sizeof(Value16);
+				sp -= 3 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(STORE32_X)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+				CopyValue<uint32_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
+				pc += sizeof(Value16);
+				sp -= 3 * BOND_SLOT_SIZE;
+			}
+			BOND_VM_NEXT();
+
+			BOND_VM_CASE(STORE64_X)
+			{
+				const uintptr_t address =
+					*reinterpret_cast<uintptr_t *>(sp - (2 * BOND_SLOT_SIZE)) +
+					uintptr_t(static_cast<intptr_t>(*reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE)) * static_cast<intptr_t>(LoadValue<int16_t>(code + pc)));
+				CopyValue<uint64_t>(reinterpret_cast<void *>(address), sp - (3 * BOND_SLOT_SIZE));
+				pc += sizeof(Value16);
+				sp -= 3 * BOND_SLOT_SIZE;
 			}
 			BOND_VM_NEXT();
 
@@ -1100,8 +1159,8 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(MEMCOPY)
 			{
 				const size_t memSize = size_t(LoadValue<uint16_t>(code + pc));
-				const void *sourceAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
-				void *destAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
+				const void *sourceAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
+				void *destAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				BOND_VM_COPY_BLOCK_AND_NEXT(destAddress, sourceAddress, memSize);
@@ -2420,8 +2479,8 @@ BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, siz
 		case OPCODE_MEMCOPY:
 		{
 			const size_t memSize = size_t(uint32_t(operand));
-			const void *sourceAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
-			void *destAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
+			const void *sourceAddress = *reinterpret_cast<void **>(sp - (2 * BOND_SLOT_SIZE));
+			void *destAddress = *reinterpret_cast<void **>(sp - BOND_SLOT_SIZE);
 			memcpy(destAddress, sourceAddress, memSize);
 			sp -= 2 * BOND_SLOT_SIZE;
 		}

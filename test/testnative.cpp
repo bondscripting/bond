@@ -140,6 +140,15 @@ DEFINE_VM_TEST_WITH_BINDING(NativeStructs, "scripts/vm_NativeStructs.bond", &NAT
 	ri = v3a.GetY();
 	VALIDATE_FUNCTION_CALL(int32_t, "Vector3PostincrementY", ri, &v3a);
 	ASSERT_FORMAT(v3a.GetY() == (ri + 1), "Expected %" BOND_PRId32 ", but was %" BOND_PRId32 ".", ri + 1, v3a.GetY());
+
+	// The rhs sets Y to 100 before Y is read, so the result is 100 - 30.
+	v3a = Vector3(8, 8, 8);
+	VALIDATE_FUNCTION_CALL(int32_t, "Vector3SubYAfterCall", int32_t(70), &v3a, int32_t(100), int32_t(30));
+	ASSERT_MESSAGE((v3a.GetX() == 8) && (v3a.GetY() == 70) && (v3a.GetZ() == 8), "Vector3SubYAfterCall changed the wrong components.");
+
+	v3a = Vector3(8, 8, 8);
+	VALIDATE_FUNCTION_CALL(int32_t, "Vector3SubY", int32_t(5), &v3a, int32_t(3));
+	ASSERT_MESSAGE((v3a.GetX() == 8) && (v3a.GetY() == 5) && (v3a.GetZ() == 8), "Vector3SubY changed the wrong components.");
 }
 
 

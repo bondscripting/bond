@@ -193,8 +193,9 @@ int Redirect(Fields **pp, Fields *target, int v)
 }
 
 
-// The address of the target is evaluated before the value, so a call in the value that writes the
-// same field or redirects the pointer doesn't change where the value goes.
+// The value of an assignment is evaluated before its target (C++17), so a call in the value that
+// redirects the pointer changes where the value goes. A compound assignment reads the target after
+// the value too, so the same holds for it, and the read sees a write made by the value.
 int EvaluationOrder(int x)
 {
 	Fields a = { G0, 0, 0u, 0.0f, 0l, 0ul, 0.0, null, null, cast<char>(0), cast<short>(0), G1 };
@@ -205,9 +206,9 @@ int EvaluationOrder(int x)
 	p->i = SetI(p, x);
 	r = r | ((a.i == x) ? 0x2 : 0);
 	p->l = cast<long>(Redirect(&p, &b, x));
-	r = r | (((a.l == cast<long>(x)) && (b.l == 0l) && (p == &b)) ? 0x4 : 0);
+	r = r | (((a.l == 0l) && (b.l == cast<long>(x)) && (p == &b)) ? 0x4 : 0);
 	p->i += Redirect(&p, &a, x);
-	r = r | (((b.i == x) && (a.i == x)) ? 0x8 : 0);
+	r = r | (((b.i == 0) && (a.i == (2 * x)) && (p == &a)) ? 0x8 : 0);
 	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x10 : 0);
 	return r;
 }

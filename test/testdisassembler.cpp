@@ -460,10 +460,10 @@ DEFINE_TEST(GotoToReturn)
 {
 	ASSERT_DISASSEMBLY_CONTAINS_P(
 		"void F(int *p, bool c) { if (c) { *p = 1; } else { *p = 2; } }",
-		"     9: return      \n"
-		"    10: nop         \n"
-		"    11: nop         \n"
-		"    12: push64_p0   \n",
+		"    12: return      \n"
+		"    13: nop         \n"
+		"    14: nop         \n"
+		"    15: consti_2    \n",
 		Bond::POINTER_64BIT);
 
 	ASSERT_DISASSEMBLY_CONTAINS(
@@ -514,21 +514,20 @@ DEFINE_TEST(DeadJumpElimination)
 
 	ASSERT_DISASSEMBLY_CONTAINS_P(
 		"void F(int *p, int x) { if (x == 1) { *p = 1; return; } else if (x == 2) { *p = 2; return; } else { return; } }",
-		"\tcode size: 19\n"
+		"\tcode size: 25\n"
 		"     0: push32_p1   \n"
 		"     1: consti_1    \n"
-		"     2: ifnei       4 (9)\n"
-		"     5: push64_p0   \n"
-		"     6: consti_1    \n"
-		"     7: store32     \n"
-		"     8: return      \n"
-		"     9: push32_p1   \n",
+		"     2: ifnei       7 (12)\n"
+		"     5: consti_1    \n"
+		"     6: store32_ind -8, 0\n"
+		"    11: return      \n"
+		"    12: push32_p1   \n",
 		Bond::POINTER_64BIT);
 
 	// A switch whose sections all return, with a default, ends the function.
 	ASSERT_DISASSEMBLY_CONTAINS_P(
 		"void F(int *p, int x) { switch (x) { case 1: *p = 1; return; default: return; } }",
-		"\tcode size: 25\n",
+		"\tcode size: 28\n",
 		Bond::POINTER_64BIT);
 
 	// A then-branch that doesn't end in a jump still jumps over the else-branch.
@@ -1001,7 +1000,8 @@ DEFINE_TEST(PointerAddConstant)
 		"     5: dup         \n"
 		"     6: load64_o    8\n"
 		"     9: ptraddc     4\n"
-		"    12: store64_o   8\n",
+		"    12: swap        \n"
+		"    13: store64_o   8\n",
 		Bond::POINTER_64BIT);
 
 	ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -1012,24 +1012,21 @@ DEFINE_TEST(PointerAddConstant)
 }
 
 
-// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is stored with a
-// single store32_o or store64_o. The offset stays out of the address until the store, so compound
-// assignment and increments duplicate the base address and use load32_o/load64_o and
-// store32_o/store64_o.
+// A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits from an address on the
+// stack is stored with a single store32_o or store64_o. Stores take the address on top of the value,
+// so the value comes first. The bases here are loaded pointers, because a store through a pointer
+// pushed from the frame becomes store32_ind or store64_ind instead (see ValueFirstStores).
+// Compound assignment and increments duplicate the base address, use load32_o/load64_o and
+// store32_o/store64_o, and swap the address back on top of the result before the store.
 DEFINE_TEST(OffsetStores)
 {
 	const Bond::PointerSize POINTER_SIZES[] = { Bond::POINTER_32BIT, Bond::POINTER_64BIT };
 	for (const Bond::PointerSize pointerSize: POINTER_SIZES)
 	{
-		// Every eligible type, through a pointer and through 'this'.
-		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"struct S { int a; int b; void Set(int v) { b = v; } };",
-			"     2: store32_o   4\n",
-			pointerSize);
-
+		// Every eligible type.
 		const char *const ALL_TYPES =
-			"struct M { int a; int i; uint u; float f; long l; ulong ul; double d; };"
-			"void F(M *p) { p->i = 1; p->u = 2u; p->f = 3.0f; p->l = 4l; p->ul = 5ul; p->d = 6.0; }";
+			"struct M { int a; int i; uint u; float f; long l; ulong ul; double d; M *n; };"
+			"void F(M *p) { p->n->i = 1; p->n->u = 2u; p->n->f = 3.0f; p->n->l = 4l; p->n->ul = 5ul; p->n->d = 6.0; }";
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store32_o   4\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store32_o   8\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store32_o   12\n", pointerSize);
@@ -1040,40 +1037,40 @@ DEFINE_TEST(OffsetStores)
 
 		// Constant subscripts, including negative ones, and the 16-bit boundaries.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(int *p, int v) { p[3] = v; p[-2] = v; }",
-			"     0: push32_p0   \n"
-			"     1: push32_p1   \n"
-			"     2: store32_o   12\n",
+			"void F(int **pp, int v) { (*pp)[3] = v; (*pp)[-2] = v; }",
+			"     0: push32_p1   \n"
+			"     1: load32_ind  -8, 0\n"
+			"     6: store32_o   12\n",
 			Bond::POINTER_32BIT);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(int *p, int v) { p[3] = v; p[-2] = v; }",
+			"void F(int **pp, int v) { (*pp)[3] = v; (*pp)[-2] = v; }",
 			"store32_o   -8\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(int *p, int v) { p[8191] = v; p[-8192] = v; }",
+			"void F(int **pp, int v) { (*pp)[8191] = v; (*pp)[-8192] = v; }",
 			"store32_o   32764\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(int *p, int v) { p[8191] = v; p[-8192] = v; }",
+			"void F(int **pp, int v) { (*pp)[8191] = v; (*pp)[-8192] = v; }",
 			"store32_o   -32768\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(long *p, long v) { p[4095] = v; p[-4096] = v; }",
+			"void F(long **pp, long v) { (*pp)[4095] = v; (*pp)[-4096] = v; }",
 			"store64_o   32760\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
-			"void F(long *p, long v) { p[4095] = v; p[-4096] = v; }",
+			"void F(long **pp, long v) { (*pp)[4095] = v; (*pp)[-4096] = v; }",
 			"store64_o   -32768\n",
 			pointerSize);
 
 		// Cases that keep a plain store: offsets out of range, a zero offset and small types.
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
-			"void F(int *p, int v) { p[8192] = v; p[-8193] = v; }",
+			"void F(int **pp, int v) { (*pp)[8192] = v; (*pp)[-8193] = v; }",
 			"store32_o",
 			pointerSize);
 
@@ -1084,40 +1081,44 @@ DEFINE_TEST(OffsetStores)
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
-			"struct S { int a; int b; };"
-			"void F(S *p, int *q, int v) { p->a = v; *q = v; q[0] += v; }",
+			"struct S { int a; int b; S *n; };"
+			"void F(S *p, int **q, int v) { p->n->a = v; **q = v; (*q)[0] += v; }",
 			"store32_o",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
-			"struct C { int a; char c; uchar uc; short s; ushort us; bool b; };"
-			"void F(C *p) { p->c = cast<char>(1); p->uc = cast<uchar>(2); p->s = cast<short>(3); p->us = cast<ushort>(4); p->b = true; ++p->s; }",
+			"struct C { int a; char c; uchar uc; short s; ushort us; bool b; C *n; };"
+			"void F(C *p) { p->n->c = cast<char>(1); p->n->uc = cast<uchar>(2); p->n->s = cast<short>(3); p->n->us = cast<ushort>(4); p->n->b = true; ++p->n->s; }",
 			"store32_o",
 			pointerSize);
 	}
 
 	// Pointer-valued fields use the store of the pointer's width.
 	ASSERT_DISASSEMBLY_CONTAINS_P(
-		"struct R { int a; int *ptr; };"
-		"void F(R *r, int *q) { r->ptr = q; }",
-		"     2: store32_o   4\n",
+		"struct R { int a; int *ptr; R *n; };"
+		"void F(R *r, int *q) { r->n->ptr = q; }",
+		"     0: push32_p1   \n"
+		"     1: load32_ind  -8, 8\n"
+		"     6: store32_o   4\n",
 		Bond::POINTER_32BIT);
 
 	ASSERT_DISASSEMBLY_CONTAINS_P(
-		"struct R { int a; int *ptr; };"
-		"void F(R *r, int *q) { r->ptr = q; }",
-		"     2: store64_o   8\n",
+		"struct R { int a; int *ptr; R *n; };"
+		"void F(R *r, int *q) { r->n->ptr = q; }",
+		"     0: push64_p1   \n"
+		"     1: load64_ind  -8, 16\n"
+		"     6: store64_o   8\n",
 		Bond::POINTER_64BIT);
 
-	// Value context: dupins copies the value below the address, then the store pops both.
+	// Value context: dup copies the value, which is below the address.
 	ASSERT_DISASSEMBLY_CONTAINS_P(
-		"struct T { int a; int b; long c; };"
-		"int F(T *p, int v) { return p->b = v; }",
-		"     0: push64_p0   \n"
-		"     1: push32_p1   \n"
-		"     2: dupins      \n"
-		"     3: store32_o   4\n"
-		"     6: return32    \n",
+		"struct T { int a; int b; long c; T *n; };"
+		"int F(T *p, int v) { return p->n->b = v; }",
+		"     0: push32_p1   \n"
+		"     1: dup         \n"
+		"     2: load64_ind  -8, 16\n"
+		"     7: store32_o   4\n"
+		"    10: return32    \n",
 		Bond::POINTER_64BIT);
 
 	// Compound assignment, prefix and postfix increments. The base address is loaded, since through a
@@ -1130,16 +1131,18 @@ DEFINE_TEST(OffsetStores)
 		"     6: load32_o    4\n"
 		"     9: constc      3\n"
 		"    11: addi        \n"
-		"    12: store32_o   4\n"
-		"    15: load64_ind  -8, 16\n"
-		"    20: dup         \n"
-		"    21: load64_o    8\n"
-		"    24: constl_1    \n"
-		"    25: addl        \n"
-		"    26: store64_o   8\n"
-		"    29: load64_ind  -8, 16\n"
-		"    34: constc      7\n"
-		"    36: store32_o   4\n",
+		"    12: swap        \n"
+		"    13: store32_o   4\n"
+		"    16: load64_ind  -8, 16\n"
+		"    21: dup         \n"
+		"    22: load64_o    8\n"
+		"    25: constl_1    \n"
+		"    26: addl        \n"
+		"    27: swap        \n"
+		"    28: store64_o   8\n"
+		"    31: constc      7\n"
+		"    33: load64_ind  -8, 16\n"
+		"    38: store32_o   4\n",
 		Bond::POINTER_64BIT);
 
 	ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -1151,8 +1154,248 @@ DEFINE_TEST(OffsetStores)
 		"     9: dupins      \n"
 		"    10: constl_1    \n"
 		"    11: addl        \n"
-		"    12: store64_o   8\n"
-		"    15: return64    \n",
+		"    12: swap        \n"
+		"    13: store64_o   8\n"
+		"    16: return64    \n",
+		Bond::POINTER_64BIT);
+}
+
+
+// Stores take their address on top of the value, and an assignment evaluates its value before its
+// target (C++17), so a store follows the instructions that compute its address and fuses with them.
+// A 32-bit or 64-bit value at a 16-bit offset from a pointer just pushed from the frame is stored
+// with store32_ind or store64_ind. A 32-bit, 64-bit or byte value at an int index is stored with
+// store32_x, store64_x or storec_x. A compound assignment evaluates its rhs first, with a swap before
+// a non-commutative operator, unless neither operand has side effects.
+DEFINE_TEST(ValueFirstStores)
+{
+	const Bond::PointerSize POINTER_SIZES[] = { Bond::POINTER_32BIT, Bond::POINTER_64BIT };
+	for (const Bond::PointerSize pointerSize: POINTER_SIZES)
+	{
+		// Fields through a parameter and 'this', '*q' and a constant subscript through a pointer
+		// local.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct S { int a; int b; long c; };"
+			"void F(S *p, int v) { p->b = v; p->c = 7l; }",
+			"     0: push32_p1   \n"
+			"     1: store32_ind -8, 4\n"
+			"     6: const64     0x7\n"
+			"     9: store64_ind -8, 8\n"
+			"    14: return      \n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct S { int a; int b; void Set(int v) { b = v; } };",
+			"     0: push32_p1   \n"
+			"     1: store32_ind -8, 4\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"void F(int *p, int v) { int *q = p; *q = v; q[2] = v; }",
+			"     2: push32_p1   \n"
+			"     3: store32_ind 0, 0\n"
+			"     8: push32_p1   \n"
+			"     9: store32_ind 0, 8\n",
+			pointerSize);
+
+		// Indexed stores of every width, through pointers and into a frame array.
+		const char *const INDEXED =
+			"void F(int *a, long *b, double *d, char *c, bool *e, int i) { a[i] = 1; b[i] = 2l; d[i] = 3.0; c[i] = cast<char>(4); e[i] = true; }";
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "     0: consti_1    \n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "     2: push32      -48\n     5: store32_x   4\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    13: store64_x   8\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    23: store64_x   8\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    31: storec_x    1\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(INDEXED, "    41: storec_x    1\n", pointerSize);
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(INDEXED, "ptroffi", pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"void F(int i) { char[8] a = {}; a[i] = cast<char>(1); }",
+			"     6: consti_1    \n"
+			"     7: loadfp      0\n"
+			"    10: push32_p0   \n"
+			"    11: storec_x    1\n",
+			pointerSize);
+
+		// Value context: dup copies the value before the target is computed.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct S { int a; int b; long c; };"
+			"int F(S *p, int v) { return p->b = v; }",
+			"     0: push32_p1   \n"
+			"     1: dup         \n"
+			"     2: store32_ind -8, 4\n"
+			"     7: return32    \n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"int F(int *a, int i, int v) { return a[i] = v; }",
+			"     0: push32_p2   \n"
+			"     1: dup         \n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"int F(int *a, int i, int v) { return a[i] = v; }",
+			"dupins",
+			pointerSize);
+
+		// A compound assignment whose rhs has side effects evaluates the rhs first. A non-commutative
+		// operator needs a swap. Without side effects, the target is read first and needs none.
+		const char *const COMPOUND =
+			"struct S { int a; int b; long c; };"
+			"int G(int *t) { return 1; }"
+			"void F(S *p, int v) { p->b -= G(&p->b); p->b -= v; p->b += G(&p->b); }";
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			COMPOUND,
+			"     4: invoke      G\n"
+			"     7: load32_ind  -8, 4\n"
+			"    12: swap        \n"
+			"    13: subi        \n"
+			"    14: store32_ind -8, 4\n"
+			"    19: load32_ind  -8, 4\n"
+			"    24: push32_p1   \n"
+			"    25: subi        \n"
+			"    26: store32_ind -8, 4\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			COMPOUND,
+			"    35: invoke      G\n"
+			"    38: load32_ind  -8, 4\n"
+			"    43: addi        \n"
+			"    44: store32_ind -8, 4\n",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"int G(int *t) { return 1; }"
+			"void F(int x) { x -= G(&x); x -= x; }",
+			"     3: invoke      G\n"
+			"     6: push32_p0   \n"
+			"     7: swap        \n"
+			"     8: subi        \n"
+			"     9: pop32       -8\n"
+			"    12: push32_p0   \n"
+			"    13: push32_p0   \n"
+			"    14: subi        \n",
+			pointerSize);
+
+		// Through an address on the stack, the rhs is evaluated first and dupins keeps a copy of the
+		// address below it.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"int G(int *t, int r) { return r; }"
+			"void F(int *a, int k) { a[k] -= G(&a[k], 7); }",
+			"    12: ptroffi     4\n"
+			"    15: dupins      \n"
+			"    16: load32      \n"
+			"    17: swap        \n"
+			"    18: subi        \n"
+			"    19: swap        \n"
+			"    20: store32     \n",
+			pointerSize);
+
+		// A pointer compound assignment evaluates its offset first and swaps it above the pointer.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"int G(int **pp) { return 1; }"
+			"void F(int *p) { p += G(&p); }",
+			"     3: invoke      G\n"
+			"     6: push32_p0   \n"
+			"     7: swap        \n"
+			"     8: ptroffi     4\n",
+			Bond::POINTER_32BIT);
+
+		// Struct assignment copies after computing the source, then the destination.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct P { int a; int b; };"
+			"P G() { P r = { 1, 2 }; return r; }"
+			"void F(P *p) { *p = G(); }",
+			"     3: invoke      G\n"
+			"     6: loadfp      0\n"
+			"     9: push32_p0   \n"
+			"    10: memcopy     8\n",
+			Bond::POINTER_32BIT);
+
+		// Shapes that don't fuse: a label between the address and the store, narrow and offset-out-of-
+		// range fields, a far pointer local, and a long index.
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"struct S { int a; int b; };"
+			"void F(bool c, S *p, S *q, int v) { (c ? p : q)->b = v; }",
+			"store32_ind",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"void F(bool c, int *p, int *q, int v) { *(c ? p : q) = v; }",
+			"store32_ind",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"void F(bool c, int *p, int *q, int i, int v) { *(c ? p + i : q + i) = v; }",
+			"store32_x",
+			pointerSize);
+
+		// When the arms meet before the index, the ptroffi and the store are still adjacent.
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"void F(bool c, int *p, int *q, int i, int v) { (c ? p : q)[i] = v; }",
+			"    13: push32_p2   \n"
+			"    14: push32_p3   \n"
+			"    15: store32_x   4\n",
+			Bond::POINTER_32BIT);
+
+		ASSERT_DISASSEMBLY_CONTAINS_P(
+			"struct C { int a; char c; short s; };"
+			"void F(C *p) { p->c = cast<char>(1); p->s = cast<short>(2); }",
+			"     1: push32_p0   \n"
+			"     2: ptraddc     4\n"
+			"     5: storec      \n",
+			Bond::POINTER_32BIT);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"struct Big { char[32768] pad; int x; };"
+			"void F(Big *b) { b->x = 1; }",
+			"store32_ind",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"void F(int a, int *p) { char[40000] pad = {}; int *q = p; *q = a; }",
+			"store32_ind",
+			pointerSize);
+
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+			"void F(int *a, long i, int v) { a[i] = v; }",
+			"store32_x",
+			pointerSize);
+	}
+
+	// Pointer-valued fields and elements use the store of the pointer's width.
+	ASSERT_DISASSEMBLY_CONTAINS_P(
+		"struct R { int a; int *ptr; };"
+		"void F(R *r, int *q) { r->ptr = q; }",
+		"     1: store32_ind -8, 4\n",
+		Bond::POINTER_32BIT);
+
+	ASSERT_DISASSEMBLY_CONTAINS_P(
+		"struct R { int a; int *ptr; };"
+		"void F(R *r, int *q) { r->ptr = q; }",
+		"     1: store64_ind -8, 8\n",
+		Bond::POINTER_64BIT);
+
+	ASSERT_DISASSEMBLY_CONTAINS_P(
+		"void F(int **f, int *a, int i) { f[i] = a; }",
+		"store32_x   4\n",
+		Bond::POINTER_32BIT);
+
+	ASSERT_DISASSEMBLY_CONTAINS_P(
+		"void F(int **f, int *a, int i) { f[i] = a; }",
+		"store64_x   8\n",
+		Bond::POINTER_64BIT);
+
+	// A uint index on 64-bit pointers is zero extended with ptroffl, so it isn't fused.
+	ASSERT_DISASSEMBLY_CONTAINS_P(
+		"void F(int *a, uint i, int v) { a[i] = v; }",
+		"store32_x   4\n",
+		Bond::POINTER_32BIT);
+
+	ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
+		"void F(int *a, uint i, int v) { a[i] = v; }",
+		"store32_x",
 		Bond::POINTER_64BIT);
 }
 
@@ -1375,7 +1618,8 @@ DEFINE_TEST(FusedFrameLoads)
 			"load32_ind",
 			pointerSize);
 
-		// Compound assignment, increments and stores reuse or store through the address.
+		// Increments and stores through the pointer read it themselves (inci_ind, incl_ind and
+		// store32_ind), so nothing is loaded.
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"struct S { int a; int b; long c; };"
 			"void F(S *p) { p->b += 3; ++p->c; p->b = 7; }",
@@ -1666,25 +1910,27 @@ DEFINE_TEST(IndexedLoads)
 			"     5: load32      \n",
 			pointerSize);
 
-		// Stores, compound assignment and increments. Only the rhs a[i + 1] is a load.
+		// The rhs a[i + 1] is evaluated first, then the store computes the address of a[i] (see
+		// ValueFirstStores). Compound assignment and increments reuse the address, so they keep
+		// ptroffi.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"void F(int *a, int i) { a[i] = a[i + 1]; a[i] += 2; ++a[i]; }",
-			"     2: ptroffi     4\n"
-			"     5: push",
+			"     3: addi        \n"
+			"     4: load32_x    4\n"
+			"     7: push",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"void F(int *a, int i) { a[i] = a[i + 1]; a[i] += 2; ++a[i]; }",
-			"     9: load32_x    4\n"
-			"    12: store32     \n"
-			"    13: push",
+			"     9: store32_x   4\n"
+			"    12: push",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"void F(int *a, int i) { a[i] = a[i + 1]; a[i] += 2; ++a[i]; }",
-			"    15: ptroffi     4\n"
-			"    18: dup         \n"
-			"    19: load32      \n",
+			"    14: ptroffi     4\n"
+			"    17: dup         \n"
+			"    18: load32      \n",
 			pointerSize);
 
 		// Narrow and struct values.
@@ -1728,39 +1974,39 @@ DEFINE_TEST(IndexedLoads)
 
 DEFINE_TEST(FarFrameOffsets)
 {
-	// A local beyond the int16 frame offset range is read with an ext loadfp and a load. Its address
-	// is pushed before the value is computed, so a write is an ext loadfp before the value and a
-	// store after it, with no swap.
+	// A local beyond the int16 frame offset range is read with an ext loadfp and a load. Stores take
+	// their address on top of the value, so a write is the value, an ext loadfp and a store, with no
+	// swap.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = a; return x; }",
-		"     6: ext         loadfp 40000\n"
-		"     9: push32_p0   \n"
+		"     6: push32_p0   \n"
+		"     7: ext         loadfp 40000\n"
 		"    10: store32     \n"
 		"    11: ext         loadfp 40000\n"
 		"    14: load32      \n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = 0; x = a; return x; }",
-		"    11: ext         loadfp 40000\n"
-		"    14: push32_p0   \n"
+		"    11: push32_p0   \n"
+		"    12: ext         loadfp 40000\n"
 		"    15: store32     \n");
 
-	// Compound assignment loads through a copy of the address.
+	// Compound assignment computes the address again for the store instead of copying it.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = 0; x += a; return x; }",
 		"    11: ext         loadfp 40000\n"
-		"    14: dup         \n"
-		"    15: load32      \n"
-		"    16: push32_p0   \n"
-		"    17: addi        \n"
-		"    18: store32     \n");
+		"    14: load32      \n"
+		"    15: push32_p0   \n"
+		"    16: addi        \n"
+		"    17: ext         loadfp 40000\n"
+		"    20: store32     \n");
 
-	// In value context, the value is kept below the address with dupins.
+	// In value context, the value is copied with dup before the address is pushed.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = 0; return x = a; }",
-		"    11: ext         loadfp 40000\n"
-		"    14: push32_p0   \n"
-		"    15: dupins      \n"
+		"    11: push32_p0   \n"
+		"    12: dup         \n"
+		"    13: ext         loadfp 40000\n"
 		"    16: store32     \n");
 
 	// Struct members, increments and pointers.
@@ -1884,6 +2130,7 @@ DEFINE_TEST(FarMemSizes)
   TEST_ITEM(PointerAddConstant)                 \
   TEST_ITEM(OffsetLoads)                        \
   TEST_ITEM(OffsetStores)                       \
+  TEST_ITEM(ValueFirstStores)                   \
   TEST_ITEM(FusedFrameLoads)                    \
   TEST_ITEM(IncrementThroughPointer)            \
   TEST_ITEM(IndexedLoads)                       \

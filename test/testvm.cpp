@@ -2239,6 +2239,28 @@ DEFINE_VM_TEST(IncrementThroughPointer, "scripts/vm_IncrementThroughPointer.bond
 }
 
 
+DEFINE_VM_TEST(ValueFirstStores, "scripts/vm_ValueFirstStores.bond")
+{
+	using namespace Bond;
+
+	VALIDATE_FUNCTION_CALL(int32_t, "FramePointerStores", int32_t(0x7FF), int32_t(-123456));
+	VALIDATE_FUNCTION_CALL(int32_t, "FramePointerStores", int32_t(0x7FF), int32_t(7));
+	VALIDATE_FUNCTION_CALL(int32_t, "IndexedStores", int32_t(0xFF), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "ValueContexts", int32_t(0x7F), int32_t(5));
+	VALIDATE_FUNCTION_CALL(int32_t, "ValueContexts", int32_t(0x7F), int32_t(-3));
+	VALIDATE_FUNCTION_CALL(int32_t, "CompoundOrder", int32_t(0x1FF), int32_t(7));
+	VALIDATE_FUNCTION_CALL(int32_t, "CompoundOrder", int32_t(0x1FF), int32_t(-4));
+	VALIDATE_FUNCTION_CALL(int32_t, "PureCompound", int32_t(0x7F), int32_t(100), int32_t(3));
+	VALIDATE_FUNCTION_CALL(int32_t, "PureCompound", int32_t(0x7F), int32_t(-50), int32_t(2));
+	VALIDATE_FUNCTION_CALL(int32_t, "AssignmentOrder", int32_t(0x7F), int32_t(11));
+	VALIDATE_FUNCTION_CALL(int32_t, "PointerCompoundOrder", int32_t(0x1F), int32_t(2));
+	VALIDATE_FUNCTION_CALL(int32_t, "NoFusion", int32_t(0x3F), true, int32_t(9));
+	VALIDATE_FUNCTION_CALL(int32_t, "NoFusion", int32_t(0x3F), false, int32_t(-9));
+	VALIDATE_FUNCTION_CALL(int32_t, "FarLocals", int32_t(0x7), int32_t(5));
+	VALIDATE_FUNCTION_CALL(int32_t, "GlobalInitializers", int32_t(0xF));
+}
+
+
 DEFINE_VM_TEST(OffsetStores, "scripts/vm_OffsetStores.bond")
 {
 	using namespace Bond;
@@ -2692,6 +2714,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(FusedLoads)                         \
   TEST_ITEM(IncrementThroughPointer)            \
   TEST_ITEM(OffsetStores)                       \
+  TEST_ITEM(ValueFirstStores)                   \
   TEST_ITEM(FusedBranches)                      \
   TEST_ITEM(WideTruthTests)                     \
   TEST_ITEM(TailBreakLoops)                     \

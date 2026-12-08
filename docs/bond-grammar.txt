@@ -320,6 +320,7 @@ assignment_expression
   | unary_expression '&=' assignment_expression
   | unary_expression '^=' assignment_expression
   | unary_expression '|=' assignment_expression
+  The right operand is evaluated before the left one. See Evaluation Order below.
 
 expression
   : assignment_expression
@@ -327,3 +328,33 @@ expression
 
 const_expression
   : conditional_expression
+
+
+Evaluation Order
+----------------
+
+Bond follows the C++17 rules for the order in which the operands of these operators are evaluated:
+
+- In a simple assignment 'a = b', 'b' is evaluated before 'a'. This holds for structs as well as
+  scalars: the value is computed, then the location that receives it. For example, in
+  'p->x = f(&p)', the call can change 'p', and the value is stored through the new 'p'. In
+  'a[i++] = i', the value is the value of 'i' before the increment.
+
+- In a compound assignment 'a op= b', 'b' is evaluated before 'a', and 'a' is evaluated only once.
+  The current value of 'a' is read after 'b' is evaluated, so it includes any change that 'b'
+  makes to it. For example, after 'int x = 5; x -= g(&x);', where 'g' doubles '*x' and returns 1,
+  'x' is 9. A pointer compound assignment 'p += n' evaluates 'n' before 'p' in the same way.
+
+- The left operand of '&&', '||', '?:' and ',' is evaluated first, and the right operand only as
+  the operator requires.
+
+- In 'E1[E2]', 'E1 << E2' and 'E1 >> E2', 'E1' is evaluated before 'E2'.
+
+The order in which the operands of other binary operators (such as '+' or '<') and the arguments of
+a function call are evaluated is unspecified. A program must not depend on it.
+
+An expression with no side effects (no assignment, '++', '--', function call or read of a native
+struct member) can be evaluated at any point relative to the other operands without a visible
+difference, so the compiler may reorder such expressions. The one visible difference is which
+access faults first when two operands would both fault, such as two reads through null pointers.
+Which one does is unspecified.

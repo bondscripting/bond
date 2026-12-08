@@ -1,0 +1,537 @@
+// Stores take their address on top of the value, and an assignment evaluates its value before its
+// target (C++17). Stores through a pointer in the frame are store32_ind/store64_ind, and indexed
+// stores at an int index are storec_x/store32_x/store64_x. A compound assignment also evaluates
+// its rhs first when that can be observed, and its target first otherwise. The guard members g0 and
+// g1 check that no store lands next to its target.
+
+struct Fields
+{
+	int g0;
+	int i;
+	uint u;
+	float f;
+	long l;
+	ulong ul;
+	double d;
+	Fields *next;
+	int *ip;
+	char c;
+	uchar uc;
+	short s;
+	bool b;
+	int g1;
+
+	void SetThis(int x)
+	{
+		i = x;
+		this->l = cast<long>(x) * 3l;
+		d = 0.5;
+		next = this;
+	}
+};
+
+
+struct Pair
+{
+	int a;
+	int b;
+};
+
+
+struct Big
+{
+	char[32768] pad;
+	int x;
+	long y;
+};
+
+
+const int G0 = 0x11111111;
+const int G1 = 0x22222222;
+
+
+bool GuardsIntact(Fields *p)
+{
+	return (p->g0 == G0) && (p->g1 == G1);
+}
+
+
+void Clear(Fields *p)
+{
+	Fields z = { G0, 0, 0u, 0.0f, 0l, 0ul, 0.0, null, null, cast<char>(0), cast<uchar>(0), cast<short>(0), false, G1 };
+	*p = z;
+}
+
+
+// Stores every eligible type through a pointer parameter, a pointer local and 'this', and every
+// type through a loaded pointer.
+int FramePointerStores(int x)
+{
+	Fields a = {};
+	Fields b = {};
+	Clear(&a);
+	Clear(&b);
+	int v = 0;
+	Fields *p = &a;
+	p->i = x;
+	p->u = 0xFFFFFFFEu;
+	p->f = 1.5f;
+	p->l = 0x123456789l;
+	p->ul = 0xFFFFFFFFFFFFFFFFul;
+	p->d = -2.25;
+	p->next = &b;
+	p->ip = &v;
+	p->c = cast<char>(-5);
+	p->uc = cast<uchar>(250);
+	p->s = cast<short>(-300);
+	p->b = true;
+	p->next->i = x + 1;
+	p->next->l = -7l;
+	p->next->c = cast<char>(9);
+	*p->ip = 42;
+
+	int r = 0;
+	r = r | ((a.i == x) ? 0x1 : 0);
+	r = r | ((a.u == 0xFFFFFFFEu) ? 0x2 : 0);
+	r = r | ((a.f == 1.5f) ? 0x4 : 0);
+	r = r | ((a.l == 0x123456789l) ? 0x8 : 0);
+	r = r | ((a.ul == 0xFFFFFFFFFFFFFFFFul) ? 0x10 : 0);
+	r = r | ((a.d == -2.25) ? 0x20 : 0);
+	r = r | (((a.next == &b) && (a.ip == &v) && (v == 42)) ? 0x40 : 0);
+	r = r | (((a.c == cast<char>(-5)) && (a.uc == cast<uchar>(250)) && (a.s == cast<short>(-300)) && a.b) ? 0x80 : 0);
+	r = r | (((b.i == (x + 1)) && (b.l == -7l) && (b.c == cast<char>(9))) ? 0x100 : 0);
+
+	Fields *q = &b;
+	q->SetThis(x);
+	r = r | (((b.i == x) && (b.l == (cast<long>(x) * 3l)) && (b.d == 0.5) && (b.next == &b)) ? 0x200 : 0);
+	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x400 : 0);
+	return r;
+}
+
+
+// Stores every eligible type at an int index, negative and zero indexes included, through a pointer
+// and into a frame array. Each array has a guard element on both sides of the stored ones.
+int IndexedStores(int i)
+{
+	int[5] ints = { G0, 0, 0, 0, G1 };
+	long[5] longs = { 1l, 0l, 0l, 0l, 2l };
+	double[5] doubles = { 1.0, 0.0, 0.0, 0.0, 2.0 };
+	int *[5] ptrs = { null, null, null, null, null };
+	bool[5] bools = { false, false, false, false, false };
+	char[5] chars = { 'a', 'x', 'x', 'x', 'z' };
+	uchar[5] uchars = { cast<uchar>(1), cast<uchar>(0), cast<uchar>(0), cast<uchar>(0), cast<uchar>(2) };
+
+	int *ip = &ints[2];
+	long *lp = &longs[2];
+	double *dp = &doubles[2];
+	int **pp = &ptrs[2];
+	bool *bp = &bools[2];
+	char *cp = &chars[2];
+	uchar *up = &uchars[2];
+	const int j = 0;
+
+	ip[i] = 10;
+	ip[-i] = 11;
+	ip[j] = 12;
+	lp[i] = 20l;
+	lp[-i] = 21l;
+	lp[j] = 22l;
+	dp[i] = 3.5;
+	dp[-i] = -3.5;
+	dp[j] = 0.25;
+	pp[i] = ip;
+	pp[-i] = &ints[0];
+	bp[i] = true;
+	bp[-i] = true;
+	cp[i] = 'q';
+	cp[-i] = 'p';
+	cp[j] = 'o';
+	up[i] = cast<uchar>(200);
+	up[-i] = cast<uchar>(201);
+
+	int r = 0;
+	r = r | (((ints[0] == G0) && (ints[1] == 11) && (ints[2] == 12) && (ints[3] == 10) && (ints[4] == G1)) ? 0x1 : 0);
+	r = r | (((longs[0] == 1l) && (longs[1] == 21l) && (longs[2] == 22l) && (longs[3] == 20l) && (longs[4] == 2l)) ? 0x2 : 0);
+	r = r | (((doubles[0] == 1.0) && (doubles[1] == -3.5) && (doubles[2] == 0.25) && (doubles[3] == 3.5) && (doubles[4] == 2.0)) ? 0x4 : 0);
+	r = r | (((ptrs[0] == null) && (ptrs[1] == &ints[0]) && (ptrs[2] == null) && (ptrs[3] == ip) && (ptrs[4] == null)) ? 0x8 : 0);
+	r = r | (((!bools[0]) && bools[1] && (!bools[2]) && bools[3] && (!bools[4])) ? 0x10 : 0);
+	r = r | (((chars[0] == 'a') && (chars[1] == 'p') && (chars[2] == 'o') && (chars[3] == 'q') && (chars[4] == 'z')) ? 0x20 : 0);
+	r = r | (((uchars[0] == cast<uchar>(1)) && (uchars[1] == cast<uchar>(201)) && (uchars[3] == cast<uchar>(200)) && (uchars[4] == cast<uchar>(2))) ? 0x40 : 0);
+
+	// Directly into frame arrays, and with uint and long indexes, which use ptroffl on 64-bit.
+	ints[i + 2] = 30;
+	chars[i + 2] = 'r';
+	const uint ui = cast<uint>(i + 1);
+	const long li = cast<long>(i + 1);
+	ints[ui] = 31;
+	longs[li] = 32l;
+	r = r | (((ints[3] == 30) && (ints[2] == 31) && (chars[3] == 'r') && (longs[2] == 32l) && (ints[4] == G1) && (longs[4] == 2l)) ? 0x80 : 0);
+	return r;
+}
+
+
+// The value of an assignment is the value stored.
+int ValueContexts(int v)
+{
+	Fields a = {};
+	Clear(&a);
+	Fields *p = &a;
+	int[4] arr = { 0, 0, 0, 0 };
+	int *ap = &arr[0];
+	int i = 2;
+
+	int r = 0;
+	const int x = p->i = v;
+	r = r | (((x == v) && (a.i == v)) ? 0x1 : 0);
+	const long y = p->l = cast<long>(v) * 5l;
+	r = r | (((y == (cast<long>(v) * 5l)) && (a.l == y)) ? 0x2 : 0);
+	const int z = ap[i] = v + 1;
+	r = r | (((z == (v + 1)) && (arr[2] == z)) ? 0x4 : 0);
+	const char c = p->c = cast<char>(v);
+	r = r | (((c == cast<char>(v)) && (a.c == c)) ? 0x8 : 0);
+	const int w = ap[i] += v;
+	r = r | (((w == ((v + 1) + v)) && (arr[2] == w)) ? 0x10 : 0);
+
+	Pair s = { 1, 2 };
+	Pair t = { 3, 4 };
+	Pair u = { 5, 6 };
+	Pair *ps = &s;
+	u = *ps = t;
+	r = r | (((s.a == 3) && (s.b == 4) && (u.a == 3) && (u.b == 4)) ? 0x20 : 0);
+	r = r | (GuardsIntact(&a) ? 0x40 : 0);
+	return r;
+}
+
+
+int Twice(int *t, int r)
+{
+	*t = *t * 2;
+	return r;
+}
+
+
+long TwiceLong(long *t, long r)
+{
+	*t = *t * 2l;
+	return r;
+}
+
+
+double TwiceDouble(double *t, double r)
+{
+	*t = *t * 2.0;
+	return r;
+}
+
+
+// The rhs of a compound assignment is evaluated before its target is read, so the read sees a write
+// that the rhs makes. Each target is doubled by the rhs and then reduced by a non-commutative
+// operator.
+int CompoundOrder(int x)
+{
+	Fields a = {};
+	Fields b = {};
+	Clear(&a);
+	Clear(&b);
+	a.next = &b;
+	Fields *p = &a;
+	int[4] arr = { 0, 0, 0, 0 };
+	int *ap = &arr[0];
+	int k = 1;
+
+	int r = 0;
+	int local = x;
+	local -= Twice(&local, 1);
+	r = r | ((local == ((2 * x) - 1)) ? 0x1 : 0);
+
+	p->i = x;
+	p->i -= Twice(&p->i, 3);
+	r = r | ((a.i == ((2 * x) - 3)) ? 0x2 : 0);
+
+	p->next->i = x;
+	p->next->i -= Twice(&p->next->i, 5);
+	r = r | ((b.i == ((2 * x) - 5)) ? 0x4 : 0);
+
+	ap[k] = x;
+	ap[k] -= Twice(&ap[k], 7);
+	r = r | ((arr[1] == ((2 * x) - 7)) ? 0x8 : 0);
+
+	p->l = cast<long>(x);
+	p->l <<= TwiceLong(&p->l, 2l);
+	r = r | ((a.l == ((cast<long>(x) * 2l) << 2l)) ? 0x10 : 0);
+
+	p->d = 10.0;
+	p->d /= TwiceDouble(&p->d, 4.0);
+	r = r | ((a.d == 5.0) ? 0x20 : 0);
+
+	// The value of a compound assignment whose rhs is evaluated first.
+	int m = x;
+	const int n = m -= Twice(&m, 1);
+	r = r | (((n == ((2 * x) - 1)) && (m == n)) ? 0x40 : 0);
+
+	p->next->i = x;
+	const int o = p->next->i %= Twice(&p->next->i, 3);
+	r = r | (((o == ((2 * x) % 3)) && (b.i == o)) ? 0x80 : 0);
+
+	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x100 : 0);
+	return r;
+}
+
+
+// Compound assignments whose order can't be observed: every non-commutative operator, through a
+// local, a pointer in the frame, a loaded pointer, an index and a narrow field.
+int PureCompound(int x, int y)
+{
+	Fields a = {};
+	Fields b = {};
+	Clear(&a);
+	Clear(&b);
+	a.next = &b;
+	Fields *p = &a;
+	int[4] arr = { 0, 0, 0, 0 };
+	int *ap = &arr[0];
+	int k = 3;
+
+	int r = 0;
+	int local = x;
+	local -= y;
+	r = r | ((local == (x - y)) ? 0x1 : 0);
+
+	p->i = x;
+	p->i -= y;
+	p->l = cast<long>(x);
+	p->l /= cast<long>(y);
+	r = r | (((a.i == (x - y)) && (a.l == (cast<long>(x) / cast<long>(y)))) ? 0x2 : 0);
+
+	p->next->i = x;
+	p->next->i %= y;
+	r = r | ((b.i == (x % y)) ? 0x4 : 0);
+
+	ap[k] = x;
+	ap[k] >>= y;
+	r = r | ((arr[3] == (x >> y)) ? 0x8 : 0);
+
+	p->c = cast<char>(x);
+	p->c -= cast<char>(y);
+	p->s = cast<short>(x);
+	p->s <<= y;
+	r = r | (((a.c == cast<char>(x - y)) && (a.s == cast<short>(x << y))) ? 0x10 : 0);
+
+	p->f = 1.0f;
+	p->f -= cast<float>(y);
+	p->d = 8.0;
+	p->d /= cast<double>(y);
+	r = r | (((a.f == (1.0f - cast<float>(y))) && (a.d == (8.0 / cast<double>(y)))) ? 0x20 : 0);
+
+	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x40 : 0);
+	return r;
+}
+
+
+int Redirect(Fields **pp, Fields *target, int v)
+{
+	*pp = target;
+	return v;
+}
+
+
+int SetInt(int *t, int value, int r)
+{
+	*t = value;
+	return r;
+}
+
+
+Pair MakeVia(Pair **pp, Pair *target, int a, int b)
+{
+	*pp = target;
+	Pair result = { a, b };
+	return result;
+}
+
+
+// The target of an assignment is evaluated after its value.
+int AssignmentOrder(int x)
+{
+	Fields a = {};
+	Fields b = {};
+	Clear(&a);
+	Clear(&b);
+	Fields *p = &a;
+
+	int r = 0;
+	p->i = Redirect(&p, &b, x);
+	r = r | (((a.i == 0) && (b.i == x)) ? 0x1 : 0);
+
+	p = &a;
+	p->d = cast<double>(Redirect(&p, &b, x + 1));
+	r = r | (((a.d == 0.0) && (b.d == cast<double>(x + 1))) ? 0x2 : 0);
+
+	// The index is evaluated after the value, so the value reads it before the increment.
+	int[4] arr = { 0, 0, 0, 0 };
+	int *ap = &arr[0];
+	int i = 1;
+	ap[i++] = i;
+	r = r | (((arr[1] == 1) && (arr[2] == 0) && (i == 2)) ? 0x4 : 0);
+
+	// An index written by the value.
+	i = 0;
+	ap[i] = SetInt(&i, 3, 9);
+	r = r | (((arr[3] == 9) && (arr[0] == 0)) ? 0x8 : 0);
+
+	// Struct assignment.
+	Pair s = { 1, 2 };
+	Pair t = { 3, 4 };
+	Pair *ps = &s;
+	*ps = MakeVia(&ps, &t, 5, 6);
+	r = r | (((s.a == 1) && (s.b == 2) && (t.a == 5) && (t.b == 6)) ? 0x10 : 0);
+
+	// A narrow store through a pointer in the frame, which isn't fused.
+	p = &a;
+	p->c = cast<char>(Redirect(&p, &b, 7));
+	r = r | (((a.c == cast<char>(0)) && (b.c == cast<char>(7))) ? 0x20 : 0);
+
+	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x40 : 0);
+	return r;
+}
+
+
+int Step(int **pp, int n, int r)
+{
+	*pp = *pp + n;
+	return r;
+}
+
+
+// A pointer compound assignment evaluates its offset before the pointer.
+int PointerCompoundOrder(int x)
+{
+	int[8] arr = { 0, 1, 2, 3, 4, 5, 6, 7 };
+	int *p = &arr[0];
+	int r = 0;
+
+	p += Step(&p, 2, 1);
+	r = r | ((p == &arr[3]) ? 0x1 : 0);
+
+	p -= Step(&p, 2, x);
+	r = r | ((p == &arr[5 - x]) ? 0x2 : 0);
+
+	// Through a loaded pointer, and as a value.
+	Fields a = {};
+	Clear(&a);
+	Fields *f = &a;
+	f->ip = &arr[0];
+	int **ipp = &f->ip;
+	int *q = *ipp += Step(ipp, 1, 2);
+	r = r | (((a.ip == &arr[3]) && (q == &arr[3])) ? 0x4 : 0);
+
+	// Pure: the pointer is read first and no swap is needed.
+	p = &arr[1];
+	const int n = 2;
+	int m = 3;
+	p += m;
+	p -= n;
+	r = r | ((p == &arr[2]) ? 0x8 : 0);
+	r = r | (GuardsIntact(&a) ? 0x10 : 0);
+	return r;
+}
+
+
+// Shapes that don't fuse: a label between the address and the store, a narrow field through a
+// pointer in the frame, offsets beyond 16 bits, and long indexes.
+int NoFusion(bool c, int v)
+{
+	Fields a = {};
+	Fields b = {};
+	Clear(&a);
+	Clear(&b);
+	Fields *p = &a;
+	Fields *q = &b;
+	int r = 0;
+
+	(c ? p : q)->i = v;
+	(c ? p : q)->l = cast<long>(v);
+	r = r | ((c ? ((a.i == v) && (a.l == cast<long>(v)) && (b.i == 0)) : ((b.i == v) && (b.l == cast<long>(v)) && (a.i == 0))) ? 0x1 : 0);
+
+	int[4] ia = { 0, 0, 0, 0 };
+	int[4] ib = { 0, 0, 0, 0 };
+	int *pa = &ia[0];
+	int *pb = &ib[0];
+	int i = 2;
+	(c ? pa : pb)[i] = v;
+	r = r | ((c ? ((ia[2] == v) && (ib[2] == 0)) : ((ib[2] == v) && (ia[2] == 0))) ? 0x2 : 0);
+
+	p->s = cast<short>(v);
+	p->uc = cast<uchar>(v);
+	r = r | (((a.s == cast<short>(v)) && (a.uc == cast<uchar>(v))) ? 0x4 : 0);
+
+	Big big = {};
+	Big *bp = &big;
+	bp->x = v;
+	bp->y = cast<long>(v) * 2l;
+	bp->x += v;
+	++bp->y;
+	r = r | (((big.x == (2 * v)) && (big.y == ((cast<long>(v) * 2l) + 1l))) ? 0x8 : 0);
+
+	long li = 1l;
+	pa[li] = v;
+	r = r | ((ia[1] == v) ? 0x10 : 0);
+
+	r = r | ((GuardsIntact(&a) && GuardsIntact(&b)) ? 0x20 : 0);
+	return r;
+}
+
+
+// A local beyond the 16-bit frame offset range is written with ext loadfp after the value.
+int FarLocals(int v)
+{
+	char[40000] pad = {};
+	int x = v;
+	long y = cast<long>(v);
+	int r = 0;
+	x -= Twice(&x, 1);
+	y <<= 1l;
+	r = r | (((x == ((2 * v) - 1)) && (y == (cast<long>(v) * 2l))) ? 0x1 : 0);
+	const int z = x = v + 3;
+	r = r | (((z == (v + 3)) && (x == z)) ? 0x2 : 0);
+	pad[0] = 'a';
+	pad[39999] = 'b';
+	r = r | (((pad[0] == 'a') && (pad[39999] == 'b') && (pad[1] == cast<char>(0))) ? 0x4 : 0);
+	return r;
+}
+
+
+int Id(int v)
+{
+	return v;
+}
+
+
+Pair MakePair(int a, int b)
+{
+	Pair p = { a, b };
+	return p;
+}
+
+
+// A global's initializer runs once, and stores through the running address of the global, which
+// stays on the stack below the values.
+const int[3] GLOBAL_INTS = { Id(1), Id(2), Id(3) };
+const Pair[2] GLOBAL_PAIRS = { MakePair(4, 5), { Id(6), Id(7) } };
+const char[6] GLOBAL_CHARS = "abcde";
+
+
+int GlobalInitializers()
+{
+	int r = 0;
+	r = r | (((GLOBAL_INTS[0] == 1) && (GLOBAL_INTS[1] == 2) && (GLOBAL_INTS[2] == 3)) ? 0x1 : 0);
+	r = r | (((GLOBAL_PAIRS[0].a == 4) && (GLOBAL_PAIRS[0].b == 5) && (GLOBAL_PAIRS[1].a == 6) && (GLOBAL_PAIRS[1].b == 7)) ? 0x2 : 0);
+	r = r | (((GLOBAL_CHARS[0] == 'a') && (GLOBAL_CHARS[4] == 'e') && (GLOBAL_CHARS[5] == cast<char>(0))) ? 0x4 : 0);
+
+	// Local struct and string initializers copy the source to the local.
+	const Pair src = { 8, 9 };
+	Pair dst = src;
+	char[4] str = "xyz";
+	r = r | (((dst.a == 8) && (dst.b == 9) && (str[0] == 'x') && (str[2] == 'z') && (str[3] == cast<char>(0))) ? 0x8 : 0);
+	return r;
+}

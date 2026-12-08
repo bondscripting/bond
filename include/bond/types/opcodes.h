@@ -72,6 +72,11 @@ namespace Bond
 	BOND_OPCODE_ITEM(STORE64,      store64,      NONE,         -2) \
 	BOND_OPCODE_ITEM(STORE32_O,    store32_o,    SHORT,        -2) \
 	BOND_OPCODE_ITEM(STORE64_O,    store64_o,    SHORT,        -2) \
+	BOND_OPCODE_ITEM(STORE32_IND,  store32_ind,  SHORT_SHORT,  -1) \
+	BOND_OPCODE_ITEM(STORE64_IND,  store64_ind,  SHORT_SHORT,  -1) \
+	BOND_OPCODE_ITEM(STOREC_X,     storec_x,     SHORT,        -3) \
+	BOND_OPCODE_ITEM(STORE32_X,    store32_x,    SHORT,        -3) \
+	BOND_OPCODE_ITEM(STORE64_X,    store64_x,    SHORT,        -3) \
 	                                                               \
 	BOND_OPCODE_ITEM(PUSHC,        pushc,        SHORT,        1)  \
 	BOND_OPCODE_ITEM(PUSHUC,       pushuc,       SHORT,        1)  \

@@ -351,6 +351,12 @@ private:
 			CONTEXT_CONSTANT_VALUE,
 			CONTEXT_MEMBER_FUNCTION,
 			CONTEXT_NATIVE_MEMBER,
+
+			// A 32-bit or 64-bit value at mOffset from the pointer stored at mFrameOffset in the
+			// frame, both of which fit in 16 bits. It is read with load32_ind/load64_ind and written
+			// with store32_ind/store64_ind. Only the read-modify-write emitters create it (see
+			// EmitPrepareReadModifyWrite), and it never leaves them.
+			CONTEXT_FP_POINTER_INDIRECT,
 		};
 
 		ValueRef():
@@ -358,7 +364,8 @@ private:
 			mThisPointerContext(CONTEXT_NONE),
 			mConstantValue(nullptr),
 			mNativeMember(nullptr),
-			mOffset(0)
+			mOffset(0),
+			mFrameOffset(0)
 		{}
 
 		explicit ValueRef(Context context):
@@ -366,7 +373,8 @@ private:
 			mThisPointerContext(CONTEXT_NONE),
 			mConstantValue(nullptr),
 			mNativeMember(nullptr),
-			mOffset(0)
+			mOffset(0),
+			mFrameOffset(0)
 		{}
 
 		ValueRef(Context context, int32_t offset):
@@ -374,7 +382,8 @@ private:
 			mThisPointerContext(CONTEXT_NONE),
 			mConstantValue(nullptr),
 			mNativeMember(nullptr),
-			mOffset(offset)
+			mOffset(offset),
+			mFrameOffset(0)
 		{}
 
 		ValueRef(Context context, const ValueRef &thisPointerRef, const NamedInitializer *nativeMember = nullptr):
@@ -382,7 +391,8 @@ private:
 			mThisPointerContext(thisPointerRef.mContext),
 			mConstantValue(nullptr),
 			mNativeMember(nativeMember),
-			mOffset(thisPointerRef.mOffset)
+			mOffset(thisPointerRef.mOffset),
+			mFrameOffset(0)
 		{}
 
 		explicit ValueRef(const TypeAndValue *constantValue):
@@ -390,7 +400,8 @@ private:
 			mThisPointerContext(CONTEXT_NONE),
 			mConstantValue(constantValue),
 			mNativeMember(nullptr),
-			mOffset(0)
+			mOffset(0),
+			mFrameOffset(0)
 		{}
 
 		ValueRef GetThisPointerValueRef() const { return ValueRef(mThisPointerContext, mOffset); }
@@ -400,6 +411,7 @@ private:
 		const TypeAndValue *mConstantValue;
 		const NamedInitializer *mNativeMember;
 		int32_t mOffset;
+		int32_t mFrameOffset;
 	};
 
 	struct JumpEntry
@@ -591,14 +603,15 @@ private:
 	void EmitPushConstantDouble(double value);
 	void EmitPushConstantUnit(int sign, const TypeDescriptor &typeDescriptor);
 
-	void EmitPopValueRefAs(const ValueRef &valueRef, const TypeDescriptor &sourceType, const TypeDescriptor &destType);
 	void EmitPopValueRef(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor);
 	void EmitPopFramePointerIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
 	void EmitPopFramePointerIndirectValue32(int32_t offset);
 	void EmitPopFramePointerIndirectValue64(int32_t offset);
 	void EmitPopAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset);
-	ValueRef EmitFarFrameAddress(const ValueRef &valueRef);
-	ValueRef EmitPrepareAddressTarget(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor);
+	void EmitStoreThroughFramePointer(uint32_t wordSize, int32_t frameOffset, int32_t offset);
+	ValueRef EmitPrepareReadModifyWrite(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor, bool isOperandBelow);
+	void EmitKeepReadModifyWriteValue(const ValueRef &valueRef);
+	void EmitStoreReadModifyWrite(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor);
 	uint32_t GetWordAccessSize(const TypeDescriptor &typeDescriptor) const;
 	OpCode GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor, int32_t offset, bool isStore) const;
 	ValueRef EmitAccumulateAddressOffset(const ValueRef &valueRef);
@@ -621,6 +634,8 @@ private:
 
 	ValueRef EmitAssignmentOperator(const BinaryExpression *binaryExpression);
 	ValueRef EmitCompoundAssignmentOperator(const BinaryExpression *binaryExpression, const OpCodeSet &opCodeSet);
+	bool HasSideEffects(const Expression *expression) const;
+	bool IsUnobservableLhsFirst(const Expression *lhs, const Expression *rhs) const;
 	bool IsFrameLocation(const Expression *expression) const;
 	bool IsSelfIncrement(const Expression *lhs, const Expression *rhs, int64_t &delta) const;
 	bool TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor &lhDescriptor, int64_t delta);
@@ -632,6 +647,8 @@ private:
 	ValueRef EmitPointerComparison(const BinaryExpression *binaryExpression, const OpCodeSet &opCodeSet);
 	ValueRef EmitPointerDifference(const Expression *lhs, const Expression *rhs);
 	void EmitPointerOffset(const Expression *offsetExpression, int32_t elementSize);
+	OpCode EmitPushPointerOffsetIndex(const Expression *offsetExpression, int32_t elementSize);
+	void EmitApplyPointerOffsetIndex(OpCode offsetOpCode, int32_t elementSize);
 
 	ValueRef EmitPointerIncrementOperator(const Expression *expression, const Expression *operand, Fixedness fixedness, int sign);
 	ValueRef EmitIncrementOperator(const Expression *expression, const Expression *operand, Fixedness fixedness, int sign);
@@ -1961,16 +1978,22 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 
 			if (isStringInitializer)
 			{
+				// memcopy takes the destination on top of the source. A non-local destination is the
+				// running address already on the stack, so it is swapped above the source.
 				numElements = 0;
-				if (index.mIsLocal)
-				{
-					EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
-				}
-				else if (!isLast)
+				if (!index.mIsLocal && !isLast)
 				{
 					EmitOpCode(OPCODE_DUP);
 				}
 				EmitPushConstant(constantExpression->GetTypeAndValue());
+				if (index.mIsLocal)
+				{
+					EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+				}
+				else
+				{
+					EmitOpCode(OPCODE_SWAP);
+				}
 				const uint32_t stringLength = uint32_t(constantExpression->GetValueToken()->GetStringLength() + 1);
 				EmitOpCodeWithSize(OPCODE_MEMCOPY, stringLength);
 			}
@@ -2006,25 +2029,38 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 		}
 		else if (typeDescriptor.IsStructType())
 		{
+			// memcopy and the stores take their destination on top of the value. A non-local
+			// destination is the running address already on the stack, so it is swapped above the
+			// value. That costs a swap per element, but only in a global's initializer, which runs
+			// once.
+			auto rhRef = mValueRef.Push();
+			Traverse(initializer);
+			EmitPushAddressOfValueRef(rhRef);
 			if (index.mIsLocal)
 			{
 				EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
 			}
-			auto rhRef = mValueRef.Push();
-			Traverse(initializer);
-			EmitPushAddressOfValueRef(rhRef);
+			else
+			{
+				EmitOpCode(OPCODE_SWAP);
+			}
 			EmitOpCodeWithSize(OPCODE_MEMCOPY, typeDescriptor.GetSize(mPointerSize));
 		}
 		else
 		{
 			const TypeDescriptor &rhDescriptor = initializer->GetExpression()->GetTypeDescriptor();
 			const ValueRef lhRef = index.mIsLocal ?
-				EmitFarFrameAddress(ValueRef(ValueRef::CONTEXT_FP_INDIRECT, offset)) :
+				ValueRef(ValueRef::CONTEXT_FP_INDIRECT, offset) :
 				ValueRef(ValueRef::CONTEXT_ADDRESS_INDIRECT, 0);
 			auto rhRef = mValueRef.Push();
 			Traverse(initializer);
 			EmitPushValueRef(rhRef, rhDescriptor);
-			EmitPopValueRefAs(lhRef, rhDescriptor, typeDescriptor);
+			EmitCastWithoutNarrowing32(rhDescriptor, typeDescriptor);
+			if (!index.mIsLocal)
+			{
+				EmitOpCode(OPCODE_SWAP);
+			}
+			EmitPopValueRef(lhRef, typeDescriptor);
 		}
 	}
 	else if (typeDescriptor.IsStructType())
@@ -2175,6 +2211,11 @@ void GeneratorCore::EmitPushValueRefAs(const ValueRef &valueRef, const TypeDescr
 			EmitCast(sourceType, destType);
 			break;
 
+		case ValueRef::CONTEXT_FP_POINTER_INDIRECT:
+			EmitLoadThroughFramePointer(GetWordAccessSize(sourceType), valueRef.mFrameOffset, valueRef.mOffset);
+			EmitCast(sourceType, destType);
+			break;
+
 		case ValueRef::CONTEXT_CONSTANT_VALUE:
 			EmitPushConstantAs(*valueRef.mConstantValue, destType);
 			break;
@@ -2213,6 +2254,10 @@ void GeneratorCore::EmitPushValueRef(const ValueRef &valueRef, const TypeDescrip
 
 		case ValueRef::CONTEXT_ADDRESS_INDIRECT:
 			EmitPushAddressIndirectValue(typeDescriptor, valueRef.mOffset);
+			break;
+
+		case ValueRef::CONTEXT_FP_POINTER_INDIRECT:
+			EmitLoadThroughFramePointer(GetWordAccessSize(typeDescriptor), valueRef.mFrameOffset, valueRef.mOffset);
 			break;
 
 		case ValueRef::CONTEXT_CONSTANT_VALUE:
@@ -2778,13 +2823,6 @@ void GeneratorCore::EmitPushConstantUnit(int sign, const TypeDescriptor &typeDes
 }
 
 
-void GeneratorCore::EmitPopValueRefAs(const ValueRef &valueRef, const TypeDescriptor &sourceType, const TypeDescriptor &destType)
-{
-	EmitCastWithoutNarrowing32(sourceType, destType);
-	EmitPopValueRef(valueRef, destType);
-}
-
-
 void GeneratorCore::EmitPopValueRef(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor)
 {
 	switch (valueRef.mContext)
@@ -2795,6 +2833,10 @@ void GeneratorCore::EmitPopValueRef(const ValueRef &valueRef, const TypeDescript
 
 		case ValueRef::CONTEXT_ADDRESS_INDIRECT:
 			EmitPopAddressIndirectValue(typeDescriptor, valueRef.mOffset);
+			break;
+
+		case ValueRef::CONTEXT_FP_POINTER_INDIRECT:
+			EmitStoreThroughFramePointer(GetWordAccessSize(typeDescriptor), valueRef.mFrameOffset, valueRef.mOffset);
 			break;
 
 		default:
@@ -2808,11 +2850,9 @@ void GeneratorCore::EmitPopFramePointerIndirectValue(const TypeDescriptor &typeD
 {
 	if (!IsInRange<int16_t>(offset))
 	{
-		// There are no pop instructions with a wide frame offset. Every assignment target goes through
-		// EmitFarFrameAddress, which pushes the address before the value, so this path is not expected.
-		BOND_ASSERT(false);
+		// There are no pop instructions with a wide frame offset. Stores take their address on top
+		// of the value, so push the address and store through it.
 		EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
-		EmitOpCode(OPCODE_SWAP);
 		EmitPopAddressIndirectValue(typeDescriptor, 0);
 	}
 	else if (typeDescriptor.IsValueType())
@@ -2904,9 +2944,35 @@ void GeneratorCore::EmitPopFramePointerIndirectValue64(int32_t offset)
 
 void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset)
 {
-	// The address is below the value on the stack. A 32-bit or 64-bit value at a nonzero 16-bit
-	// offset is stored with a single store32_o or store64_o. Any other offset must have been added
-	// to the address before the value was pushed (see EmitPrepareAddressTarget).
+	// Store the value below the address on the stack at the address plus the accumulated offset. A
+	// 32-bit or 64-bit value at a nonzero 16-bit offset is stored with a single store32_o or
+	// store64_o.
+	//
+	// Every caller computes the address after the value, so the instruction that computed the
+	// address can be the last one emitted. Sequences that keep an address below the value end with a
+	// swap (see EmitStoreReadModifyWrite), so then no candidate is the last instruction. When the
+	// address was just pushed from the frame, a 32-bit or 64-bit value at a 16-bit offset, including
+	// 0, is stored with store32_ind or store64_ind instead, which also read the address. When it was
+	// just computed by ptroffi, a value at offset 0 is stored with storec_x, store32_x or store64_x,
+	// which also compute it.
+	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
+	const bool isByte =
+		typeDescriptor.IsValueType() &&
+		((typeDescriptor.GetPrimitiveType() == Token::KEY_BOOL) ||
+		 (typeDescriptor.GetPrimitiveType() == Token::KEY_CHAR) ||
+		 (typeDescriptor.GetPrimitiveType() == Token::KEY_UCHAR));
+	if ((wordSize != 0) && IsInRange<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
+	{
+		EmitStoreThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
+		return;
+	}
+	if (((wordSize != 0) || isByte) && (offset == 0) && TakeLoadFusionCandidate(mLastPointerOffset))
+	{
+		EmitOpCode((wordSize == 8) ? OPCODE_STORE64_X : (wordSize == 4) ? OPCODE_STORE32_X : OPCODE_STOREC_X);
+		EmitValue16(Value16(int16_t(mLastPointerOffset.mOperand)));
+		return;
+	}
+
 	const OpCode offsetStore = GetOffsetAccessOpCode(typeDescriptor, offset, true);
 	if (offsetStore != OPCODE_NOP)
 	{
@@ -2915,7 +2981,7 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 		return;
 	}
 
-	BOND_ASSERT(offset == 0);
+	EmitAccumulateAddressOffset(offset);
 
 	if (typeDescriptor.IsValueType())
 	{
@@ -2951,32 +3017,75 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 }
 
 
-GeneratorCore::ValueRef GeneratorCore::EmitFarFrameAddress(const ValueRef &valueRef)
+void GeneratorCore::EmitStoreThroughFramePointer(uint32_t wordSize, int32_t frameOffset, int32_t offset)
 {
-	// A frame offset outside int16 has no push or pop instruction. Push the address of an assignment
-	// target before the value is computed, as for a global, so that storing the value needs only a
-	// store instruction and no swap.
-	if ((valueRef.mContext == ValueRef::CONTEXT_FP_INDIRECT) && !IsInRange<int16_t>(valueRef.mOffset))
-	{
-		EmitOpCodeWithOffset(OPCODE_LOADFP, valueRef.mOffset);
-		return ValueRef(ValueRef::CONTEXT_ADDRESS_INDIRECT, 0);
-	}
-	return valueRef;
+	// Pop a 32-bit or 64-bit value and store it at the given offset from the pointer at the given
+	// frame offset, both of which fit in 16 bits.
+	EmitOpCode((wordSize == 8) ? OPCODE_STORE64_IND : OPCODE_STORE32_IND);
+	EmitValue16(Value16(int16_t(frameOffset)));
+	EmitValue16(Value16(int16_t(offset)));
 }
 
 
-GeneratorCore::ValueRef GeneratorCore::EmitPrepareAddressTarget(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor)
+// Prepares the target of a read-modify-write (compound assignment, ++ and --) whose traversal was
+// just emitted, so that its value can be pushed with EmitPushValueRef and written back with
+// EmitStoreReadModifyWrite:
+// - A frame location is read and written in place. A far one is read with loadfp; load and
+//   written with loadfp; store, which needs no copy of its address.
+// - A 32-bit or 64-bit value at a 16-bit offset from a pointer whose push from the frame is still
+//   the last instruction becomes CONTEXT_FP_POINTER_INDIRECT. The push is removed, and the value is
+//   read with load*_ind and written with store*_ind, which both read the pointer.
+// - Otherwise the address is on the stack. It is duplicated, once for the read and once for the
+//   write. A constant offset is kept on the ref if the value can be loaded and stored at that
+//   offset with load*_o and store*_o, and added to the address before the dup otherwise. When an
+//   operand evaluated before the target is already on the stack, below the address, dupins puts
+//   the copy below that operand, so that the read leaves the target's value above it.
+GeneratorCore::ValueRef GeneratorCore::EmitPrepareReadModifyWrite(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor, bool isOperandBelow)
 {
-	// The address of an assignment target is pushed before the value. Keep a constant offset on the
-	// ref when the value can be loaded and stored at that offset with load32_o/load64_o and
-	// store32_o/store64_o. Otherwise add it to the address now, since it can't be added once the
-	// value is above the address on the stack.
-	if ((valueRef.mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT) &&
-	    (GetOffsetAccessOpCode(typeDescriptor, valueRef.mOffset, true) != OPCODE_NOP))
+	if (valueRef.mContext != ValueRef::CONTEXT_ADDRESS_INDIRECT)
 	{
 		return valueRef;
 	}
-	return EmitAccumulateAddressOffset(valueRef);
+
+	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
+	if ((wordSize != 0) &&
+	    IsInRange<int16_t>(valueRef.mOffset) &&
+	    TakeLoadFusionCandidate(mLastFramePointerPush))
+	{
+		ValueRef outputRef(ValueRef::CONTEXT_FP_POINTER_INDIRECT, valueRef.mOffset);
+		outputRef.mFrameOffset = mLastFramePointerPush.mOperand;
+		return outputRef;
+	}
+
+	ValueRef outputRef = valueRef;
+	if (GetOffsetAccessOpCode(typeDescriptor, valueRef.mOffset, true) == OPCODE_NOP)
+	{
+		outputRef = EmitAccumulateAddressOffset(valueRef);
+	}
+	EmitOpCode(isOperandBelow ? OPCODE_DUPINS : OPCODE_DUP);
+	return outputRef;
+}
+
+
+// Copies the value on top of the stack so that it remains as the result once the read-modify-write
+// target prepared by EmitPrepareReadModifyWrite has been written. When the target's address is on
+// the stack, below the value, the copy goes below the address.
+void GeneratorCore::EmitKeepReadModifyWriteValue(const ValueRef &valueRef)
+{
+	EmitOpCode((valueRef.mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT) ? OPCODE_DUPINS : OPCODE_DUP);
+}
+
+
+// Writes the value on top of the stack to a read-modify-write target prepared by
+// EmitPrepareReadModifyWrite. When the target's address is on the stack it is below the value, so a
+// swap puts it on top, where the store expects it.
+void GeneratorCore::EmitStoreReadModifyWrite(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor)
+{
+	if (valueRef.mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
+	{
+		EmitOpCode(OPCODE_SWAP);
+	}
+	EmitPopValueRef(valueRef, typeDescriptor);
 }
 
 
@@ -3612,6 +3721,12 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 	}
 	else if (lhDescriptor.IsStructType())
 	{
+		// The rhs is evaluated before the lhs (C++17), and memcopy takes the destination on top of
+		// the source. In value context, dupins keeps a copy of the destination below the source.
+		auto rhRef = mValueRef.Push();
+		Traverse(rhs);
+		EmitPushAddressOfValueRef(rhRef);
+
 		auto lhRef = mValueRef.Push();
 		Traverse(lhs);
 		EmitPushAddressOfValueRef(lhRef);
@@ -3620,44 +3735,38 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 		{
 			if (lhRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
 			{
-				EmitOpCode(OPCODE_DUP);
+				EmitOpCode(OPCODE_DUPINS);
 			}
 			valueRef = lhRef;
 		}
 
-		auto rhRef = mValueRef.Push();
-		Traverse(rhs);
-		EmitPushAddressOfValueRef(rhRef);
 		EmitOpCodeWithSize(OPCODE_MEMCOPY, lhDescriptor.GetSize(mPointerSize));
 	}
 	else
 	{
-		auto lhRef = mValueRef.Push();
-		Traverse(lhs);
-		lhRef = EmitFarFrameAddress(lhRef);
-
-		OpCode valueDupOpCode = OPCODE_DUP;
-		if (lhRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
-		{
-			lhRef = EmitPrepareAddressTarget(lhRef, lhDescriptor);
-			valueDupOpCode = OPCODE_DUPINS;
-		}
-
+		// The rhs is evaluated and read before the lhs (C++17). Stores take their address on top of
+		// the value, so the address computed by the lhs is the last instruction before the store,
+		// which fuses with it where possible (see EmitPopAddressIndirectValue).
 		auto rhRef = mValueRef.Push();
 		Traverse(rhs);
 
 		if (GetEmitOptionalTemporaries())
 		{
 			EmitPushValueRefAs(rhRef, rhDescriptor, lhDescriptor);
-			EmitOpCode(valueDupOpCode);
+			EmitOpCode(OPCODE_DUP);
+			auto lhRef = mValueRef.Push();
+			Traverse(lhs);
 			EmitPopValueRef(lhRef, lhDescriptor);
 			valueRef.mContext = ValueRef::CONTEXT_STACK_VALUE;
 		}
 		else
 		{
-			TypeDescriptor intermediateDescriptor = PromoteType(lhDescriptor);
+			const TypeDescriptor intermediateDescriptor = PromoteType(lhDescriptor);
 			EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
-			EmitPopValueRefAs(lhRef, intermediateDescriptor, lhDescriptor);
+			EmitCastWithoutNarrowing32(intermediateDescriptor, lhDescriptor);
+			auto lhRef = mValueRef.Push();
+			Traverse(lhs);
+			EmitPopValueRef(lhRef, lhDescriptor);
 		}
 	}
 	return valueRef;
@@ -3738,7 +3847,24 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 	const bool isIncrement =
 		((&opCodeSet == &ADD_OPCODES) || (&opCodeSet == &SUB_OPCODES)) &&
 		GetIncrementDelta(rhs, &opCodeSet == &SUB_OPCODES, delta);
+	const bool isCommutative =
+		(&opCodeSet == &ADD_OPCODES) ||
+		(&opCodeSet == &MUL_OPCODES) ||
+		(&opCodeSet == &AND_OPCODES) ||
+		(&opCodeSet == &OR_OPCODES) ||
+		(&opCodeSet == &XOR_OPCODES);
 	uint32_t stackTop = mStackTop.GetTop();
+
+	// The rhs is evaluated before the lhs (C++17). When that can't be observed, the lhs is evaluated
+	// and read first instead, which needs no swap before a non-commutative operator. An increment
+	// has a constant rhs, so it is always in that case.
+	const bool lhsFirst = IsUnobservableLhsFirst(lhs, rhs);
+	if (!lhsFirst)
+	{
+		auto rhRef = mValueRef.Push();
+		Traverse(rhs);
+		EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
+	}
 
 	auto lhRef = mValueRef.Push();
 	Traverse(lhs);
@@ -3751,18 +3877,27 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 	}
 	else if (lhRef.GetValue().mContext == ValueRef::CONTEXT_NATIVE_MEMBER)
 	{
+		// The this pointer is used by the getter and the setter. When the rhs is already on the
+		// stack, dupins keeps a copy below it.
 		{
 			const TypeDescriptor voidStar = TypeDescriptor::GetVoidPointerType();
 			EmitPushValueRef(lhRef.GetValue().GetThisPointerValueRef(), voidStar);
-			EmitOpCode(OPCODE_DUP);
+			EmitOpCode(lhsFirst ? OPCODE_DUP : OPCODE_DUPINS);
 		}
 
 		EmitCallNativeGetter(ValueRef(ValueRef::CONTEXT_STACK_VALUE), lhRef.GetValue().mNativeMember);
 		EmitCast(lhDescriptor, intermediateDescriptor);
 
-		auto rhRef = mValueRef.Push();
-		Traverse(rhs);
-		EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
+		if (lhsFirst)
+		{
+			auto rhRef = mValueRef.Push();
+			Traverse(rhs);
+			EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
+		}
+		else if (!isCommutative)
+		{
+			EmitOpCode(OPCODE_SWAP);
+		}
 
 		EmitOpCode(opCodeSet.GetOpCode(intermediateDescriptor));
 		EmitCast(intermediateDescriptor, lhDescriptor);
@@ -3780,38 +3915,127 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 	}
 	else
 	{
-		lhRef = EmitFarFrameAddress(lhRef);
-		OpCode valueDupOpCode = OPCODE_DUP;
-		if (lhRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
-		{
-			lhRef = EmitPrepareAddressTarget(lhRef, lhDescriptor);
-			EmitOpCode(OPCODE_DUP);
-			valueDupOpCode = OPCODE_DUPINS;
-		}
-
+		lhRef = EmitPrepareReadModifyWrite(lhRef, lhDescriptor, !lhsFirst);
 		EmitPushValueRefAs(lhRef, lhDescriptor, intermediateDescriptor);
 
-		auto rhRef = mValueRef.Push();
-		Traverse(rhs);
-		EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
+		if (lhsFirst)
+		{
+			auto rhRef = mValueRef.Push();
+			Traverse(rhs);
+			EmitPushValueRefAs(rhRef, rhDescriptor, intermediateDescriptor);
+		}
+		else if (!isCommutative)
+		{
+			EmitOpCode(OPCODE_SWAP);
+		}
 
 		EmitOpCode(opCodeSet.GetOpCode(intermediateDescriptor));
 
 		if (GetEmitOptionalTemporaries())
 		{
 			EmitCast(intermediateDescriptor, lhDescriptor);
-			EmitOpCode(valueDupOpCode);
-			EmitPopValueRef(lhRef, lhDescriptor);
+			EmitKeepReadModifyWriteValue(lhRef);
 		}
 		else
 		{
-			EmitPopValueRefAs(lhRef, intermediateDescriptor, lhDescriptor);
+			EmitCastWithoutNarrowing32(intermediateDescriptor, lhDescriptor);
 		}
+		EmitStoreReadModifyWrite(lhRef, lhDescriptor);
 	}
 
 	return ValueRef(GetEmitOptionalTemporaries() ?
 		ValueRef::CONTEXT_STACK_VALUE :
 		ValueRef::CONTEXT_NONE);
+}
+
+
+// Returns whether evaluating the expression can change the state of the program: it contains an
+// assignment, a compound assignment, a prefix or postfix ++ or --, a function call, or a read of a
+// native struct member, which calls its getter. A call can write through any pointer. Evaluating an
+// expression without side effects in a different order relative to other expressions can't be
+// observed, apart from which of two faulting accesses faults first. Code generation uses this to
+// pick the cheaper of two orders where the language defines one (see "Evaluation Order" in
+// docs/bond-grammar.txt).
+bool GeneratorCore::HasSideEffects(const Expression *expression) const
+{
+	if ((expression == nullptr) || expression->GetTypeAndValue().IsValueDefined())
+	{
+		return false;
+	}
+
+	if (const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(expression))
+	{
+		return
+			ASSIGNMENT_OPERATORS_TYPESET.Contains(binaryExpression->GetOperator()->GetTokenType()) ||
+			HasSideEffects(binaryExpression->GetLhs()) ||
+			HasSideEffects(binaryExpression->GetRhs());
+	}
+
+	if (const UnaryExpression *unaryExpression = CastNode<UnaryExpression>(expression))
+	{
+		const Token::TokenType op = unaryExpression->GetOperator()->GetTokenType();
+		return (op == Token::OP_INC) || (op == Token::OP_DEC) || HasSideEffects(unaryExpression->GetRhs());
+	}
+
+	if (CastNode<PostfixExpression>(expression) != nullptr)
+	{
+		// Postfix ++ and -- are the only postfix operators that make a PostfixExpression.
+		return true;
+	}
+
+	if (CastNode<FunctionCallExpression>(expression) != nullptr)
+	{
+		return true;
+	}
+
+	if (const ConditionalExpression *conditionalExpression = CastNode<ConditionalExpression>(expression))
+	{
+		return
+			HasSideEffects(conditionalExpression->GetCondition()) ||
+			HasSideEffects(conditionalExpression->GetTrueExpression()) ||
+			HasSideEffects(conditionalExpression->GetFalseExpression());
+	}
+
+	if (const MemberExpression *memberExpression = CastNode<MemberExpression>(expression))
+	{
+		const NamedInitializer *member = CastNode<NamedInitializer>(memberExpression->GetDefinition());
+		return
+			((member != nullptr) && member->IsNativeStructMember()) ||
+			HasSideEffects(memberExpression->GetLhs());
+	}
+
+	if (const ArraySubscriptExpression *subscriptExpression = CastNode<ArraySubscriptExpression>(expression))
+	{
+		return HasSideEffects(subscriptExpression->GetLhs()) || HasSideEffects(subscriptExpression->GetIndex());
+	}
+
+	if (const CastExpression *castExpression = CastNode<CastExpression>(expression))
+	{
+		return HasSideEffects(castExpression->GetRhs());
+	}
+
+	if (const IdentifierExpression *identifierExpression = CastNode<IdentifierExpression>(expression))
+	{
+		// An implicit 'this' member of a native struct would be read through its getter.
+		const NamedInitializer *namedInitializer = CastNode<NamedInitializer>(identifierExpression->GetDefinition());
+		return (namedInitializer != nullptr) && namedInitializer->IsNativeStructMember();
+	}
+
+	// Literals, 'this', sizeof and alignof (whose operand is not evaluated) and empty expressions.
+	return false;
+}
+
+
+// Returns whether the target of a compound assignment can be evaluated and read before its rhs
+// without the difference being observable. The language evaluates the rhs first (C++17), but
+// evaluating the target first is often cheaper: it needs no swap before a non-commutative operator,
+// and the value can't be disturbed by the rhs. That is the case when the rhs is a constant, which
+// nothing can change, or when neither operand has side effects.
+bool GeneratorCore::IsUnobservableLhsFirst(const Expression *lhs, const Expression *rhs) const
+{
+	return
+		rhs->GetTypeAndValue().IsValueDefined() ||
+		(!HasSideEffects(lhs) && !HasSideEffects(rhs));
 }
 
 
@@ -3984,6 +4208,16 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 	const int64_t offset = offsetTav.AsLongValue() * elementSize;
 	uint32_t stackTop = mStackTop.GetTop();
 
+	// The offset is evaluated before the pointer (C++17). When that can't be observed, the pointer is
+	// evaluated and read first instead, which needs no swap before ptroffi or ptroffl. A constant
+	// offset is always in that case.
+	const bool lhsFirst = IsUnobservableLhsFirst(pointerExpression, offsetExpression);
+	OpCode offsetOpCode = OPCODE_NOP;
+	if (!lhsFirst)
+	{
+		offsetOpCode = EmitPushPointerOffsetIndex(offsetExpression, elementSize);
+	}
+
 	auto pointerRef = mValueRef.Push();
 	Traverse(pointerExpression);
 	const int32_t frameOffset = pointerRef.GetValue().mOffset;
@@ -4013,14 +4247,30 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 	}
 	else if (pointerRef.GetValue().mContext == ValueRef::CONTEXT_NATIVE_MEMBER)
 	{
+		// The this pointer is used by the getter and the setter. When the offset is already on the
+		// stack, dupins keeps a copy below it.
 		{
 			const TypeDescriptor voidStar = TypeDescriptor::GetVoidPointerType();
 			EmitPushValueRef(pointerRef.GetValue().GetThisPointerValueRef(), voidStar);
-			EmitOpCode(OPCODE_DUP);
+			EmitOpCode(lhsFirst ? OPCODE_DUP : OPCODE_DUPINS);
 		}
 
 		EmitCallNativeGetter(ValueRef(ValueRef::CONTEXT_STACK_VALUE), pointerRef.GetValue().mNativeMember);
-		EmitPointerOffset(offsetExpression, elementSize);
+
+		if (lhsFirst)
+		{
+			EmitPointerOffset(offsetExpression, elementSize);
+		}
+		else
+		{
+			// ptroffi and ptroffl take the index above the pointer. The add of a scaled offset is
+			// commutative.
+			if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
+			{
+				EmitOpCode(OPCODE_SWAP);
+			}
+			EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
+		}
 
 		if (GetEmitOptionalTemporaries())
 		{
@@ -4035,24 +4285,29 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 	}
 	else
 	{
-		pointerRef = EmitFarFrameAddress(pointerRef);
-		OpCode valueDupOpCode = OPCODE_DUP;
-		if (pointerRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
-		{
-			pointerRef = EmitPrepareAddressTarget(pointerRef, pointerDescriptor);
-			EmitOpCode(OPCODE_DUP);
-			valueDupOpCode = OPCODE_DUPINS;
-		}
-
+		pointerRef = EmitPrepareReadModifyWrite(pointerRef, pointerDescriptor, !lhsFirst);
 		EmitPushValueRef(pointerRef, pointerDescriptor);
-		EmitPointerOffset(offsetExpression, elementSize);
+
+		if (lhsFirst)
+		{
+			EmitPointerOffset(offsetExpression, elementSize);
+		}
+		else
+		{
+			// ptroffi and ptroffl take the index above the pointer. The add of a scaled offset is
+			// commutative.
+			if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
+			{
+				EmitOpCode(OPCODE_SWAP);
+			}
+			EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
+		}
 
 		if (GetEmitOptionalTemporaries())
 		{
-			EmitOpCode(valueDupOpCode);
+			EmitKeepReadModifyWriteValue(pointerRef);
 		}
-
-		EmitPopValueRef(pointerRef, pointerDescriptor);
+		EmitStoreReadModifyWrite(pointerRef, pointerDescriptor);
 	}
 
 	return ValueRef(GetEmitOptionalTemporaries() ?
@@ -4178,50 +4433,73 @@ void GeneratorCore::EmitPointerOffset(const Expression *offsetExpression, int32_
 	}
 	else
 	{
-		auto offsetRef = mValueRef.Push();
-		Traverse(offsetExpression);
+		const OpCode offsetOpCode = EmitPushPointerOffsetIndex(offsetExpression, elementSize);
+		EmitApplyPointerOffsetIndex(offsetOpCode, elementSize);
+	}
+}
 
-		const TypeDescriptor &offsetDescriptor = offsetTav.GetTypeDescriptor();
-		if (IsInRange<int16_t>(elementSize))
-		{
-			// ptroffi sign extends its offset, so a uint offset must be widened to long
-			// when pointers are 64 bits.
-			if (offsetDescriptor.IsMost32IntegerType() &&
-			    !(Is64BitPointer() && (offsetDescriptor.GetPrimitiveType() == Token::KEY_UINT)))
-			{
-				// A 32-bit or 64-bit load at the resulting address that follows directly is fused with
-				// the ptroffi into load32_x or load64_x.
-				const TypeDescriptor intTypeDescriptor = TypeDescriptor::GetIntType();
-				EmitPushValueRefAs(offsetRef, offsetDescriptor, intTypeDescriptor);
-				const size_t start = GetByteCode().size();
-				EmitOpCode(OPCODE_PTROFFI);
-				EmitValue16(Value16(elementSize));
-				RecordLoadFusionCandidate(mLastPointerOffset, start, elementSize);
-			}
-			else
-			{
-				const TypeDescriptor longTypeDescriptor = TypeDescriptor::GetLongType();
-				EmitPushValueRefAs(offsetRef, offsetDescriptor, longTypeDescriptor);
-				EmitOpCode(OPCODE_PTROFFL);
-				EmitValue16(Value16(elementSize));
-			}
-		}
-		else if (Is64BitPointer())
-		{
-			const TypeDescriptor longTypeDescriptor = TypeDescriptor::GetLongType();
-			EmitPushValueRefAs(offsetRef, offsetDescriptor, longTypeDescriptor);
-			EmitPushConstantLong(uint64_t(elementSize));
-			EmitOpCode(OPCODE_MULL);
-			EmitOpCode(OPCODE_ADDL);
-		}
-		else
+
+// Evaluates a non-constant pointer offset and pushes it in the form that the returned instruction
+// adds to a pointer: an int index for ptroffi, a long index for ptroffl, or, when the element size
+// doesn't fit in 16 bits, the index already multiplied by it for addi or addl.
+OpCode GeneratorCore::EmitPushPointerOffsetIndex(const Expression *offsetExpression, int32_t elementSize)
+{
+	auto offsetRef = mValueRef.Push();
+	Traverse(offsetExpression);
+
+	const TypeDescriptor &offsetDescriptor = offsetExpression->GetTypeAndValue().GetTypeDescriptor();
+	if (IsInRange<int16_t>(elementSize))
+	{
+		// ptroffi sign extends its offset, so a uint offset must be widened to long
+		// when pointers are 64 bits.
+		if (offsetDescriptor.IsMost32IntegerType() &&
+		    !(Is64BitPointer() && (offsetDescriptor.GetPrimitiveType() == Token::KEY_UINT)))
 		{
 			const TypeDescriptor intTypeDescriptor = TypeDescriptor::GetIntType();
 			EmitPushValueRefAs(offsetRef, offsetDescriptor, intTypeDescriptor);
-			EmitPushConstantInt(elementSize);
-			EmitOpCode(OPCODE_MULI);
-			EmitOpCode(OPCODE_ADDI);
+			return OPCODE_PTROFFI;
 		}
+
+		const TypeDescriptor longTypeDescriptor = TypeDescriptor::GetLongType();
+		EmitPushValueRefAs(offsetRef, offsetDescriptor, longTypeDescriptor);
+		return OPCODE_PTROFFL;
+	}
+
+	if (Is64BitPointer())
+	{
+		const TypeDescriptor longTypeDescriptor = TypeDescriptor::GetLongType();
+		EmitPushValueRefAs(offsetRef, offsetDescriptor, longTypeDescriptor);
+		EmitPushConstantLong(uint64_t(elementSize));
+		EmitOpCode(OPCODE_MULL);
+		return OPCODE_ADDL;
+	}
+
+	const TypeDescriptor intTypeDescriptor = TypeDescriptor::GetIntType();
+	EmitPushValueRefAs(offsetRef, offsetDescriptor, intTypeDescriptor);
+	EmitPushConstantInt(elementSize);
+	EmitOpCode(OPCODE_MULI);
+	return OPCODE_ADDI;
+}
+
+
+// Adds an offset pushed by EmitPushPointerOffsetIndex to the pointer below it on the stack. A
+// 32-bit or 64-bit load or a store at the resulting address that follows a ptroffi directly is
+// fused with it into load*_x or store*_x.
+void GeneratorCore::EmitApplyPointerOffsetIndex(OpCode offsetOpCode, int32_t elementSize)
+{
+	if ((offsetOpCode == OPCODE_PTROFFI) || (offsetOpCode == OPCODE_PTROFFL))
+	{
+		const size_t start = GetByteCode().size();
+		EmitOpCode(offsetOpCode);
+		EmitValue16(Value16(elementSize));
+		if (offsetOpCode == OPCODE_PTROFFI)
+		{
+			RecordLoadFusionCandidate(mLastPointerOffset, start, elementSize);
+		}
+	}
+	else
+	{
+		EmitOpCode(offsetOpCode);
 	}
 }
 
@@ -4303,30 +4581,22 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 	}
 	else
 	{
-		operandRef = EmitFarFrameAddress(operandRef);
-		OpCode valueDupOpCode = OPCODE_DUP;
-		if (operandRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
-		{
-			operandRef = EmitPrepareAddressTarget(operandRef, operandDescriptor);
-			EmitOpCode(OPCODE_DUP);
-			valueDupOpCode = OPCODE_DUPINS;
-		}
-
+		operandRef = EmitPrepareReadModifyWrite(operandRef, operandDescriptor, false);
 		EmitPushValueRef(operandRef, operandDescriptor);
 
 		if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
 		{
-			EmitOpCode(valueDupOpCode);
+			EmitKeepReadModifyWriteValue(operandRef);
 		}
 
 		EmitPointerAddConstant(int64_t(pointerOffset));
 
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 		{
-			EmitOpCode(valueDupOpCode);
+			EmitKeepReadModifyWriteValue(operandRef);
 		}
 
-		EmitPopValueRef(operandRef, operandDescriptor);
+		EmitStoreReadModifyWrite(operandRef, operandDescriptor);
 	}
 
 	return ValueRef(GetEmitOptionalTemporaries() ?
@@ -4395,20 +4665,12 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 	}
 	else
 	{
-		operandRef = EmitFarFrameAddress(operandRef);
-		OpCode valueDupOpCode = OPCODE_DUP;
-		if (operandRef.GetValue().mContext == ValueRef::CONTEXT_ADDRESS_INDIRECT)
-		{
-			operandRef = EmitPrepareAddressTarget(operandRef, operandDescriptor);
-			EmitOpCode(OPCODE_DUP);
-			valueDupOpCode = OPCODE_DUPINS;
-		}
-
+		operandRef = EmitPrepareReadModifyWrite(operandRef, operandDescriptor, false);
 		EmitPushValueRefAs(operandRef, operandDescriptor, intermediateDescriptor);
 
 		if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
 		{
-			EmitOpCode(valueDupOpCode);
+			EmitKeepReadModifyWriteValue(operandRef);
 		}
 
 		EmitPushConstantUnit(sign, intermediateDescriptor);
@@ -4417,13 +4679,13 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 		{
 			EmitCast(intermediateDescriptor, operandDescriptor);
-			EmitOpCode(valueDupOpCode);
-			EmitPopValueRef(operandRef, operandDescriptor);
+			EmitKeepReadModifyWriteValue(operandRef);
 		}
 		else
 		{
-			EmitPopValueRefAs(operandRef, intermediateDescriptor, operandDescriptor);
+			EmitCastWithoutNarrowing32(intermediateDescriptor, operandDescriptor);
 		}
+		EmitStoreReadModifyWrite(operandRef, operandDescriptor);
 	}
 
 	return ValueRef(GetEmitOptionalTemporaries() ?

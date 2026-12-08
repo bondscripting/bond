@@ -50,3 +50,23 @@ int Vector3PostincrementY(Vector3 *v3)
 {
 	return v3->Y++;
 }
+
+int SetVector3Y(Vector3 *v3, int y, int r)
+{
+	v3->Y = y;
+	return r;
+}
+
+// The rhs of a compound assignment is evaluated before the member is read through its getter, so
+// the read sees the write that the rhs makes.
+int Vector3SubYAfterCall(Vector3 *v3, int y, int d)
+{
+	return v3->Y -= SetVector3Y(v3, y, d);
+}
+
+// With an rhs that has no side effects, the member is read first, which can't be observed.
+int Vector3SubY(Vector3 *v3, int d)
+{
+	v3->Y -= d;
+	return v3->Y;
+}

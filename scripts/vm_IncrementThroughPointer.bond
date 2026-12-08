@@ -1,0 +1,188 @@
+// '++', '--', '+= c' and '-= c' on a 32-bit or 64-bit integer or pointer at a constant offset from a
+// pointer in the frame compile to a single inci_ind or incl_ind. The guard members g0 and g1 check
+// that no increment lands next to its target.
+
+struct Counters
+{
+	int g0;
+	int i;
+	uint u;
+	long l;
+	ulong ul;
+	int *ip;
+	long *lp;
+	int g1;
+
+	// Increments through the implicit and explicit 'this'.
+	int Bump()
+	{
+		++i;
+		this->i += 2;
+		l--;
+		this->l -= 3;
+		return i++;
+	}
+};
+
+
+const int G0 = 0x11111111;
+const int G1 = 0x22222222;
+
+
+bool GuardsIntact(Counters *p)
+{
+	return (p->g0 == G0) && (p->g1 == G1);
+}
+
+
+// Every operator on every integer type, including the char boundaries of the delta.
+int Integers(int x)
+{
+	Counters a = { G0, x, 5u, cast<long>(x), 5ul, null, null, G1 };
+	Counters *p = &a;
+	++p->i;
+	p->i += 127;
+	p->i -= 128;
+	p->i--;
+	p->i += 3;
+	--p->l;
+	p->l -= 100;
+	p->l += 7;
+	p->l++;
+	p->u -= 7u;
+	p->ul -= 6ul;
+
+	int r = 0;
+	r = r | ((a.i == (x + 2)) ? 0x1 : 0);
+	r = r | ((a.l == (cast<long>(x) - 93l)) ? 0x2 : 0);
+	r = r | ((a.u == 0xFFFFFFFEu) ? 0x4 : 0);
+	r = r | ((a.ul == 0xFFFFFFFFFFFFFFFFul) ? 0x8 : 0);
+	r = r | (GuardsIntact(&a) ? 0x10 : 0);
+	return r;
+}
+
+
+// Increments wrap around at the limits of their type.
+int Wrap()
+{
+	Counters a = { G0, 0x7FFFFFFF, 0u, 0x7FFFFFFFFFFFFFFFl, 0ul, null, null, G1 };
+	Counters *p = &a;
+	++p->i;
+	p->l += 1;
+
+	int r = 0;
+	r = r | ((a.i == (-2147483647 - 1)) ? 0x1 : 0);
+	r = r | ((a.l == (-0x7FFFFFFFFFFFFFFFl - 1l)) ? 0x2 : 0);
+	--p->i;
+	p->l -= 1;
+	p->u -= 1u;
+	p->ul--;
+	r = r | ((a.i == 0x7FFFFFFF) ? 0x4 : 0);
+	r = r | ((a.l == 0x7FFFFFFFFFFFFFFFl) ? 0x8 : 0);
+	r = r | (((a.u == 0xFFFFFFFFu) && (a.ul == 0xFFFFFFFFFFFFFFFFul)) ? 0x10 : 0);
+	r = r | (GuardsIntact(&a) ? 0x20 : 0);
+	return r;
+}
+
+
+// Prefix, postfix and compound assignments whose values are used.
+int ValueContexts(int x)
+{
+	Counters a = { G0, x, 0u, 100l, 0ul, null, null, G1 };
+	Counters *p = &a;
+	const int i1 = p->i++;
+	const int i2 = ++p->i;
+	const int i3 = (p->i += 5);
+	const int i4 = p->i--;
+	const long l1 = --p->l;
+	const long l2 = p->l++;
+	const long l3 = (p->l -= 50);
+
+	int r = 0;
+	r = r | (((i1 == x) && (i2 == (x + 2)) && (i3 == (x + 7)) && (i4 == (x + 7)) && (a.i == (x + 6))) ? 0x1 : 0);
+	r = r | (((l1 == 99l) && (l2 == 99l) && (l3 == 50l) && (a.l == 50l)) ? 0x2 : 0);
+	r = r | (GuardsIntact(&a) ? 0x4 : 0);
+	return r;
+}
+
+
+// Pointer fields advance by their element size. A long pointer advanced by 16 elements moves 128
+// bytes, which doesn't fit in the delta, while moving back by 16 elements does.
+int Pointers()
+{
+	int[8] ints = { 0, 1, 2, 3, 4, 5, 6, 7 };
+	long[20] longs = {};
+	for (int k = 0; k < 20; ++k)
+	{
+		longs[k] = cast<long>(k);
+	}
+
+	Counters a = { G0, 0, 0u, 0l, 0ul, &ints[0], &longs[0], G1 };
+	Counters *p = &a;
+	++p->ip;
+	p->ip += 3;
+	const int v1 = *p->ip--;
+	const int v2 = *--p->ip;
+	p->ip -= 2;
+	const int v3 = *p->ip;
+
+	p->lp += 15;
+	const long w1 = *p->lp;
+	p->lp -= 15;
+	p->lp += 16;
+	const long w2 = *p->lp;
+	p->lp -= 16;
+	const long w3 = *p->lp;
+	long *old = p->lp++;
+	const long w4 = *old;
+	const long w5 = *p->lp;
+
+	int r = 0;
+	r = r | (((v1 == 4) && (v2 == 2) && (v3 == 0)) ? 0x1 : 0);
+	r = r | (((w1 == 15l) && (w2 == 16l) && (w3 == 0l) && (w4 == 0l) && (w5 == 1l)) ? 0x2 : 0);
+	r = r | (GuardsIntact(&a) ? 0x4 : 0);
+	return r;
+}
+
+
+int Member(int x)
+{
+	Counters a = { G0, x, 0u, 10l, 0ul, null, null, G1 };
+	const int r1 = a.Bump();
+
+	int r = 0;
+	r = r | (((r1 == (x + 3)) && (a.i == (x + 4))) ? 0x1 : 0);
+	r = r | ((a.l == 6l) ? 0x2 : 0);
+	r = r | (GuardsIntact(&a) ? 0x4 : 0);
+	return r;
+}
+
+
+// A pointer local, dereferenced and with constant subscripts.
+int PointerLocal(int x)
+{
+	int[6] values = { G0, x, x, x, x, G1 };
+	int *q = &values[1];
+	++*q;
+	q[2] -= 7;
+	q[3] += 100;
+	--q[1];
+
+	int r = 0;
+	r = r | (((values[1] == (x + 1)) && (values[2] == (x - 1))) ? 0x1 : 0);
+	r = r | (((values[3] == (x - 7)) && (values[4] == (x + 100))) ? 0x2 : 0);
+	r = r | (((values[0] == G0) && (values[5] == G1)) ? 0x4 : 0);
+	return r;
+}
+
+
+// A pointer local beyond the 16-bit frame offset range, which isn't fused.
+int FarPointer(int x)
+{
+	char[40000] pad = {};
+	int v = x;
+	int *q = &v;
+	++*q;
+	*q += 5;
+	return v;
+}
