@@ -323,7 +323,7 @@ DEFINE_TEST(NativeBindingGenerator)
 	}
 	catch (const Exception &e)
 	{
-		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessage());
+		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
 	}
 
 	AssertMatchesFile(__FILE__, __LINE__, "test/nativestructs.inl", cppBuffer, cppSize);

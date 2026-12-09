@@ -72,7 +72,7 @@ bool RunTests(const TestGroup &testGroup)
 		{
 			++numFailed;
 			resultStr = "FAIL";
-			snprintf(message, sizeof(message), "%s", e.GetMessage());
+			snprintf(message, sizeof(message), "%s", e.GetMessageText());
 		}
 		catch (const std::exception &e)
 		{

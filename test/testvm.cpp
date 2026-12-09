@@ -1784,7 +1784,7 @@ DEFINE_TEST(MultiFileTwoCbos)
 	}
 	catch (const Exception &e)
 	{
-		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessage());
+		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
 	}
 }
 
@@ -1874,7 +1874,7 @@ void ValidateInitOrderTwoCbos(const char *assertFile, int assertLine, bool first
 	}
 	catch (const Exception &e)
 	{
-		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 }
 }

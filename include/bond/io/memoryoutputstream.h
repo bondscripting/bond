@@ -5,6 +5,8 @@
 #include "bond/io/outputstream.h"
 #include "bond/types/types.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -72,5 +74,7 @@ private:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

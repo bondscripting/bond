@@ -11,6 +11,7 @@
 #include "bond/tools/prettyprinter.h"
 #include <cstdio>
 #include <cstring>
+#include <exception>
 
 
 void PrintScript(const char *scriptName, Bond::PrettyPrinter::Verbosity verbosity,
@@ -59,7 +60,11 @@ void PrintScript(const char *scriptName, Bond::PrettyPrinter::Verbosity verbosit
 	}
 	catch (const Bond::Exception &e)
 	{
-		fprintf(stderr, "%s\n", e.GetMessage());
+		fprintf(stderr, "%s\n", e.GetMessageText());
+	}
+	catch (const std::exception &e)
+	{
+		fprintf(stderr, "%s\n", e.what());
 	}
 }
 

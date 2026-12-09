@@ -16,6 +16,7 @@
 #include "bond/version.h"
 #include <cstdio>
 #include <cstring>
+#include <exception>
 
 typedef Bond::List<Bond::StdioStreamFactory> StreamFactoryList;
 
@@ -297,7 +298,13 @@ int main(int argc, const char *argv[])
 	}
 	catch (const Bond::Exception &e)
 	{
-		fprintf(stderr, "%s\n", e.GetMessage());
+		fprintf(stderr, "%s\n", e.GetMessageText());
+		error = true;
+	}
+	catch (const std::exception &e)
+	{
+		// E.g. std::bad_alloc when the compiler runs out of memory.
+		fprintf(stderr, "%s\n", e.what());
 		error = true;
 	}
 

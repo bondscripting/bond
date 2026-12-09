@@ -15,12 +15,6 @@
 /// \brief The patch version of Bond.
 #define BOND_PATCH_VERSION 0
 
-/// \brief Implementation detail of BOND_STRINGIFY.
-#define BOND_STRINGIFY_DETAIL(x) #x
-
-/// \brief Expands the given macro argument and converts the result to a string literal.
-#define BOND_STRINGIFY(x) BOND_STRINGIFY_DETAIL(x)
-
 /// \brief The version of Bond as a string literal of the form "major.minor.patch".
 #define BOND_VERSION_STRING_LITERAL BOND_STRINGIFY(BOND_MAJOR_VERSION) "." BOND_STRINGIFY(BOND_MINOR_VERSION) "." BOND_STRINGIFY(BOND_PATCH_VERSION)
 

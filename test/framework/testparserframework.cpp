@@ -41,7 +41,7 @@ void RunParserTest(
 	}
 	catch (const Bond::Exception &e)
 	{
-		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 }
 

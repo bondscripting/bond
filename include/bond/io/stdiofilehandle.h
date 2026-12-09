@@ -16,6 +16,11 @@ namespace Private
 // than BOND_MAX_PATH_LENGTH bytes including the terminating null.
 BOND_API FILE *OpenStdioFile(const char *fileName, const char *mode);
 
+// Closes a file opened by OpenStdioFile. It is not inline, so that a file opened by a shared Bond
+// library is also closed by it, with the same C runtime library, even if the application is
+// linked with a different one.
+BOND_API void CloseStdioFile(FILE *file);
+
 }
 
 /// \brief A handle to a stdio FILE* to ensure that the file is properly disposed using RAII.
@@ -106,7 +111,7 @@ public:
 	{
 		if ((mFile != nullptr) && (mFile != file))
 		{
-			fclose(mFile);
+			Private::CloseStdioFile(mFile);
 		}
 		mFile = file;
 	}

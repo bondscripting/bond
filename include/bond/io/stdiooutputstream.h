@@ -6,6 +6,8 @@
 #include "bond/io/stdiofilehandle.h"
 #include "bond/stl/utility.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -117,5 +119,7 @@ public:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

@@ -9,7 +9,7 @@
 /// and forwards allocations to the Bond::Allocator pointer passed to its constructor. Types whose
 /// alignment exceeds that of std::max_align_t are allocated with Allocator::AllocAligned. Two
 /// StlAllocators compare equal if they use the same Bond::Allocator. Allocation failures throw
-/// std::bad_alloc. It can be replaced by defining USER_BOND_STLALLOCATOR_HEADER. A replacement
+/// std::bad_alloc. It can be replaced by defining BOND_USER_STLALLOCATOR_HEADER. A replacement
 /// must provide a Bond::StlAllocator class template with an explicit constructor taking an
 /// Allocator pointer.
 ///
@@ -17,9 +17,9 @@
 
 #include "bond/systems/allocator.h"
 
-#ifdef USER_BOND_STLALLOCATOR_HEADER
+#ifdef BOND_USER_STLALLOCATOR_HEADER
 
-#include USER_BOND_STLALLOCATOR_HEADER
+#include BOND_USER_STLALLOCATOR_HEADER
 
 #else
 

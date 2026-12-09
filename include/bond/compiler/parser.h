@@ -5,6 +5,8 @@
 #include "bond/compiler/parsenodes.h"
 #include "bond/stl/vector.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -79,5 +81,7 @@ private:
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

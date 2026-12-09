@@ -23,7 +23,7 @@
 ///
 /// \ingroup compiler
 #define BOND_COMPILER_ERROR_LIST                                                           \
-  BOND_COMPILER_ERROR(NO_ERROR,                                                            \
+  BOND_COMPILER_ERROR(NONE,                                                                \
     "")                                                                                    \
   BOND_COMPILER_ERROR(INPUT_FILE_NOT_FOUND,                                                \
     "Failed to open input file '%s'.")                                                     \
@@ -245,6 +245,8 @@
     "Internal compiler error.")                                                            \
 
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -280,8 +282,8 @@ public:
 #undef BOND_COMPILER_ERROR
 	};
 
-	/// \brief Default constructs an empty CompilerError object with the `NO_ERROR` error type.
-	CompilerError(): mType(NO_ERROR), mContext(nullptr), mArg0(0), mArg1(0) {}
+	/// \brief Default constructs an empty CompilerError object with the `NONE` error type.
+	CompilerError(): mType(NONE), mContext(nullptr), mArg0(0), mArg1(0) {}
 
 	/// \brief Constructs a CompilerError object with the given type and arguments supplied by the
 	/// compiler to format the error message.
@@ -400,5 +402,7 @@ private:
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

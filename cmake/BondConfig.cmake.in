@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+# Defines the imported target Bond::bond, which carries Bond's include directory, its C++17
+# requirement and the definitions that must match between Bond and the code that uses it.
+include("${CMAKE_CURRENT_LIST_DIR}/BondTargets.cmake")
+
+check_required_components(Bond)

@@ -5,7 +5,7 @@
 /// \brief The dynamic array container used by Bond.
 ///
 /// By default, Bond::Vector<ValueType> is an alias of std::vector whose memory is allocated from a
-/// Bond::Allocator via StlAllocator. It can be replaced by defining USER_BOND_VECTOR_HEADER. A
+/// Bond::Allocator via StlAllocator. It can be replaced by defining BOND_USER_VECTOR_HEADER. A
 /// replacement must provide a Bond::Vector class template with the interface of std::vector that
 /// is constructible from a StlAllocator, e.g.
 /// <code>Vector<int> v((Vector<int>::allocator_type(&allocator)));</code>.
@@ -14,9 +14,9 @@
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_VECTOR_HEADER
+#ifdef BOND_USER_VECTOR_HEADER
 
-#include USER_BOND_VECTOR_HEADER
+#include BOND_USER_VECTOR_HEADER
 
 #else
 

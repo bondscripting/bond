@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <new>
 
 const char *const TEMP_FILE_NAME = "vm_LibIO_Temp.bin";
 const char *const INPUT_FILE_NAME = "scripts/vm_Collector_Input.txt";
@@ -61,6 +62,21 @@ template <typename T>
 bool IsAligned(T *ptr, size_t alignment)
 {
 	return (reinterpret_cast<uintptr_t>(ptr) % alignment) == 0;
+}
+
+
+template <typename Function>
+bool ThrowsBadAlloc(Function function)
+{
+	try
+	{
+		function();
+	}
+	catch (const std::bad_alloc &)
+	{
+		return true;
+	}
+	return false;
 }
 
 
@@ -459,6 +475,38 @@ DEFINE_VM_TEST_WITH_BINDING(MemoryAligned, "scripts/vm_LibMemory.bond", &ALLOCAT
 }
 
 
+DEFINE_VM_TEST_WITH_BINDING(MemorySizeOverflow, "scripts/vm_LibMemory.bond", &ALLOCATION_COUNT_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	// Sizes that overflow once a header or alignment padding is added must fail with
+	// std::bad_alloc rather than return a smaller block than requested.
+	const int32_t baseline = GetNumVMAllocations(vm);
+	const uint64_t HUGE_SIZE = BOND_ULONG_MAX - uint64_t(8);
+	const uint32_t ALIGNMENT = uint32_t(16);
+	Collector *const NULL_COLLECTOR = nullptr;
+	void *ptr = nullptr;
+
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.Allocate", &ptr, HUGE_SIZE); }),
+		"Allocate did not throw for a huge size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.AllocateCollected", &ptr, HUGE_SIZE); }),
+		"AllocateCollected did not throw for a huge size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.AllocateWithCollector", &ptr, NULL_COLLECTOR, HUGE_SIZE); }),
+		"AllocateWithCollector did not throw for a huge size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.AllocateAligned", &ptr, HUGE_SIZE, ALIGNMENT); }),
+		"AllocateAligned did not throw for a huge size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.AllocateAlignedCollected", &ptr, HUGE_SIZE, ALIGNMENT); }),
+		"AllocateAlignedCollected did not throw for a huge size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { vm.CallFunction("Bond.AllocateAlignedWithCollector", &ptr, NULL_COLLECTOR, HUGE_SIZE, ALIGNMENT); }),
+		"AllocateAlignedWithCollector did not throw for a huge size.");
+	ASSERT_MESSAGE(ptr == nullptr, "A failed allocation returned a pointer.");
+	ASSERT_FORMAT(GetNumVMAllocations(vm) == baseline, "Failed allocations leaked %d allocations.", GetNumVMAllocations(vm) - baseline);
+
+	// The VM is still usable after the exceptions.
+	VALIDATE_FUNCTION_CALL(int32_t, "AllocateWriteReadFree", int32_t(1));
+}
+
+
 DEFINE_VM_TEST_WITH_BINDING(MemoryCollector, "scripts/vm_LibMemory.bond", &ALLOCATION_COUNT_BINDING_COLLECTION)
 {
 	using namespace Bond;
@@ -718,7 +766,7 @@ DEFINE_TEST(VMWithoutStreams)
 	}
 	catch (const Exception &e)
 	{
-		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessage());
+		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
 	}
 }
 
@@ -741,6 +789,7 @@ DEFINE_TEST(VMWithoutStreams)
   TEST_ITEM(String)                             \
   TEST_ITEM(MemoryRoundTrip)                    \
   TEST_ITEM(MemoryAligned)                      \
+  TEST_ITEM(MemorySizeOverflow)                 \
   TEST_ITEM(MemoryCollector)                    \
   TEST_ITEM(IOPrint)                            \
   TEST_ITEM(IOMissingFile)                      \

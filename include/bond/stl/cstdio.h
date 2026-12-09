@@ -5,7 +5,7 @@
 /// \brief String formatting functions used by Bond.
 ///
 /// By default, snprintf and vsnprintf are brought into the Bond namespace from the C++ standard
-/// library. They can be replaced, e.g. with stb_sprintf, by defining USER_BOND_CSTDIO_HEADER. A
+/// library. They can be replaced, e.g. with stb_sprintf, by defining BOND_USER_CSTDIO_HEADER. A
 /// replacement must declare both functions in the Bond namespace with the standard semantics. Bond
 /// passes the format strings of OutputStream::Print through to vsnprintf, so a replacement must
 /// support every conversion that Bond and its embedders use, including the BOND_PRI* macros.
@@ -17,9 +17,9 @@
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_CSTDIO_HEADER
+#ifdef BOND_USER_CSTDIO_HEADER
 
-#include USER_BOND_CSTDIO_HEADER
+#include BOND_USER_CSTDIO_HEADER
 
 #else
 

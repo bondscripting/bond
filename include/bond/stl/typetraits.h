@@ -6,16 +6,16 @@
 ///
 /// By default, the type traits used by Bond, such as enable_if, is_integral_v and
 /// underlying_type_t, are brought into the Bond namespace from the C++ standard library. They can
-/// be replaced by defining USER_BOND_TYPETRAITS_HEADER. A replacement must declare every trait
+/// be replaced by defining BOND_USER_TYPETRAITS_HEADER. A replacement must declare every trait
 /// brought in by bond/private/typetraits.h in the Bond namespace with the standard semantics.
 ///
 /// \ingroup stl
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_TYPETRAITS_HEADER
+#ifdef BOND_USER_TYPETRAITS_HEADER
 
-#include USER_BOND_TYPETRAITS_HEADER
+#include BOND_USER_TYPETRAITS_HEADER
 
 #else
 

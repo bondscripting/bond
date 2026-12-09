@@ -141,6 +141,9 @@
     <ClInclude Include="..\..\include\bond\systems\assert.h">
       <Filter>Header Files\include\bond\systems</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\systems\configuration.h">
+      <Filter>Header Files\include\bond\systems</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\systems\defaultallocator.h">
       <Filter>Header Files\include\bond\systems</Filter>
     </ClInclude>
@@ -411,6 +414,9 @@
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\compilererror.cpp">
+      <Filter>Source Files\source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\configuration.cpp">
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\defaultallocator.cpp">

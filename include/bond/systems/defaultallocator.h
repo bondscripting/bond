@@ -4,6 +4,8 @@
 #include "bond/conf.h"
 #include "bond/systems/allocator.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -24,9 +26,18 @@ public:
 
 	/// \brief Allocates a block of memory of the given size with the new operator.
 	/// \param size The size of the block in bytes.
-	virtual void *Allocate(size_t size) override { ++mNumAllocations; return static_cast<void *>(new char[size]); }
+	virtual void *Allocate(size_t size) override
+	{
+		// Count the allocation only once it has succeeded, since new throws on failure.
+		void *buffer = static_cast<void *>(new char[size]);
+		++mNumAllocations;
+		return buffer;
+	}
 
 	/// \brief Allocates a block of memory with the given size and alignment with the new operator.
+	///
+	/// Throws std::bad_alloc if the alignment exceeds 2^31 or if the size of the block, padded for
+	/// the alignment, does not fit in a size_t.
 	/// \param size The size of the block in bytes.
 	/// \param align The alignment of the block in bytes. It is rounded up to a power of two that is
 	///        at least the size of a pointer.
@@ -48,5 +59,7 @@ private:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

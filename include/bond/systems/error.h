@@ -13,16 +13,20 @@
 /// files, unresolved names or files that fail to open, and are never compiled out. For catching
 /// logic errors during development, use the debugging asserts in bond/systems/assert.h instead.
 ///
-/// The default implementation can be replaced by defining USER_BOND_ERROR_HEADER. A replacement
-/// must define all six macros. Bond relies on them not returning when they report an error.
+/// The default implementation can be replaced by defining BOND_USER_ERROR_HEADER. A replacement
+/// must define all six macros. Bond relies on them not returning when they report an error. A
+/// replacement should throw Bond::Exception or a class derived from it: FrontEnd catches
+/// Bond::Exception when a StreamFactory fails to open a file while it probes the directories in
+/// which an included file may be found, so any other exception, or terminating the program, makes
+/// such a failure fatal.
 ///
 /// \ingroup error
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_ERROR_HEADER
+#ifdef BOND_USER_ERROR_HEADER
 
-#include USER_BOND_ERROR_HEADER
+#include BOND_USER_ERROR_HEADER
 
 #else
 

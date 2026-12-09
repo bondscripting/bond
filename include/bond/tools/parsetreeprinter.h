@@ -3,6 +3,8 @@
 
 #include "bond/conf.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -33,5 +35,7 @@ public:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

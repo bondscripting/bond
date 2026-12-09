@@ -4,6 +4,8 @@
 #include "bond/conf.h"
 #include "bond/compiler/symboltable.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -69,5 +71,7 @@ private:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

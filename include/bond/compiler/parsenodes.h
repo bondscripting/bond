@@ -7,6 +7,8 @@
 #include "bond/compiler/token.h"
 #include "bond/compiler/typeandvalue.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -2617,5 +2619,7 @@ extern BOND_API const TypeSpecifier DOUBLE_TYPE_SPECIFIER;
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

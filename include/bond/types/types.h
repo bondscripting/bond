@@ -5,7 +5,7 @@
 /// \brief Fixed-size integer types and the sizes, signature types and mnemonics of Bond types.
 ///
 /// The fixed-size integer types are obtained from <cstdint> by default. That can be replaced by
-/// defining USER_BOND_TYPES_HEADER. A replacement must provide int8_t through uint64_t and size_t,
+/// defining BOND_USER_TYPES_HEADER. A replacement must provide int8_t through uint64_t and size_t,
 /// the BOND_PRI* and BOND_SCN* printf and scanf format macros for 32 and 64-bit integers
 /// (e.g. BOND_PRId32, BOND_SCNu64), and the BOND_<TYPE>_MIN and BOND_<TYPE>_MAX constants for the
 /// Bond integer types and size_t (e.g. BOND_CHAR_MAX, BOND_SIZE_MAX) in the Bond namespace.
@@ -14,9 +14,9 @@
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_TYPES_HEADER
+#ifdef BOND_USER_TYPES_HEADER
 
-#include USER_BOND_TYPES_HEADER
+#include BOND_USER_TYPES_HEADER
 
 #else
 

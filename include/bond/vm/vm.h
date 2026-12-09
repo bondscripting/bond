@@ -10,6 +10,8 @@
 #include "bond/vm/codesegment.h"
 #include "bond/vm/collector.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -245,7 +247,8 @@ private:
 /// their bound NativeFunction. Functions are invoked from native code with CallFunction(),
 /// CallVoidFunction() or an InvocationStackFrame. Errors detected while executing code, such as a
 /// stack overflow, are reported by throwing a Bond::Exception whose message includes a dump of the
-/// call stack.
+/// call stack. See Exception for the exceptions that Bond throws and for the state of the VM after
+/// one propagates out of a call.
 ///
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
@@ -460,5 +463,7 @@ extern "C" BOND_API const char *BondDebugDumpStackFrame(const Bond::StackFrame *
 /// @}
 
 #include "bond/private/vm.h"
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

@@ -15,16 +15,16 @@
 /// on program input must instead be validated with the always enabled macros in
 /// bond/systems/error.h.
 ///
-/// The default implementation can be replaced by defining USER_BOND_ASSERT_HEADER. A replacement
+/// The default implementation can be replaced by defining BOND_USER_ASSERT_HEADER. A replacement
 /// must define all four macros.
 ///
 /// \ingroup assert
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_ASSERT_HEADER
+#ifdef BOND_USER_ASSERT_HEADER
 
-#include USER_BOND_ASSERT_HEADER
+#include BOND_USER_ASSERT_HEADER
 
 #else
 

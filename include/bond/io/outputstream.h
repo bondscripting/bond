@@ -5,6 +5,8 @@
 #include "bond/io/stream.h"
 #include <cstdarg>
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -48,5 +50,7 @@ public:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

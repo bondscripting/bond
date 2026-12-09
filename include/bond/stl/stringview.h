@@ -1,20 +1,20 @@
-#ifndef BOND_TYPES_STRINGVIEW_H
-#define BOND_TYPES_STRINGVIEW_H
+#ifndef BOND_STL_STRINGVIEW_H
+#define BOND_STL_STRINGVIEW_H
 
 /// \file
 /// \brief The non-owning string type used by Bond.
 ///
 /// By default, Bond::StringView is an alias of std::string_view. It can be replaced by defining
-/// USER_BOND_STRINGVIEW_HEADER. A replacement must provide a Bond::StringView class with the
+/// BOND_USER_STRINGVIEW_HEADER. A replacement must provide a Bond::StringView class with the
 /// interface of std::string_view.
 ///
 /// \ingroup stl
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_STRINGVIEW_HEADER
+#ifdef BOND_USER_STRINGVIEW_HEADER
 
-#include USER_BOND_STRINGVIEW_HEADER
+#include BOND_USER_STRINGVIEW_HEADER
 
 #else
 

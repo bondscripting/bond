@@ -123,6 +123,8 @@
 	BOND_TOKEN_ITEM(END)                      \
 	BOND_TOKEN_ITEM(NUM_TOKEN_TYPES)          \
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -557,5 +559,7 @@ extern BOND_API const TokenTypeSet LABEL_DELIMITERS_TYPESET;
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

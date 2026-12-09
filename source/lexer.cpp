@@ -5,6 +5,7 @@
 #include "bond/stl/algorithm.h"
 #include "bond/stl/cstdlib.h"
 #include "bond/systems/allocator.h"
+#include "bond/systems/assert.h"
 #include "bond/systems/math.h"
 #include "private/memory.h"
 #include "private/utf8.h"
@@ -26,7 +27,8 @@ public:
 		mFileName(fileName),
 		mStream(stream),
 		mTokens(nullptr),
-		mStringBuffer(nullptr)
+		mStringBuffer(nullptr),
+		mStringBufferEnd(nullptr)
 	{}
 
 	LexerCore(const LexerCore &other) = delete;
@@ -105,7 +107,7 @@ private:
 	// the UTF-8 encoding of its code point; anything else evaluates to a single byte.
 	struct CharResult
 	{
-		CharResult(): error(CompilerError::NO_ERROR), end(nullptr), codePoint(0), length(1), bytes{0, 0, 0, 0} {}
+		CharResult(): error(CompilerError::NONE), end(nullptr), codePoint(0), length(1), bytes{0, 0, 0, 0} {}
 
 		CompilerError::Type error;
 		const char *end;
@@ -161,6 +163,7 @@ private:
 	InputStream &mStream;
 	Token *mTokens;
 	char *mStringBuffer;
+	const char *mStringBufferEnd;
 };
 
 
@@ -193,11 +196,12 @@ TokenCollectionHandle LexerCore::Lex()
 	size_t memSize = 0;
 	const size_t tokenCollectionStart = TallyMemoryRequirements<TokenCollection>(memSize, 1);
 	const size_t tokensStart = TallyMemoryRequirements<Token>(memSize, resources.numTokens);
-	const size_t stringBufferStart = TallyMemoryRequirements<Token>(memSize, resources.stringBufferLength);
+	const size_t stringBufferStart = TallyMemoryRequirements<char>(memSize, resources.stringBufferLength);
 
 	auto memHandle = mAllocator.AllocOwned<char>(memSize);
 	mTokens = reinterpret_cast<Token *>(memHandle.get() + tokensStart);
 	mStringBuffer = memHandle.get() + stringBufferStart;
+	mStringBufferEnd = mStringBuffer + resources.stringBufferLength;
 	mFileName = AllocString(mFileName, fileNameLength);
 
 	stream.Reset();
@@ -337,7 +341,7 @@ void LexerCore::GenerateToken(CharStream &stream, Token &token, LexState &resume
 
 CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexState &resumeState) const
 {
-	CompilerError::Type error = CompilerError::NO_ERROR;
+	CompilerError::Type error = CompilerError::NONE;
 	token = Token();
 
 	// Scanning resumes within a comment after an invalid UTF-8 sequence inside it was returned as a
@@ -1541,7 +1545,7 @@ void LexerCore::EvaluateCharToken(Token &token)
 	const CharResult result = EvaluateChar(token.GetRawText() + 1);
 	token.SetIntValue(result.bytes[0]);
 
-	if ((result.error == CompilerError::NO_ERROR) && (result.length > 1))
+	if ((result.error == CompilerError::NONE) && (result.length > 1))
 	{
 		// A \u or \U escape for a character beyond ASCII.
 		PushNonAsciiCharacterError(token, result.codePoint, result.length);
@@ -1646,7 +1650,7 @@ void LexerCore::EvaluateStringToken(Token &token)
 	const char *source = token.GetRawText() + 1;
 	const char *end = source + allocLength;
 	size_t usedLength = 0;
-	CompilerError::Type error = CompilerError::NO_ERROR;
+	CompilerError::Type error = CompilerError::NONE;
 
 	while (source < end)
 	{
@@ -1655,7 +1659,7 @@ void LexerCore::EvaluateStringToken(Token &token)
 		memcpy(dest, result.bytes, result.length);
 		dest += result.length;
 		usedLength += result.length;
-		error = (error == CompilerError::NO_ERROR) ? result.error : error;
+		error = (error == CompilerError::NONE) ? result.error : error;
 	}
 
 	*dest = '\0';
@@ -1844,7 +1848,7 @@ uint32_t LexerCore::GetHexValue(char c) const
 
 void LexerCore::PushError(CompilerError::Type type, Token &token)
 {
-	if (type != CompilerError::NO_ERROR)
+	if (type != CompilerError::NONE)
 	{
 		token.SetTokenType(Token::INVALID);
 		mErrorBuffer.PushError(type, &token);
@@ -1881,6 +1885,8 @@ void LexerCore::PushNonAsciiCharacterError(Token &token, uint32_t codePoint, siz
 
 char *LexerCore::AllocString(size_t length)
 {
+	// CalculateResources sizes the string buffer exactly, including the terminating nulls.
+	BOND_ASSERT_MESSAGE(size_t(mStringBufferEnd - mStringBuffer) >= (length + 1), "Lexer string buffer overflow.");
 	char *buffer = mStringBuffer;
 	mStringBuffer += length + 1;
 	return buffer;

@@ -12,6 +12,7 @@
 #include "bond/vm/vm.h"
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 
 const size_t MIN_STACK_SIZE = 1;
 const size_t DEFAULT_STACK_SIZE = 256;
@@ -168,7 +169,13 @@ int main(int argc, const char *argv[])
 	catch (const Bond::Exception &e)
 	{
 		error = true;
-		fprintf(stderr, "%s\n", e.GetMessage());
+		fprintf(stderr, "%s\n", e.GetMessageText());
+	}
+	catch (const std::exception &e)
+	{
+		// E.g. std::bad_alloc when the program allocates more memory than is available.
+		error = true;
+		fprintf(stderr, "%s\n", e.what());
 	}
 
 	return error ? 1 : exitCode;

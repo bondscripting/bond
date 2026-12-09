@@ -6,6 +6,8 @@
 #include "bond/io/outputstream.h"
 #include "bond/systems/allocator.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -44,5 +46,7 @@ public:
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

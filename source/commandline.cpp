@@ -2,7 +2,7 @@
 #include <cstdio>
 
 #if defined(_WIN32)
-// Included last: windows.h defines macros (ERROR, GetMessage) that break Bond headers.
+// Included last, after the Bond headers, so that the macros of windows.h cannot affect them.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif

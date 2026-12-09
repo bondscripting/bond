@@ -5,6 +5,8 @@
 #include "bond/compiler/streampos.h"
 #include "bond/io/inputstream.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -62,5 +64,7 @@ private:
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

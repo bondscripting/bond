@@ -69,7 +69,7 @@ void RunVMTest(
 	}
 	catch (const Bond::Exception &e)
 	{
-		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 }
 
@@ -150,7 +150,7 @@ void RunVMTestOnSource(
 	}
 	catch (const Bond::Exception &e)
 	{
-		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 }
 
@@ -230,7 +230,7 @@ size_t CompileScriptsToCbo(
 	}
 	catch (const Bond::Exception &e)
 	{
-		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 
 	return cboSize;

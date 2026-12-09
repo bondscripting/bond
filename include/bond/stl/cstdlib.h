@@ -6,7 +6,7 @@
 ///
 /// The default implementation forwards to strtoll, strtoull, strtof and strtod from the C++
 /// standard library, which depend on the C locale (LC_NUMERIC). It can be replaced, e.g. with a
-/// locale-independent implementation, by defining USER_BOND_CSTDLIB_HEADER. A replacement must
+/// locale-independent implementation, by defining BOND_USER_CSTDLIB_HEADER. A replacement must
 /// declare the following functions in the Bond namespace with the semantics described here:
 ///
 /// - int64_t ParseInt64(const char *str, const char **end, int base, bool *outOfRange)
@@ -25,9 +25,9 @@
 
 #include "bond/conf.h"
 
-#ifdef USER_BOND_CSTDLIB_HEADER
+#ifdef BOND_USER_CSTDLIB_HEADER
 
-#include USER_BOND_CSTDLIB_HEADER
+#include BOND_USER_CSTDLIB_HEADER
 
 #else
 

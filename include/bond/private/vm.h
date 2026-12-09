@@ -7,6 +7,9 @@
 namespace Bond
 {
 
+namespace Private
+{
+
 inline bool IsIntegerSignatureType(SignatureType signatureType)
 {
 	switch (signatureType)
@@ -108,6 +111,8 @@ int32_t WidenSmallInteger(T value, SignatureType signatureType)
 	}
 }
 
+}
+
 
 template <typename ArgType>
 inline const ArgType &StackFrame::GetArg(size_t index) const
@@ -134,7 +139,7 @@ inline void StackFrame::SetReturnValue(const ReturnType &returnValue)
 		{
 			// The operand stack holds small integers widened according to their Bond type.
 			const SignatureType signatureType = SignatureType(mFunction->mReturnSignature.mType);
-			*reinterpret_cast<int32_t *>(mReturnPointer) = WidenSmallInteger(returnValue, signatureType);
+			*reinterpret_cast<int32_t *>(mReturnPointer) = Private::WidenSmallInteger(returnValue, signatureType);
 		}
 		else
 		{
@@ -159,7 +164,7 @@ inline ArgType &StackFrame::GetArgRef(size_t index) const
 	const ParamSignature &param = paramListSignature.mParamSignatures[index];
 
 #if BOND_RUNTIME_CHECKS_ENABLED
-	if (!ValidateSignatureType<ArgType>(size_t(param.mSize), SignatureType(param.mType)))
+	if (!Private::ValidateSignatureType<ArgType>(size_t(param.mSize), SignatureType(param.mType)))
 	{
 		char buffer[64];
 		mVm.RaiseError(
@@ -178,7 +183,7 @@ inline void StackFrame::ValidateReturnAssignmentType() const
 {
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mFunction->mReturnSignature;
-	if (!ValidateSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::ValidateSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		mVm.RaiseError("Attempt to return a value of the wrong type. Expected '%s'.",
@@ -241,7 +246,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const QualifiedName &f
 	Initialize(vm, functionName, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
@@ -259,7 +264,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const char *functionNa
 	Initialize(vm, functionName, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
@@ -277,7 +282,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const Function &functi
 	Initialize(vm, function, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",

@@ -98,10 +98,10 @@ bool IsInRange(ValueType value)
 		{
 			if (value < ValueType(0))
 			{
-				return RangeLimits::is_signed && (intmax_t(value) >= intmax_t(RangeLimits::min()));
+				return RangeLimits::is_signed && (intmax_t(value) >= intmax_t((RangeLimits::min)()));
 			}
 		}
-		return uintmax_t(value) <= uintmax_t(RangeLimits::max());
+		return uintmax_t(value) <= uintmax_t((RangeLimits::max)());
 	}
 	else if constexpr (is_integral<RangeType>::value)
 	{
@@ -120,7 +120,7 @@ bool IsInRange(ValueType value)
 	else
 	{
 		// Converting a finite value outside RangeType's range is undefined, so check it first.
-		return (Bond::fabs(value) <= RangeLimits::max()) && (ValueType(RangeType(value)) == value);
+		return (Bond::fabs(value) <= (RangeLimits::max)()) && (ValueType(RangeType(value)) == value);
 	}
 }
 

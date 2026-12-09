@@ -326,7 +326,7 @@ void AssertLoadSucceeds(const char *assertFile, int assertLine, const Cbo &cbo, 
 	}
 	catch (const Bond::Exception &e)
 	{
-		throw TestFramework::AssertionFailure(assertFile, assertLine, "%s", e.GetMessage());
+		throw TestFramework::AssertionFailure(assertFile, assertLine, "%s", e.GetMessageText());
 	}
 }
 

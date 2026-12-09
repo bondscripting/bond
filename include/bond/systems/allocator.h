@@ -5,6 +5,9 @@
 #include "bond/stl/memory.h"
 #include "bond/stl/typetraits.h"
 #include "bond/stl/utility.h"
+#include <new>
+
+BOND_EXPORT_WARNINGS_PUSH()
 
 namespace Bond
 {
@@ -285,137 +288,21 @@ public:
 		}
 	};
 
-/* TODO: These are no longer used internally. See if they need to make a comeback and
-	 be updated to use unique_ptr.
-
-	template <typename T>
-	struct ArrayDeallocator
-	{
-		ArrayDeallocator(Allocator *allocator = nullptr, size_t numElements = 0):
-			mAllocator(allocator),
-			mNumElements(0)
-		{}
-
-		void operator()(T *ptr)
-		{
-			if (mAllocator != nullptr)
-			{
-				for (size_t i = 0; i < mNumElements; ++i)
-				{
-					ptr[i].~T();
-				}
-				mAllocator->Free(ptr);
-			}
-		}
-
-		Allocator *mAllocator;
-		size_t mNumElements;
-	};
-
-	// Stores a pointer to an array of objects which are destroyed when deallocated.
-	template <typename T>
-	class ArrayHandle: public PointerHandle<T, ArrayDeallocator<T> >
-	{
-	public:
-		ArrayHandle():
-			PointerHandle<T, ArrayDeallocator<T> >(nullptr, ArrayDeallocator<T>(nullptr))
-		{}
-
-		ArrayHandle(Allocator &allocator, T *ptr = nullptr):
-			PointerHandle<T, ArrayDeallocator<T> >(ptr, ArrayDeallocator<T>(&allocator))
-		{}
-
-		ArrayHandle(ArrayHandle &other):
-			PointerHandle<T, ArrayDeallocator<T> >(other)
-		{}
-
-		ArrayHandle(const ResourceHandleProxy<T *, ArrayDeallocator<T> > &proxy):
-			PointerHandle<T, ArrayDeallocator<T> >(proxy)
-		{}
-
-		ArrayHandle &operator=(const ResourceHandleProxy<T *, ArrayDeallocator<T> > &proxy)
-		{
-			PointerHandle<T, ArrayDeallocator<T> >::operator=(proxy);
-			return *this;
-		}
-
-		size_t GetNumElements() const { return this->mDeallocator.mNumElements; }
-		void SetNumElements(size_t numElements) { this->mDeallocator.mNumElements = numElements; }
-	};
-
-
-	template <typename T>
-	class AlignedArrayDeallocator
-	{
-	public:
-		AlignedArrayDeallocator(Allocator *allocator = nullptr, size_t numElements = 0):
-			mAllocator(allocator),
-			mNumElements(0)
-		{}
-
-		void operator()(T *ptr)
-		{
-			if (mAllocator != nullptr)
-			{
-				for (size_t i = 0; i < mNumElements; ++i)
-				{
-					ptr[i].~T();
-				}
-				mAllocator->FreeAligned(ptr);
-			}
-		}
-
-	private:
-		Allocator *mAllocator;
-		size_t mNumElements;
-	};
-
-	// Stores a pointer to an array of objects which are destroyed when deallocated.
-	template <typename T>
-	class AlignedArrayHandle: public PointerHandle<T, AlignedArrayDeallocator<T> >
-	{
-	public:
-		AlignedArrayHandle():
-			PointerHandle<T, AlignedArrayDeallocator<T> >(nullptr, AlignedArrayDeallocator<T>(nullptr))
-		{}
-
-		AlignedArrayHandle(Allocator &allocator, T *ptr = nullptr):
-			PointerHandle<T, AlignedArrayDeallocator<T> >(ptr, AlignedArrayDeallocator<T>(&allocator))
-		{}
-
-		AlignedArrayHandle(AlignedArrayHandle &other):
-			PointerHandle<T, AlignedArrayDeallocator<T> >(other)
-		{}
-
-		AlignedArrayHandle(const ResourceHandleProxy<T *, AlignedArrayDeallocator<T> > &proxy):
-			PointerHandle<T, AlignedArrayDeallocator<T> >(proxy)
-		{}
-
-		AlignedArrayHandle &operator=(const ResourceHandleProxy<T *, AlignedArrayDeallocator<T> > &proxy)
-		{
-			PointerHandle<T, AlignedArrayDeallocator<T> >::operator=(proxy);
-			return *this;
-		}
-
-		size_t GetNumElements() const { return this->mDeallocator.mNumElements; }
-		void SetNumElements(size_t numElements) { this->mDeallocator.mNumElements = numElements; }
-	};
-*/
-
 	/// \brief Destroys the Allocator.
 	virtual ~Allocator() {}
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized memory of the given size.
 	///
-	/// Implementations are expected to report failure by throwing an exception, such as
-	/// std::bad_alloc, or by returning null.
+	/// Implementations should report failure by throwing std::bad_alloc or an exception derived
+	/// from it. They may instead return null, which the typed helpers below, such as Alloc,
+	/// AllocOwned and AllocObject, convert to std::bad_alloc. Callers of this method itself must
+	/// check for null.
 	/// \param size The size of the block in bytes.
 	virtual void *Allocate(size_t size) = 0;
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized memory with the given size and alignment.
 	///
-	/// Implementations are expected to report failure by throwing an exception, such as
-	/// std::bad_alloc, or by returning null.
+	/// Failure is reported as described for Allocate.
 	/// \param size The size of the block in bytes.
 	/// \param align The alignment of the block in bytes.
 	virtual void *AllocateAligned(size_t size, size_t align) = 0;
@@ -437,20 +324,22 @@ public:
 	void FreeAligned(const void *buffer) { FreeAligned(const_cast<void *>(buffer)); }
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized memory large enough to
-	/// accommodate an object of type T.
+	/// accommodate an object of type T. Throws std::bad_alloc if the memory cannot be allocated.
 	template <typename T>
 	T *Alloc()
 	{
-		return static_cast<T *>(Allocate(sizeof(T)));
+		return static_cast<T *>(CheckAllocation(Allocate(sizeof(T)), sizeof(T)));
 	}
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized memory large enough to
-	/// accommodate an array of objects of type T.
+	/// accommodate an array of objects of type T. Throws std::bad_array_new_length if the size of
+	/// the array overflows, or std::bad_alloc if the memory cannot be allocated.
 	/// \param numElements The number of elements in the allocated array.
 	template <typename T>
 	T *Alloc(size_t numElements)
 	{
-		return static_cast<T *>(Allocate(sizeof(T) * numElements));
+		const size_t size = GetArraySize<T>(numElements);
+		return static_cast<T *>(CheckAllocation(Allocate(size), size));
 	}
 
 	/// \brief Allocates and returns an owning handle to a block of uninitialized memory large enough
@@ -471,22 +360,24 @@ public:
 	}
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized aligned memory large enough
-	/// to accommodate an object of type T.
+	/// to accommodate an object of type T. Throws std::bad_alloc if the memory cannot be allocated.
 	/// \param align The alignment requirements for the allocated memory.
 	template <typename T>
 	T *AllocAligned(size_t align)
 	{
-		return static_cast<T *>(AllocateAligned(sizeof(T), align));
+		return static_cast<T *>(CheckAllocation(AllocateAligned(sizeof(T), align), sizeof(T)));
 	}
 
 	/// \brief Allocates and returns a pointer to a block of uninitialized aligned memory large enough
-	/// to accommodate an array of objects of type T.
+	/// to accommodate an array of objects of type T. Throws std::bad_array_new_length if the size
+	/// of the array overflows, or std::bad_alloc if the memory cannot be allocated.
 	/// \param numElements The number of elements in the allocated array.
 	/// \param align The alignment requirements for the allocated memory.
 	template <typename T>
 	T *AllocAligned(size_t numElements, size_t align)
 	{
-		return static_cast<T *>(AllocateAligned(sizeof(T) * numElements, align));
+		const size_t size = GetArraySize<T>(numElements);
+		return static_cast<T *>(CheckAllocation(AllocateAligned(size, align), size));
 	}
 
 	/// \brief Allocates and returns an owning handle to a block of uninitialized aligned memory large
@@ -545,8 +436,34 @@ public:
 	{
 		return AlignedObjectHandle<T>(this, AllocAlignedObject<T>(align, Bond::forward<Args>(args)...));
 	}
+
+private:
+	/// \brief Returns the given pointer to newly allocated memory, or throws std::bad_alloc if it
+	/// is null although a non-empty block was requested.
+	static void *CheckAllocation(void *ptr, size_t size)
+	{
+		if ((ptr == nullptr) && (size > 0))
+		{
+			throw std::bad_alloc();
+		}
+		return ptr;
+	}
+
+	/// \brief Returns the size in bytes of an array of objects of type T, or throws
+	/// std::bad_array_new_length if it does not fit in a size_t.
+	template <typename T>
+	static size_t GetArraySize(size_t numElements)
+	{
+		if (numElements > (static_cast<size_t>(-1) / sizeof(T)))
+		{
+			throw std::bad_array_new_length();
+		}
+		return sizeof(T) * numElements;
+	}
 };
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

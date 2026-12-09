@@ -20,6 +20,7 @@
 #include "bond/io/memorystreamfactory.h"
 #include "bond/io/outputstream.h"
 #include "bond/io/streamfactory.h"
+#include "bond/systems/configuration.h"
 #include "bond/systems/defaultallocator.h"
 #include "bond/systems/exception.h"
 #include "bond/vm/cboloader.h"
@@ -31,13 +32,13 @@
 #include <string>
 #include <vector>
 
-// Included last: windows.h defines macros (ERROR, GetMessage) that break Bond headers.
+// testheaders checks that the Bond headers tolerate windows.h. It is included last here only
+// because nothing above needs it.
 #if defined(BOND_SHARED)
 #if defined(_WIN32)
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#undef GetMessage
 #else
 #include <dlfcn.h>
 #endif
@@ -321,6 +322,27 @@ DEFINE_TEST(ModuleIdentity)
 }
 
 
+DEFINE_TEST(LibraryConfiguration)
+{
+	// The executable and the library are compiled with the same configuration.
+	BOND_CHECK_LIBRARY_CONFIGURATION();
+	ASSERT_MESSAGE(Bond::GetLibraryConfigurationFingerprint() == BOND_CONFIGURATION_FINGERPRINT,
+		"The library's configuration fingerprint differs from the executable's.");
+
+	bool caught = false;
+	try
+	{
+		Bond::CheckLibraryConfiguration(BOND_CONFIGURATION_FINGERPRINT ^ uint32_t(1));
+	}
+	catch (const Bond::Exception &e)
+	{
+		caught = true;
+		ASSERT_MESSAGE(strstr(e.GetMessageText(), "differs from that of the Bond library") != nullptr, "The message does not describe the mismatch.");
+	}
+	ASSERT_MESSAGE(caught, "A mismatched configuration was not detected.");
+}
+
+
 DEFINE_TEST(ExportedData)
 {
 	ASSERT_MESSAGE(Bond::VOID_TOKEN.GetTokenType() == Bond::Token::KEY_VOID, "VOID_TOKEN has the wrong type.");
@@ -388,7 +410,7 @@ DEFINE_TEST(ExceptionThrownByExecutableCrossesLibrary)
 	catch (const Bond::Exception &e)
 	{
 		caught = true;
-		ASSERT_FORMAT(strcmp(e.GetMessage(), "exe-thrown 7") == 0, "Unexpected message '%s'.", e.GetMessage());
+		ASSERT_FORMAT(strcmp(e.GetMessageText(), "exe-thrown 7") == 0, "Unexpected message '%s'.", e.GetMessageText());
 	}
 
 	ASSERT_MESSAGE(caught, "The exception thrown through the library was not caught as Bond::Exception.");
@@ -410,7 +432,7 @@ DEFINE_TEST(ExceptionThrownByLibraryCaughtByExecutable)
 	catch (const Bond::Exception &e)
 	{
 		caught = true;
-		ASSERT_MESSAGE(strstr(e.GetMessage(), "missing.bond") != nullptr, "The message does not mention the missing file.");
+		ASSERT_MESSAGE(strstr(e.GetMessageText(), "missing.bond") != nullptr, "The message does not mention the missing file.");
 	}
 
 	ASSERT_MESSAGE(caught, "The library's exception was not caught as Bond::Exception.");
@@ -448,6 +470,7 @@ DEFINE_TEST(AllocationsCrossModules)
 
 #define TEST_ITEMS                                   \
   TEST_ITEM(ModuleIdentity)                          \
+  TEST_ITEM(LibraryConfiguration)                    \
   TEST_ITEM(ExportedData)                            \
   TEST_ITEM(ExecutableImplementedInterfaces)         \
   TEST_ITEM(ExceptionThrownByExecutableCrossesLibrary) \

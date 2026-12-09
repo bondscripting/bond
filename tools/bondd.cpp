@@ -4,6 +4,8 @@
 #include "bond/systems/exception.h"
 #include "bond/tools/commandline.h"
 #include "bond/tools/disassembler.h"
+#include <cstdio>
+#include <exception>
 
 void Disassemble(const char *cboFileName)
 {
@@ -17,7 +19,11 @@ void Disassemble(const char *cboFileName)
 	}
 	catch (const Bond::Exception &e)
 	{
-		fprintf(stderr, "%s\n", e.GetMessage());
+		fprintf(stderr, "%s\n", e.GetMessageText());
+	}
+	catch (const std::exception &e)
+	{
+		fprintf(stderr, "%s\n", e.what());
 	}
 }
 

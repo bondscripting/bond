@@ -4,6 +4,8 @@
 #include "bond/conf.h"
 #include "bond/systems/allocator.h"
 
+BOND_EXPORT_WARNINGS_PUSH()
+
 namespace Bond
 {
 
@@ -110,5 +112,7 @@ private:
 /// @}
 
 }
+
+BOND_EXPORT_WARNINGS_POP()
 
 #endif

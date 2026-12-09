@@ -26,6 +26,10 @@
     <BuildDependency Project="framework/framework.vcxproj" />
     <BuildDependency Project="bond/bond.vcxproj" />
   </Project>
+  <Project Path="testheaders/testheaders.vcxproj" Id="ff55b990-c37b-495b-8e2b-fa27940c19f4">
+    <BuildDependency Project="framework/framework.vcxproj" />
+    <BuildDependency Project="bond/bond.vcxproj" />
+  </Project>
   <Project Path="testlexer/testlexer.vcxproj" Id="848238c2-d932-4905-9a82-13a93edda04d">
     <BuildDependency Project="framework/framework.vcxproj" />
     <BuildDependency Project="bond/bond.vcxproj" />

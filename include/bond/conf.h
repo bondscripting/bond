@@ -5,8 +5,16 @@
 /// \brief Compile-time configuration of Bond.
 ///
 /// The configuration macros below can be overridden by defining them on the command line, or in a
-/// header named by the USER_BOND_CONFIG_HEADER macro, which conf.h includes before giving them
-/// their default values. Bond only supports little endian targets.
+/// header named by the BOND_USER_CONFIG_HEADER macro, which conf.h includes before giving them
+/// their default values. The older name USER_BOND_CONFIG_HEADER is still accepted. Bond only
+/// supports little endian targets.
+///
+/// BOND_RUNTIME_CHECKS_ENABLED and the BOND_USER_*_HEADER macros that replace the containers used
+/// by Bond change the code and the layout of Bond's classes, so the Bond library and all of the
+/// code that uses it must be compiled with the same values. With CMake, set them with the
+/// BOND_RUNTIME_CHECKS and BOND_USER_CONFIG_HEADER options, which apply them to every target that
+/// links Bond. BOND_CHECK_LIBRARY_CONFIGURATION() in bond/systems/configuration.h detects most
+/// mismatches at run time, and MSVC detects them when linking with a static Bond library.
 
 #include <cstddef>
 #include <new>
@@ -44,10 +52,31 @@
   #define BOND_LOCAL
 #endif
 
-#if defined(_MSC_VER)
-  #pragma warning(disable: 4251)
-  #pragma warning(disable: 4275)
+/// \def BOND_EXPORT_WARNINGS_PUSH
+/// \brief Begins a region of a Bond header in which the MSVC warnings C4251 and C4275 are disabled.
+///
+/// The warnings report that the members and base classes of an exported class are not exported
+/// themselves, which is harmless since an application must use the same C++ runtime library as a
+/// shared Bond library. BOND_EXPORT_WARNINGS_POP() ends the region and restores the warning state
+/// of the code that includes the header. Both expand to nothing unless Bond is built or used as a
+/// shared library with MSVC.
+
+/// \def BOND_EXPORT_WARNINGS_POP
+/// \brief Ends a region begun by BOND_EXPORT_WARNINGS_PUSH().
+
+#if defined(_MSC_VER) && (defined(BOND_SHARED) || defined(BOND_BUILD_SHARED))
+  #define BOND_EXPORT_WARNINGS_PUSH() __pragma(warning(push)) __pragma(warning(disable: 4251 4275))
+  #define BOND_EXPORT_WARNINGS_POP() __pragma(warning(pop))
+#else
+  #define BOND_EXPORT_WARNINGS_PUSH()
+  #define BOND_EXPORT_WARNINGS_POP()
 #endif
+
+/// \brief Implementation detail of BOND_STRINGIFY.
+#define BOND_STRINGIFY_DETAIL(x) #x
+
+/// \brief Expands the given macro argument and converts the result to a string literal.
+#define BOND_STRINGIFY(x) BOND_STRINGIFY_DETAIL(x)
 
 /// \def BOND_NOINLINE
 /// \brief Prevents the compiler from inlining a function, e.g. to keep rarely executed code out
@@ -72,8 +101,60 @@
   #define BOND_UNREACHABLE() do {} while (false)
 #endif
 
-#ifdef USER_BOND_CONFIG_HEADER
-#include USER_BOND_CONFIG_HEADER
+#if !defined(BOND_USER_CONFIG_HEADER) && defined(USER_BOND_CONFIG_HEADER)
+#define BOND_USER_CONFIG_HEADER USER_BOND_CONFIG_HEADER
+#endif
+
+#ifdef BOND_USER_CONFIG_HEADER
+#include BOND_USER_CONFIG_HEADER
+#endif
+
+// Accept the older USER_BOND_*_HEADER names of the replacement headers, which may also be defined
+// in the configuration header.
+#if !defined(BOND_USER_ALGORITHM_HEADER) && defined(USER_BOND_ALGORITHM_HEADER)
+#define BOND_USER_ALGORITHM_HEADER USER_BOND_ALGORITHM_HEADER
+#endif
+#if !defined(BOND_USER_ASSERT_HEADER) && defined(USER_BOND_ASSERT_HEADER)
+#define BOND_USER_ASSERT_HEADER USER_BOND_ASSERT_HEADER
+#endif
+#if !defined(BOND_USER_CMATH_HEADER) && defined(USER_BOND_CMATH_HEADER)
+#define BOND_USER_CMATH_HEADER USER_BOND_CMATH_HEADER
+#endif
+#if !defined(BOND_USER_CSTDIO_HEADER) && defined(USER_BOND_CSTDIO_HEADER)
+#define BOND_USER_CSTDIO_HEADER USER_BOND_CSTDIO_HEADER
+#endif
+#if !defined(BOND_USER_CSTDLIB_HEADER) && defined(USER_BOND_CSTDLIB_HEADER)
+#define BOND_USER_CSTDLIB_HEADER USER_BOND_CSTDLIB_HEADER
+#endif
+#if !defined(BOND_USER_ERROR_HEADER) && defined(USER_BOND_ERROR_HEADER)
+#define BOND_USER_ERROR_HEADER USER_BOND_ERROR_HEADER
+#endif
+#if !defined(BOND_USER_LIST_HEADER) && defined(USER_BOND_LIST_HEADER)
+#define BOND_USER_LIST_HEADER USER_BOND_LIST_HEADER
+#endif
+#if !defined(BOND_USER_MAP_HEADER) && defined(USER_BOND_MAP_HEADER)
+#define BOND_USER_MAP_HEADER USER_BOND_MAP_HEADER
+#endif
+#if !defined(BOND_USER_MEMORY_HEADER) && defined(USER_BOND_MEMORY_HEADER)
+#define BOND_USER_MEMORY_HEADER USER_BOND_MEMORY_HEADER
+#endif
+#if !defined(BOND_USER_STLALLOCATOR_HEADER) && defined(USER_BOND_STLALLOCATOR_HEADER)
+#define BOND_USER_STLALLOCATOR_HEADER USER_BOND_STLALLOCATOR_HEADER
+#endif
+#if !defined(BOND_USER_STRINGVIEW_HEADER) && defined(USER_BOND_STRINGVIEW_HEADER)
+#define BOND_USER_STRINGVIEW_HEADER USER_BOND_STRINGVIEW_HEADER
+#endif
+#if !defined(BOND_USER_TYPES_HEADER) && defined(USER_BOND_TYPES_HEADER)
+#define BOND_USER_TYPES_HEADER USER_BOND_TYPES_HEADER
+#endif
+#if !defined(BOND_USER_TYPETRAITS_HEADER) && defined(USER_BOND_TYPETRAITS_HEADER)
+#define BOND_USER_TYPETRAITS_HEADER USER_BOND_TYPETRAITS_HEADER
+#endif
+#if !defined(BOND_USER_UTILITY_HEADER) && defined(USER_BOND_UTILITY_HEADER)
+#define BOND_USER_UTILITY_HEADER USER_BOND_UTILITY_HEADER
+#endif
+#if !defined(BOND_USER_VECTOR_HEADER) && defined(USER_BOND_VECTOR_HEADER)
+#define BOND_USER_VECTOR_HEADER USER_BOND_VECTOR_HEADER
 #endif
 
 #ifndef BOND_RUNTIME_CHECKS_ENABLED
@@ -87,6 +168,21 @@
 /// \brief Whether the BOND_ASSERT* macros are enabled. Defaults to 1.
 /// \sa assert
 #define BOND_ASSERTS_ENABLED 1
+#endif
+
+// Make the MSVC linker fail with error LNK2038 if object files compiled with different values of
+// the settings that must match are linked together, as when an application is linked with a
+// static Bond library. The values of undefined replacement header macros are their own names.
+// BOND_ASSERTS_ENABLED is not checked, since a mismatch only changes which asserts run.
+#if defined(_MSC_VER)
+  #pragma detect_mismatch("bond_runtime_checks_enabled", BOND_STRINGIFY(BOND_RUNTIME_CHECKS_ENABLED))
+  #pragma detect_mismatch("bond_user_list_header", BOND_STRINGIFY(BOND_USER_LIST_HEADER))
+  #pragma detect_mismatch("bond_user_map_header", BOND_STRINGIFY(BOND_USER_MAP_HEADER))
+  #pragma detect_mismatch("bond_user_memory_header", BOND_STRINGIFY(BOND_USER_MEMORY_HEADER))
+  #pragma detect_mismatch("bond_user_stlallocator_header", BOND_STRINGIFY(BOND_USER_STLALLOCATOR_HEADER))
+  #pragma detect_mismatch("bond_user_stringview_header", BOND_STRINGIFY(BOND_USER_STRINGVIEW_HEADER))
+  #pragma detect_mismatch("bond_user_types_header", BOND_STRINGIFY(BOND_USER_TYPES_HEADER))
+  #pragma detect_mismatch("bond_user_vector_header", BOND_STRINGIFY(BOND_USER_VECTOR_HEADER))
 #endif
 
 // Bond only supports little endian targets. C++17 has no standard way to detect the byte order at

@@ -11,6 +11,7 @@
 #include "bond/systems/math.h"
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 #if defined(_WIN32)
 #include <wchar.h>
@@ -369,6 +370,55 @@ DEFINE_TEST(MathAndConstants)
 }
 
 
+// An Allocator that reports every failure by returning null, which the Allocator contract permits.
+class NullAllocator: public Bond::Allocator
+{
+public:
+	virtual void *Allocate(size_t) override { return nullptr; }
+	virtual void *AllocateAligned(size_t, size_t) override { return nullptr; }
+	virtual void Free(void *) override {}
+	virtual void FreeAligned(void *) override {}
+};
+
+
+template <typename Function>
+bool ThrowsBadAlloc(Function function)
+{
+	try
+	{
+		function();
+	}
+	catch (const std::bad_alloc &)
+	{
+		return true;
+	}
+	return false;
+}
+
+
+DEFINE_TEST(AllocationFailures)
+{
+	// The typed helpers convert a null allocation to std::bad_alloc, so that callers such as
+	// AllocObject never construct an object at a null address.
+	NullAllocator nullAllocator;
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.Alloc<int32_t>(); }), "Alloc did not throw for a null allocation.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.Alloc<int32_t>(4); }), "Alloc did not throw for a null array allocation.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.AllocAligned<int32_t>(16); }), "AllocAligned did not throw for a null allocation.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.AllocAligned<int32_t>(4, 16); }), "AllocAligned did not throw for a null array allocation.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.AllocObject<int32_t>(7); }), "AllocObject did not throw for a null allocation.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { nullAllocator.AllocOwnedAlignedObject<int32_t>(16, 7); }), "AllocOwnedAlignedObject did not throw for a null allocation.");
+	ASSERT_MESSAGE(nullAllocator.Alloc<int32_t>(0) == nullptr, "An empty allocation did not return null.");
+
+	// Array sizes and the padding of aligned allocations must not overflow into small allocations.
+	Bond::DefaultAllocator allocator;
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.Alloc<uint64_t>((Bond::BOND_SIZE_MAX / 4) + 1); }), "Alloc did not throw for an overflowing array size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocAligned<uint64_t>((Bond::BOND_SIZE_MAX / 4) + 1, 16); }), "AllocAligned did not throw for an overflowing array size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocateAligned(Bond::BOND_SIZE_MAX - 8, 64); }), "AllocateAligned did not throw for an overflowing padded size.");
+	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocateAligned(16, (size_t(1) << 31) + 1); }), "AllocateAligned did not throw for an excessive alignment.");
+	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations.", allocator.GetNumAllocations());
+}
+
+
 #define TEST_ITEMS                              \
   TEST_ITEM(NormalizePath)                      \
   TEST_ITEM(IsAbsolutePath)                     \
@@ -378,5 +428,6 @@ DEFINE_TEST(MathAndConstants)
   TEST_ITEM(StdioStreamFactoryLongPath)         \
   TEST_ITEM(MemoryStreams)                      \
   TEST_ITEM(MathAndConstants)                   \
+  TEST_ITEM(AllocationFailures)                 \
 
 RUN_TESTS(Util, TEST_ITEMS)

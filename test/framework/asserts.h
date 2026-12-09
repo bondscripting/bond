@@ -64,7 +64,7 @@ void AssertThrowsBondException(
 	}
 	catch (const Bond::Exception &e)
 	{
-		const char *message = e.GetMessage();
+		const char *message = e.GetMessageText();
 		Assert((expectedPrefix == nullptr) || (strncmp(message, expectedPrefix, strlen(expectedPrefix)) == 0),
 			assertFile, assertLine, "Expected an exception starting with \"%s\", but was \"%s\".",
 			(expectedPrefix != nullptr) ? expectedPrefix : "", message);
