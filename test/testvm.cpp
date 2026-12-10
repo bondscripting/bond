@@ -172,7 +172,7 @@ DEFINE_VM_TEST(MemoryOperations, "scripts/vm_MemoryOperations.bond")
 	ASSERT_FORMAT(longs[1] == longs[3], "Expected %" BOND_PRId64 ", but was %" BOND_PRId64 ".", longs[1], longs[3]);
 	ASSERT_MESSAGE((longs[0] == 0) && (longs[2] == 0) && (longs[4] == 0), "Memory stomp by Load64Store64() detected.");
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Loadfp", int32_t(-567), int32_t(-567));
+	VALIDATE_FUNCTION_CALL(int32_t, "LeaFp", int32_t(-567), int32_t(-567));
 }
 
 
@@ -559,28 +559,28 @@ DEFINE_VM_TEST(ComparisonOperators, "scripts/vm_ComparisonOperators.bond")
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpeqd", int32_t(0), 0.0, 1.0);
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpeqd", int32_t(0), 5.67e27, 5.68e27);
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqi", int32_t(0), int32_t(0), int32_t(0));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqi", int32_t(0), int32_t(-1), int32_t(-1));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqi", int32_t(1), int32_t(0), int32_t(1));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqi", int32_t(1), int32_t(8382), int32_t(2398));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnei", int32_t(0), int32_t(0), int32_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnei", int32_t(0), int32_t(-1), int32_t(-1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnei", int32_t(1), int32_t(0), int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnei", int32_t(1), int32_t(8382), int32_t(2398));
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneql", int32_t(0), int64_t(0), int64_t(0));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneql", int32_t(0), int64_t(-1), int64_t(-1));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneql", int32_t(0), int64_t(8382) << 31, int64_t(8382) << 31);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneql", int32_t(1), int64_t(0), int64_t(1));
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneql", int32_t(1), int64_t(8382) << 31, int64_t(2398) << 31);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnel", int32_t(0), int64_t(0), int64_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnel", int32_t(0), int64_t(-1), int64_t(-1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnel", int32_t(0), int64_t(8382) << 31, int64_t(8382) << 31);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnel", int32_t(1), int64_t(0), int64_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnel", int32_t(1), int64_t(8382) << 31, int64_t(2398) << 31);
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(0), 0.0f, 0.0f);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(0), -1.0f, -1.0f);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(0), 5.67e27f, 5.67e27f);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(1), 0.0f, 1.0f);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(1), 5.67e27f, 5.68e27f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(0), 0.0f, 0.0f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(0), -1.0f, -1.0f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(0), 5.67e27f, 5.67e27f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(1), 0.0f, 1.0f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(1), 5.67e27f, 5.68e27f);
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(0), 0.0, 0.0);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(0), -1.0, -1.0);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(0), 5.67e27, 5.67e27);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(1), 0.0, 1.0);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(1), 5.67e27, 5.68e27);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(0), 0.0, 0.0);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(0), -1.0, -1.0);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(0), 5.67e27, 5.67e27);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(1), 0.0, 1.0);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(1), 5.67e27, 5.68e27);
 
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmplti", int32_t(0), int32_t(0), int32_t(0));
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmplti", int32_t(1), int32_t(0), int32_t(1));
@@ -737,12 +737,12 @@ DEFINE_VM_TEST(ComparisonOperators, "scripts/vm_ComparisonOperators.bond")
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpeqd", int32_t(0), 1.0, NAN_D);
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpeqd", int32_t(0), NAN_D, NAN_D);
 
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(1), NAN_F, 1.0f);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(1), 1.0f, NAN_F);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqf", int32_t(1), NAN_F, NAN_F);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(1), NAN_D, 1.0);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(1), 1.0, NAN_D);
-	VALIDATE_FUNCTION_CALL(int32_t, "Cmpneqd", int32_t(1), NAN_D, NAN_D);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(1), NAN_F, 1.0f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(1), 1.0f, NAN_F);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpnef", int32_t(1), NAN_F, NAN_F);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(1), NAN_D, 1.0);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(1), 1.0, NAN_D);
+	VALIDATE_FUNCTION_CALL(int32_t, "Cmpned", int32_t(1), NAN_D, NAN_D);
 
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpltf", int32_t(0), NAN_F, 1.0f);
 	VALIDATE_FUNCTION_CALL(int32_t, "Cmpltf", int32_t(0), 1.0f, NAN_F);
@@ -775,8 +775,8 @@ DEFINE_VM_TEST(ComparisonOperators, "scripts/vm_ComparisonOperators.bond")
 	// The same comparisons, folded by the compiler rather than evaluated by the VM.
 	VALIDATE_FUNCTION_CALL(int32_t, "CmpeqConstNaNf", int32_t(0));
 	VALIDATE_FUNCTION_CALL(int32_t, "CmpeqConstNaNd", int32_t(0));
-	VALIDATE_FUNCTION_CALL(int32_t, "CmpneqConstNaNf", int32_t(1));
-	VALIDATE_FUNCTION_CALL(int32_t, "CmpneqConstNaNd", int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "CmpneConstNaNf", int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "CmpneConstNaNd", int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "CmpltConstNaNf", int32_t(0));
 	VALIDATE_FUNCTION_CALL(int32_t, "CmpltConstNaNd", int32_t(0));
 	VALIDATE_FUNCTION_CALL(int32_t, "CmpleConstNaNf", int32_t(0));

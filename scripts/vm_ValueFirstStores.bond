@@ -482,7 +482,7 @@ int NoFusion(bool c, int v)
 }
 
 
-// A local beyond the 16-bit frame offset range is written with ext loadfp after the value.
+// A local beyond the 16-bit frame offset range is written with ext lea_fp after the value.
 int FarLocals(int v)
 {
 	char[40000] pad = {};

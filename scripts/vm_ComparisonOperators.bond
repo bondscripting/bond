@@ -18,22 +18,22 @@ bool Cmpeqd(double a, double b)
 	return a == b;
 }
 
-bool Cmpneqi(int a, int b)
+bool Cmpnei(int a, int b)
 {
 	return a != b;
 }
 
-bool Cmpneql(long a, long b)
+bool Cmpnel(long a, long b)
 {
 	return a != b;
 }
 
-bool Cmpneqf(float a, float b)
+bool Cmpnef(float a, float b)
 {
 	return a != b;
 }
 
-bool Cmpneqd(double a, double b)
+bool Cmpned(double a, double b)
 {
 	return a != b;
 }
@@ -168,12 +168,12 @@ bool CmpeqConstNaNd()
 	return (0.0 / 0.0) == 1.0;
 }
 
-bool CmpneqConstNaNf()
+bool CmpneConstNaNf()
 {
 	return (0.0f / 0.0f) != 1.0f;
 }
 
-bool CmpneqConstNaNd()
+bool CmpneConstNaNd()
 {
 	return (0.0 / 0.0) != 1.0;
 }

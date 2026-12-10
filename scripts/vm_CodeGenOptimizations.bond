@@ -747,7 +747,7 @@ int AssignCallResult()
 }
 
 
-// Constant offsets that fit in 16 bits are added to a pointer with ptraddc. Larger ones push a
+// Constant offsets that fit in 16 bits are added to a pointer with ptradd. Larger ones push a
 // constant and add it.
 
 struct Fields

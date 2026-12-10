@@ -146,13 +146,13 @@ operands from the loaded bytecode without conversion.
 
 ### Far operands
 
-`loadfp`, the branches, and the memory instructions `loadmem`, `memcopy`, `memzero` and
+`lea_fp`, the branches, and the memory instructions `loadmem`, `memcopy`, `memzero` and
 `returnmem` encode their operand as a 16-bit immediate. When the operand doesn't fit in 16 bits (a
 frame over 32 KB, a branch over more than 32 KB of code, or a size over 65535 bytes), the compiler
 emits an [`ext`](#ext) instruction instead, whose entry in the function's extended instruction
 table holds the instruction and its full 32-bit operand. `ext` is 3 bytes long, like the
 instructions it replaces. The frame push and pop instructions have no far form; see
-[`loadfp`](#loadfp).
+[`lea_fp`](#lea_fp).
 
 ### Stack notation
 
@@ -193,8 +193,9 @@ A mnemonic is built from up to three parts:
 mnemonic := operation [type] ["_" variant]
 ```
 
-- **Operation**: what the instruction does, such as `const`, `load`, `store`, `push`, `inc`,
-  `add`, `cmplt` or `iflt`. Relations are written `eq`, `ne`, `lt`, `le`, `gt` and `ge`, and truth
+- **Operation**: what the instruction does, such as `const`, `lea`, `load`, `store`, `push`, `inc`,
+  `add`, `cmplt` or `iflt`. `lea` pushes an address without reading memory, and `load` reads the
+  memory at an address. Relations are written `eq`, `ne`, `lt`, `le`, `gt` and `ge`, and truth
   tests `z` and `nz`. Conversions name both types instead, source first: `itoc`, `uitoul`, `dtof`.
 - **Type**: what the operands are. It is one of two kinds:
 
@@ -207,7 +208,7 @@ mnemonic := operation [type] ["_" variant]
   signedness doesn't change the result (`addi`, `inci`, `cmpeqi`). `ui` and `ul` appear only where
   it does (`divui`, `cmpltui`, `rshui`). A read of a `c` or `s` width sign-extends and a read of a
   `uc` or `us` width zero-extends. A write of a `c` or `s` width truncates, so it has no unsigned
-  form. An instruction that has only one form has no type (`dup`, `not`, `ptrdiff`, `goto`).
+  form. An instruction that has only one form has no type (`dup`, `not`, `ptradd`, `ptrdiff`, `goto`).
 - **Variant**: an operand built into the opcode, or the addressing form of a memory access,
   written after an underscore:
 
@@ -215,6 +216,7 @@ mnemonic := operation [type] ["_" variant]
   |---|---|---|
   | `p0`–`p3`, `l0`–`l3` | a built-in parameter or local slot | `push32_p0`, `pop64_l2` |
   | `n1`, `0`, `1`, `2`, `4`, `8` | a built-in constant | `consti_n1`, `constd_1` |
+  | `fp`, `g`, `str` | the address of a frame location, a global data entry or a string constant | `lea_fp`, `lea_g`, `lea_str` |
   | `o` | memory at the address on the stack plus a constant offset | `load32_o`, `store64_o` |
   | `x` | memory at the address on the stack plus an `int` index times a scale | `load32_x`, `storec_x` |
   | `ind` | memory at an address held in the frame plus a constant offset | `load64_ind`, `store32_ind` |
@@ -225,13 +227,6 @@ mnemonic := operation [type] ["_" variant]
 
 Because the variant follows an underscore, it never runs into a type suffix. The indirect form of
 `inci` is `inci_ind`, not `inciind` or `inc32ind`.
-
-A few older mnemonics don't follow the scheme:
-
-- In `ptraddc`, the `c` means a constant operand, not `char`.
-- `cmpneqi`, `cmpneql`, `cmpneqf` and `cmpneqd` spell the relation `neq`, while every branch
-  spells it `ne` (`ifnei`).
-- `loadfp`, `loadea` and `loadstr` push an address, while every other `load` reads memory.
 
 ---
 
@@ -341,14 +336,14 @@ Push a small built-in floating point constant.
 
 ### 3.2 Addresses
 
-<a id="loadfp"></a>
-#### `loadfp`
+<a id="lea_fp"></a>
+#### `lea_fp`
 
 Push the address of a parameter or local.
 
 | | |
 |---|---|
-| **Format** | `loadfp offset:short` |
+| **Format** | `lea_fp offset:short` |
 | **Operands** | `offset`: signed byte offset from `fp`. |
 | **Stack** | `... → ..., address` |
 
@@ -356,22 +351,22 @@ Pushes `fp + offset`. A negative offset addresses a parameter and a non-negative
 local. The compiler uses it to take the address of a variable, to access struct parameters and
 locals, and to pass the address of a return buffer to a function that returns a struct.
 
-`loadfp` is the only frame instruction that can be executed by [`ext`](#ext) with a 32-bit offset.
+`lea_fp` is the only frame instruction that can be executed by [`ext`](#ext) with a 32-bit offset.
 The compiler also uses it to read and write a variable whose offset doesn't fit in 16 bits: an
-`ext` `loadfp` followed by a [load](#load), and for a write, the value, an `ext` `loadfp` and a
-[store](#store). A compound assignment or increment of such a variable emits the `ext` `loadfp`
+`ext` `lea_fp` followed by a [load](#load), and for a write, the value, an `ext` `lea_fp` and a
+[store](#store). A compound assignment or increment of such a variable emits the `ext` `lea_fp`
 once for the read and once for the write.
 
 ---
 
-<a id="loadea"></a>
-#### `loadea`
+<a id="lea_g"></a>
+#### `lea_g`
 
 Push the address of a global data entry.
 
 | | |
 |---|---|
-| **Format** | `loadea name:name index` |
+| **Format** | `lea_g name:name index` |
 | **Operands** | `name`: the global variable or constant. In the CBO file it is an index into the qualified name table. The loader replaces it with the index of the data entry in the `CodeSegment`. |
 | **Stack** | `... → ..., address` |
 
@@ -379,14 +374,14 @@ Loading fails with an error if the name can't be resolved to a data entry.
 
 ---
 
-<a id="loadstr"></a>
-#### `loadstr`
+<a id="lea_str"></a>
+#### `lea_str`
 
 Push the address of a string constant.
 
 | | |
 |---|---|
-| **Format** | `loadstr index:string index` |
+| **Format** | `lea_str index:string index` |
 | **Operands** | `index`: index of the string in the string table. |
 | **Stack** | `... → ..., address` |
 
@@ -432,10 +427,10 @@ Add a constant byte offset to an address, then replace it with the value stored 
 | **Operands** | `offset`: signed 16-bit byte offset. |
 | **Stack** | `..., address → ..., value` |
 
-`load32_o offset` is equivalent to `ptraddc offset; load32`, and `load64_o offset` to
-`ptraddc offset; load64`. The addition wraps like [`ptraddc`](#ptraddc). The compiler uses them to
+`load32_o offset` is equivalent to `ptradd offset; load32`, and `load64_o offset` to
+`ptradd offset; load64`. The addition wraps like [`ptradd`](#ptradd). The compiler uses them to
 read 32-bit and 64-bit fields, constant array elements and pointers at a nonzero offset that fits
-in 16 bits. Smaller types and larger offsets keep `ptraddc`. A compound assignment or increment
+in 16 bits. Smaller types and larger offsets keep `ptradd`. A compound assignment or increment
 duplicates the base address and pairs `load32_o`/`load64_o` with
 [`store32_o`/`store64_o`](#storeo) at the same offset (see the example there). When the address was
 just pushed from the frame, the compiler uses [`load32_ind`/`load64_ind`](#loadind) instead.
@@ -457,11 +452,11 @@ at a constant byte offset from it.
 `load32_ind frameOffset, offset` is equivalent to pushing the address at `fp + frameOffset` with
 `push32` or `push64` (whichever has the pointer's width), then `load32_o offset`, or `load32` when
 `offset` is 0. `load64_ind` is the same with `load64_o` or `load64`. The address is read at the
-native pointer width, and the offset is added as by [`ptraddc`](#ptraddc).
+native pointer width, and the offset is added as by [`ptradd`](#ptradd).
 
 The compiler uses them for a 32-bit or 64-bit value read through a pointer parameter or local, or
 through `this`: `p->x`, `*p` and `p[k]` with a constant `k`. The frame offset must fit in 16 bits,
-so a pointer local beyond 32 KB is read with an `ext loadfp` and a load instead. Narrow values and
+so a pointer local beyond 32 KB is read with an `ext lea_fp` and a load instead. Narrow values and
 structs keep the separate instructions. A compound assignment or an increment reads the value with
 `load32_ind`/`load64_ind` and writes it back with [`store32_ind`/`store64_ind`](#storeind), which
 read the address again, unless [`inci_ind`/`incl_ind`](#inci-incl-ind) apply. The push and the load
@@ -497,10 +492,10 @@ have the same forms, [`storec_x`, `store32_x` and `store64_x`](#storex).
 
 ```
 // char F(int i) { char[8] a = {}; return a[i]; }
-     0: loadfp      0
+     0: lea_fp      0
      3: memzero     8
      6: push32_p0
-     7: loadfp      0
+     7: lea_fp      0
     10: loadc_x     1
     13: return32
 ```
@@ -605,9 +600,9 @@ Store a value at a constant byte offset from an address.
 | **Operands** | `offset`: signed 16-bit byte offset. |
 | **Stack** | `..., value, address → ...` |
 
-Stores the value at `address + offset`. The addition wraps like [`ptraddc`](#ptraddc).
-`store32_o offset` is equivalent to `ptraddc offset; store32`, and `store64_o offset` to
-`ptraddc offset; store64`. The compiler uses them for 32-bit and 64-bit fields, constant array
+Stores the value at `address + offset`. The addition wraps like [`ptradd`](#ptradd).
+`store32_o offset` is equivalent to `ptradd offset; store32`, and `store64_o offset` to
+`ptradd offset; store64`. The compiler uses them for 32-bit and 64-bit fields, constant array
 elements and pointers at a nonzero offset that fits in 16 bits. When the address was just pushed
 from the frame, the compiler uses [`store32_ind`/`store64_ind`](#storeind) instead.
 
@@ -645,7 +640,7 @@ constant byte offset from it.
 `push32` or `push64` (whichever has the pointer's width), then `store32_o offset`, or `store32` when
 `offset` is 0. `store64_ind` is the same with `store64_o` or `store64`. The address is read at the
 native pointer width, after the value was computed, and the offset is added as by
-[`ptraddc`](#ptraddc). They are the store counterparts of [`load32_ind`/`load64_ind`](#loadind).
+[`ptradd`](#ptradd). They are the store counterparts of [`load32_ind`/`load64_ind`](#loadind).
 
 The compiler uses them for a 32-bit or 64-bit value written through a pointer parameter or local,
 or through `this`: `p->x = e`, `*p = e` and `p[k] = e` with a constant `k`. A compound assignment
@@ -687,11 +682,11 @@ element is stored with [`storec_indx`, `store32_indx` or `store64_indx`](#storei
 
 ```
 // void F(int i) { char[8] a = {}; a[i] = cast<char>(1); }
-     0: loadfp      0
+     0: lea_fp      0
      3: memzero     8
      6: consti_1
      7: push32_p0
-     8: loadfp      0
+     8: lea_fp      0
     11: storec_x    1
     14: return
 ```
@@ -731,8 +726,8 @@ pointer width, after the value and the index were computed, and the index is sig
 ### 3.5 Pushing frame values
 
 These instructions read a parameter or local directly from the frame and push it. They combine
-[`loadfp`](#loadfp) and a [load](#load) into a single instruction. There are no far forms: a
-variable whose offset doesn't fit in 16 bits is read with an [`ext`](#ext) `loadfp` and a load.
+[`lea_fp`](#lea_fp) and a [load](#load) into a single instruction. There are no far forms: a
+variable whose offset doesn't fit in 16 bits is read with an [`ext`](#ext) `lea_fp` and a load.
 
 <a id="push-narrow"></a>
 #### `pushc`, `pushuc`, `pushs`, `pushus`
@@ -1020,14 +1015,14 @@ Some conversions need no instruction:
 
 ### 3.10 Pointer arithmetic
 
-<a id="ptraddc"></a>
-#### `ptraddc`
+<a id="ptradd"></a>
+#### `ptradd`
 
 Offset an address by a constant number of bytes.
 
 | | |
 |---|---|
-| **Format** | `ptraddc offset:short` |
+| **Format** | `ptradd offset:short` |
 | **Operands** | `offset`: the signed byte offset. |
 | **Stack** | `..., address → ..., address` |
 
@@ -1135,7 +1130,7 @@ without touching the operand stack.
 | **Stack** | `... → ...` |
 
 The address at `fp + frameOffset` is read at the native pointer width, and `offset` is added to it
-as by [`ptraddc`](#ptraddc). `inci_ind` then adds the sign-extended `delta` to the 32-bit integer
+as by [`ptradd`](#ptradd). `inci_ind` then adds the sign-extended `delta` to the 32-bit integer
 at the resulting address, and `incl_ind` adds it to the 64-bit integer there. Both wrap modulo 2³²
 or 2⁶⁴, and both write exactly 4 or 8 bytes. They are [`inci`/`incl`](#inci-incl) one level of
 indirection further.
@@ -1294,7 +1289,7 @@ emitting `not`.
 ### 3.15 Comparisons
 
 <a id="cmp"></a>
-#### `cmpeq*`, `cmpneq*`, `cmplt*`, `cmple*`, `cmpgt*`, `cmpge*`
+#### `cmpeq*`, `cmpne*`, `cmplt*`, `cmple*`, `cmpgt*`, `cmpge*`
 
 Compare the top two stack values.
 
@@ -1308,7 +1303,7 @@ Pushes 1 if `value1 <op> value2` holds, and 0 otherwise.
 | Comparison | `int` | `uint` | `long` | `ulong` | `float` | `double` |
 |---|---|---|---|---|---|---|
 | `value1 == value2` | `cmpeqi` | `cmpeqi` | `cmpeql` | `cmpeql` | `cmpeqf` | `cmpeqd` |
-| `value1 != value2` | `cmpneqi` | `cmpneqi` | `cmpneql` | `cmpneql` | `cmpneqf` | `cmpneqd` |
+| `value1 != value2` | `cmpnei` | `cmpnei` | `cmpnel` | `cmpnel` | `cmpnef` | `cmpned` |
 | `value1 < value2` | `cmplti` | `cmpltui` | `cmpltl` | `cmpltul` | `cmpltf` | `cmpltd` |
 | `value1 <= value2` | `cmplei` | `cmpleui` | `cmplel` | `cmpleul` | `cmplef` | `cmpled` |
 | `value1 > value2` | `cmpgti` | `cmpgtui` | `cmpgtl` | `cmpgtul` | `cmpgtf` | `cmpgtd` |
@@ -1316,7 +1311,7 @@ Pushes 1 if `value1 <op> value2` holds, and 0 otherwise.
 
 Equality doesn't depend on signedness, so there are no unsigned equality opcodes. Floating point
 comparisons follow IEEE 754. If either operand is NaN, every comparison yields 0 except
-`cmpneqf`/`cmpneqd`, which yield 1.
+`cmpnef`/`cmpned`, which yield 1.
 
 ---
 
@@ -1331,7 +1326,7 @@ Test a 64-bit value against zero.
 | **Stack** | `..., value64 → ..., int` |
 
 Replaces the value with 1 if it is non-zero, and with 0 otherwise. It is equivalent to
-`constl_0; cmpneql`. The compiler uses it for a long, ulong or 64-bit pointer compared with zero
+`constl_0; cmpnel`. The compiler uses it for a long, ulong or 64-bit pointer compared with zero
 when the result is used as a value, for example `return p != null;`. As the condition of a branch,
 the same comparison compiles to [`ifzl`/`ifnzl`](#ifzl-ifnzl) instead.
 
@@ -1595,7 +1590,7 @@ Call a function.
    occupies `ceil(size / 8)` slots. Struct arguments are pushed with [`loadmem`](#loadmem).
 2. For a member function, the `this` pointer.
 3. For a function that returns a struct, the address of a caller-allocated buffer for the return
-   value, usually obtained with [`loadfp`](#loadfp).
+   value, usually obtained with [`lea_fp`](#lea_fp).
 
 The callee's frame pointer is placed directly above the arguments, so they become its parameters
 in place: argument 0 at `fp − 8`, and so on (`this` at `fp − 8` and argument 0 at `fp − 16` for a
@@ -1618,13 +1613,13 @@ the same.
      7: return32
 
 // int CallBig() { Big b = {}; b = MakeBig(5); return b.x[0]; }   (Big is 24 bytes)
-     0: loadfp      0
+     0: lea_fp      0
      3: memzero     24         // b = {}
      6: constc      5          // argument 0
-     8: loadfp      24         // return buffer: a temporary local
+     8: lea_fp      24         // return buffer: a temporary local
     11: invoke      MakeBig    // pops the argument and the buffer address
-    14: loadfp      24         // source: the temporary
-    17: loadfp      0          // destination: local b
+    14: lea_fp      24         // source: the temporary
+    17: lea_fp      0          // destination: local b
     20: memcopy     24         // b = temporary
     23: push32_l0
     24: return32
@@ -1710,11 +1705,11 @@ Copies `size` bytes from `address` to the return buffer supplied by the caller (
 
 ```
 // Big MakeBig(int v) { Big b = {}; b.x[0] = v; return b; }
-     0: loadfp      0
+     0: lea_fp      0
      3: memzero     24
      6: push32_p0
      7: pop32_l0
-     8: loadfp      0
+     8: lea_fp      0
     11: returnmem   24
 ```
 
@@ -1743,7 +1738,7 @@ instruction's normal 16-bit operand. It is how the compiler encodes an operand t
   [`nbrnz`](#nbrz-nbrnz) and [`goto`](#goto)) whose target is more than 32 KB away. The offset is
   relative to the end of the `ext` instruction, exactly as for the short branch, which `ext`
   replaces byte for byte.
-- [`loadfp`](#loadfp) with a frame offset outside the 16-bit range.
+- [`lea_fp`](#lea_fp) with a frame offset outside the 16-bit range.
 - [`loadmem`](#loadmem), [`memcopy`](#memcopy), [`memzero`](#memzero) and
   [`returnmem`](#returnmem) with a size over 65535 bytes. The operand is the size, read as an
   unsigned 32-bit value.
@@ -1758,7 +1753,7 @@ share one.
 // int F(int a) { char[40000] pad = {}; int x = a; return x; }
      ...
      6: push32_p0
-     7: ext         loadfp 40000   // push fp + 40000, the address of x
+     7: ext         lea_fp 40000   // push fp + 40000, the address of x
     10: store32
 ```
 
@@ -1801,9 +1796,9 @@ described in the instruction's entry. Values 228 to 255 are unassigned.
 | 22 | 0x16 | `constd_0` | — | 1 | +1 |
 | 23 | 0x17 | `constd_1` | — | 1 | +1 |
 | 24 | 0x18 | `constd_2` | — | 1 | +1 |
-| 25 | 0x19 | `loadfp` | short | 3 | +1 |
-| 26 | 0x1A | `loadea` | name index | 3 | +1 |
-| 27 | 0x1B | `loadstr` | string index | 3 | +1 |
+| 25 | 0x19 | `lea_fp` | short | 3 | +1 |
+| 26 | 0x1A | `lea_g` | name index | 3 | +1 |
+| 27 | 0x1B | `lea_str` | string index | 3 | +1 |
 | 28 | 0x1C | `loadc` | — | 1 | 0 |
 | 29 | 0x1D | `loaduc` | — | 1 | 0 |
 | 30 | 0x1E | `loads` | — | 1 | 0 |
@@ -1900,7 +1895,7 @@ described in the instruction's entry. Values 228 to 255 are unassigned.
 | 121 | 0x79 | `dtol` | — | 1 | 0 |
 | 122 | 0x7A | `dtoul` | — | 1 | 0 |
 | 123 | 0x7B | `dtof` | — | 1 | 0 |
-| 124 | 0x7C | `ptraddc` | short | 3 | 0 |
+| 124 | 0x7C | `ptradd` | short | 3 | 0 |
 | 125 | 0x7D | `ptroffi` | short | 3 | −1 |
 | 126 | 0x7E | `ptroffl` | short | 3 | −1 |
 | 127 | 0x7F | `ptrdiff` | short | 3 | −1 |
@@ -1952,10 +1947,10 @@ described in the instruction's entry. Values 228 to 255 are unassigned.
 | 173 | 0xAD | `cmpeql` | — | 1 | −1 |
 | 174 | 0xAE | `cmpeqf` | — | 1 | −1 |
 | 175 | 0xAF | `cmpeqd` | — | 1 | −1 |
-| 176 | 0xB0 | `cmpneqi` | — | 1 | −1 |
-| 177 | 0xB1 | `cmpneql` | — | 1 | −1 |
-| 178 | 0xB2 | `cmpneqf` | — | 1 | −1 |
-| 179 | 0xB3 | `cmpneqd` | — | 1 | −1 |
+| 176 | 0xB0 | `cmpnei` | — | 1 | −1 |
+| 177 | 0xB1 | `cmpnel` | — | 1 | −1 |
+| 178 | 0xB2 | `cmpnef` | — | 1 | −1 |
+| 179 | 0xB3 | `cmpned` | — | 1 | −1 |
 | 180 | 0xB4 | `cmplti` | — | 1 | −1 |
 | 181 | 0xB5 | `cmpltui` | — | 1 | −1 |
 | 182 | 0xB6 | `cmpltl` | — | 1 | −1 |

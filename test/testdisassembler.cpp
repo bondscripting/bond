@@ -483,9 +483,9 @@ DEFINE_TEST(GotoToReturn)
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"struct Pair { int a; int b; };"
 		"Pair F(bool c, Pair a, Pair b) { return c ? a : b; }",
-		"     6: loadfp      -16\n"
+		"     6: lea_fp      -16\n"
 		"     9: returnmem   8\n"
-		"    12: loadfp      -24\n"
+		"    12: lea_fp      -24\n"
 		"    15: returnmem   8\n");
 }
 
@@ -577,22 +577,22 @@ DEFINE_TEST(TruthTestAgainstZero)
 
 	ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 		"int F(int *p) { if (p != null) { return 1; } return 2; }",
-		"cmpneqi",
+		"cmpnei",
 		Bond::POINTER_32BIT);
 
 	// The comparison remains where the result is used as a value, for floating point operands, and
 	// for comparisons against true. Longs and 64-bit pointers are covered by WideTruthTest.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"bool F(int x, bool y) { bool b = (x != 0) || y; return b; }",
-		"cmpneqi");
+		"cmpnei");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"bool F(int x) { return x != 0; }",
-		"cmpneqi");
+		"cmpnei");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(float f) { if (f != 0.0f) { return 1; } return 2; }",
-		"cmpneqf");
+		"cmpnef");
 
 	// A comparison against true is kept, fused into its branch.
 	ASSERT_DISASSEMBLY_CONTAINS(
@@ -713,15 +713,15 @@ DEFINE_TEST(WideTruthTest)
 	// No other comparison is affected.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(long l) { if (l != 1l) { return 1; } return 2; }",
-		"cmpneql");
+		"cmpnel");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(double d) { if (d != 0.0) { return 1; } return 2; }",
-		"cmpneqd");
+		"cmpned");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(float f) { return (f != 0.0f) ? 1 : 2; }",
-		"cmpneqf");
+		"cmpnef");
 
 	ASSERT_DISASSEMBLY_NOT_CONTAINS(
 		"int F(int x) { if (x != 0) { return 1; } return 2; }",
@@ -866,7 +866,7 @@ DEFINE_TEST(ReturnValueElision)
 		"\tframe pointer alignment: 8\n"
 		"\tcode size: 9\n"
 		"     0: consti_1    \n"
-		"     1: loadfp      0\n"
+		"     1: lea_fp      0\n"
 		"     4: invoke      M\n"
 		"     7: push32_l0   \n"
 		"     8: return32    \n");
@@ -887,7 +887,7 @@ DEFINE_TEST(ReturnValueElision)
 }
 
 
-// A constant offset that fits in 16 bits is added to a pointer with a single ptraddc. Larger offsets
+// A constant offset that fits in 16 bits is added to a pointer with a single ptradd. Larger offsets
 // push a constant and add it.
 DEFINE_TEST(PointerAddConstant)
 {
@@ -899,13 +899,13 @@ DEFINE_TEST(PointerAddConstant)
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"struct S { int a; short b; };"
 			"int F(S *p) { return p->b; }",
-			"     1: ptraddc     4\n"
+			"     1: ptradd      4\n"
 			"     4: loads       \n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"struct S { int a; short b; int Get() const { return b; } };",
-			"     1: ptraddc     4\n"
+			"     1: ptradd      4\n"
 			"     4: loads       \n",
 			pointerSize);
 
@@ -913,48 +913,48 @@ DEFINE_TEST(PointerAddConstant)
 			"struct S { int a; short b; };"
 			"const S g = { 1, 2 };"
 			"int F() { return g.b; }",
-			"     0: loadea      g\n"
-			"     3: ptraddc     4\n"
+			"     0: lea_g       g\n"
+			"     3: ptradd      4\n"
 			"     6: loads       \n",
 			pointerSize);
 
 		// Constant subscripts, including negative ones.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(short *p) { return p[3] + p[-2]; }",
-			"     1: ptraddc     6\n",
+			"     1: ptradd      6\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(short *p) { return p[3] + p[-2]; }",
-			"     6: ptraddc     -4\n",
+			"     6: ptradd      -4\n",
 			pointerSize);
 
 		// The 16-bit boundaries.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(char *p) { return p[32767]; }",
-			"ptraddc     32767\n",
+			"ptradd      32767\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(char *p) { return p[-32768]; }",
-			"ptraddc     -32768\n",
+			"ptradd      -32768\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"int F(char *p) { return p[32768] + p[-32769]; }",
-			"ptraddc",
+			"ptradd",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"struct Big { char[32767] pad; char x; char y; };"
 			"char F(Big *b) { return b->x; }",
-			"ptraddc     32767\n",
+			"ptradd      32767\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"struct Big { char[32767] pad; char x; char y; };"
 			"char F(Big *b) { return b->y; }",
-			"ptraddc",
+			"ptradd",
 			pointerSize);
 
 		// Pointer increments and compound assignments on a field.
@@ -974,7 +974,7 @@ DEFINE_TEST(PointerAddConstant)
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"struct S { int a; int b; };"
 			"int F(S *p, int *q) { return p->a + q[0]; }",
-			"ptraddc",
+			"ptradd",
 			pointerSize);
 	}
 
@@ -999,7 +999,7 @@ DEFINE_TEST(PointerAddConstant)
 		"     0: load64_ind  -8, 16\n"
 		"     5: dup         \n"
 		"     6: load64_o    8\n"
-		"     9: ptraddc     4\n"
+		"     9: ptradd      4\n"
 		"    12: swap        \n"
 		"    13: store64_o   8\n",
 		Bond::POINTER_64BIT);
@@ -1007,7 +1007,7 @@ DEFINE_TEST(PointerAddConstant)
 	ASSERT_DISASSEMBLY_CONTAINS_P(
 		"struct S { int a; int *ptr; S *n; };"
 		"void F(S *s) { ++s->n->ptr; s->n->ptr -= 3; }",
-		"ptraddc     -12\n",
+		"ptradd      -12\n",
 		Bond::POINTER_64BIT);
 }
 
@@ -1033,7 +1033,7 @@ DEFINE_TEST(OffsetStores)
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store64_o   16\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store64_o   24\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(ALL_TYPES, "store64_o   32\n", pointerSize);
-		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(ALL_TYPES, "ptraddc", pointerSize);
+		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(ALL_TYPES, "ptradd", pointerSize);
 
 		// Constant subscripts, including negative ones, and the 16-bit boundaries.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -1215,7 +1215,7 @@ DEFINE_TEST(ValueFirstStores)
 			"void F(int i) { char[8] a = {}; a[i] = cast<char>(1); }",
 			"     6: consti_1    \n"
 			"     7: push32_p0   \n"
-			"     8: loadfp      0\n"
+			"     8: lea_fp      0\n"
 			"    11: storec_x    1\n",
 			pointerSize);
 
@@ -1311,7 +1311,7 @@ DEFINE_TEST(ValueFirstStores)
 			"P G() { P r = { 1, 2 }; return r; }"
 			"void F(P *p) { *p = G(); }",
 			"     3: invoke      G\n"
-			"     6: loadfp      0\n"
+			"     6: lea_fp      0\n"
 			"     9: push32_p0   \n"
 			"    10: memcopy     8\n",
 			Bond::POINTER_32BIT);
@@ -1353,7 +1353,7 @@ DEFINE_TEST(ValueFirstStores)
 			"struct C { int a; char c; short s; };"
 			"void F(C *p) { p->c = cast<char>(1); p->s = cast<short>(2); }",
 			"     1: push32_p0   \n"
-			"     2: ptraddc     4\n"
+			"     2: ptradd      4\n"
 			"     5: storec      \n",
 			Bond::POINTER_32BIT);
 
@@ -1411,8 +1411,8 @@ DEFINE_TEST(ValueFirstStores)
 
 
 // A 32-bit or 64-bit value at a nonzero constant offset that fits in 16 bits is loaded with a
-// single load32_o or load64_o. Other sizes, a zero offset and larger offsets keep ptraddc and a
-// plain load. The addresses here are computed by ptroffi, loadea or a load, because a pointer
+// single load32_o or load64_o. Other sizes, a zero offset and larger offsets keep ptradd and a
+// plain load. The addresses here are computed by ptroffi, lea_g or a load, because a pointer
 // pushed from the frame is loaded through with load32_ind or load64_ind instead (see
 // FusedFrameLoads).
 DEFINE_TEST(OffsetLoads)
@@ -1440,7 +1440,7 @@ DEFINE_TEST(OffsetLoads)
 			"struct S { int a; long b; };"
 			"const S g = { 1, 2l };"
 			"long F() { return g.b; }",
-			"     0: loadea      g\n"
+			"     0: lea_g       g\n"
 			"     3: load64_o    8\n",
 			pointerSize);
 
@@ -1498,7 +1498,7 @@ DEFINE_TEST(OffsetLoads)
 			"     5: load32      \n",
 			pointerSize);
 
-		// Small types keep ptraddc.
+		// Small types keep ptradd.
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"struct S { int a; char b; uchar c; short d; ushort e; bool f; };"
 			"int F(S *p) { return p->b + p->c + p->d + p->e + (p->f ? 1 : 0); }",
@@ -1510,7 +1510,7 @@ DEFINE_TEST(OffsetLoads)
 		ASSERT_DISASSEMBLY_NOT_CONTAINS_P(
 			"struct S { int a; int b; long c; };"
 			"void F(S *p) { p->b += 3; ++p->c; p->b = 7; }",
-			"ptraddc",
+			"ptradd",
 			pointerSize);
 	}
 
@@ -1655,10 +1655,10 @@ DEFINE_TEST(FusedFrameLoads)
 			"load64_ind",
 			pointerSize);
 
-		// A pointer local beyond the 16-bit frame offset range is read with ext loadfp.
+		// A pointer local beyond the 16-bit frame offset range is read with ext lea_fp.
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(int a, int *p) { char[40000] pad = {}; int *q = p; return q[1]; }",
-			"    11: ext         loadfp 40000\n"
+			"    11: ext         lea_fp 40000\n"
 			"    14: load",
 			pointerSize);
 
@@ -2042,7 +2042,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 			"  int[64] mStack; int[16] mVars;"
 			"};";
 		ASSERT_DISASSEMBLY_CONTAINS_P(THIS_ARRAYS, "     0: push32_p1   \n     1: load32_indx -8, 4\n", pointerSize);
-		ASSERT_DISASSEMBLY_CONTAINS_P(THIS_ARRAYS, "     8: ptraddc     256\n    11: load32_x    4\n", pointerSize);
+		ASSERT_DISASSEMBLY_CONTAINS_P(THIS_ARRAYS, "     8: ptradd      256\n    11: load32_x    4\n", pointerSize);
 		ASSERT_DISASSEMBLY_CONTAINS_P(THIS_ARRAYS, "    10: push32_p1   \n    11: store32_indx -8, 4\n", pointerSize);
 
 		// Stores and loads of doubles, and computed indices.
@@ -2081,7 +2081,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"char F(int i) { char[8] a = {}; return a[i]; }",
 			"     6: push32_p0   \n"
-			"     7: loadfp      0\n"
+			"     7: lea_fp      0\n"
 			"    10: loadc_x     1\n",
 			pointerSize);
 
@@ -2136,7 +2136,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 		ASSERT_DISASSEMBLY_CONTAINS_P(
 			"int F(int a, int *p, int i) { char[40000] pad = {}; int *q = p; return q[i]; }",
 			"    11: push32_p2   \n"
-			"    12: ext         loadfp 40000\n",
+			"    12: ext         lea_fp 40000\n",
 			pointerSize);
 
 		ASSERT_DISASSEMBLY_CONTAINS_P(
@@ -2177,7 +2177,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 			"int F(int i) { int[4] a = {}; return a[i++]; }",
 			"     6: push32_p0   \n"
 			"     7: inci        -8, 1\n"
-			"    11: loadfp      0\n"
+			"    11: lea_fp      0\n"
 			"    14: load32_x    4\n",
 			pointerSize);
 
@@ -2186,7 +2186,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 			"int F(int i) { return g[i++]; }",
 			"     0: push32_p0   \n"
 			"     1: inci        -8, 1\n"
-			"     5: loadea      g\n"
+			"     5: lea_g       g\n"
 			"     8: load32_x    4\n",
 			pointerSize);
 
@@ -2195,7 +2195,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 			"int F(int i, int j) { int[3][4] m = {}; return m[i][j]; }",
 			"     6: push32_p1   \n"
 			"     7: push32_p0   \n"
-			"     8: loadfp      0\n"
+			"     8: lea_fp      0\n"
 			"    11: ptroffi     16\n"
 			"    14: load32_x    4\n",
 			pointerSize);
@@ -2212,7 +2212,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 		"     6: swap        \n"
 		"     7: load32_x    4\n"
 		"    10: push32_p0   \n"
-		"    11: loadfp      -16\n"
+		"    11: lea_fp      -16\n"
 		"    14: invoke      G\n"
 		"    17: swap        \n"
 		"    18: load32_x    4\n",
@@ -2222,7 +2222,7 @@ DEFINE_TEST(BaseOnTopIndexing)
 		"int G(int **pp) { return 1; }"
 		"int F(int *p) { return p[G(&p)]; }",
 		"     0: push64_p0   \n"
-		"     1: loadfp      -8\n"
+		"     1: lea_fp      -8\n"
 		"     4: invoke      G\n"
 		"     7: swap        \n"
 		"     8: load32_x    4\n",
@@ -2249,31 +2249,31 @@ DEFINE_TEST(BaseOnTopIndexing)
 
 DEFINE_TEST(FarFrameOffsets)
 {
-	// A local beyond the int16 frame offset range is read with an ext loadfp and a load. Stores take
-	// their address on top of the value, so a write is the value, an ext loadfp and a store, with no
+	// A local beyond the int16 frame offset range is read with an ext lea_fp and a load. Stores take
+	// their address on top of the value, so a write is the value, an ext lea_fp and a store, with no
 	// swap.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = a; return x; }",
 		"     6: push32_p0   \n"
-		"     7: ext         loadfp 40000\n"
+		"     7: ext         lea_fp 40000\n"
 		"    10: store32     \n"
-		"    11: ext         loadfp 40000\n"
+		"    11: ext         lea_fp 40000\n"
 		"    14: load32      \n");
 
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = 0; x = a; return x; }",
 		"    11: push32_p0   \n"
-		"    12: ext         loadfp 40000\n"
+		"    12: ext         lea_fp 40000\n"
 		"    15: store32     \n");
 
 	// Compound assignment computes the address again for the store instead of copying it.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int a) { char[40000] pad = {}; int x = 0; x += a; return x; }",
-		"    11: ext         loadfp 40000\n"
+		"    11: ext         lea_fp 40000\n"
 		"    14: load32      \n"
 		"    15: push32_p0   \n"
 		"    16: addi        \n"
-		"    17: ext         loadfp 40000\n"
+		"    17: ext         lea_fp 40000\n"
 		"    20: store32     \n");
 
 	// In value context, the value is copied with dup before the address is pushed.
@@ -2281,7 +2281,7 @@ DEFINE_TEST(FarFrameOffsets)
 		"int F(int a) { char[40000] pad = {}; int x = 0; return x = a; }",
 		"    11: push32_p0   \n"
 		"    12: dup         \n"
-		"    13: ext         loadfp 40000\n"
+		"    13: ext         lea_fp 40000\n"
 		"    16: store32     \n");
 
 	// Struct members, increments and pointers.
@@ -2307,7 +2307,7 @@ DEFINE_TEST(FarFrameOffsets)
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"struct Huge { char[40000] pad; };"
 		"int F(Huge h, int x) { x = x + 1000; x += 2; ++x; return x; }",
-		"ext         loadfp");
+		"ext         lea_fp");
 }
 
 

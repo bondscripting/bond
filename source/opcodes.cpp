@@ -88,7 +88,7 @@ bool IsExtOpCode(uint32_t opCode)
 
 	switch (OpCode(opCode))
 	{
-		case OPCODE_LOADFP:
+		case OPCODE_LEA_FP:
 		case OPCODE_LOADMEM:
 		case OPCODE_MEMCOPY:
 		case OPCODE_MEMZERO:

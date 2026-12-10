@@ -100,7 +100,7 @@ struct ReturnSignature
 /// \brief An entry of a function's extended instruction table, executed by the ext instruction.
 ///
 /// It holds an instruction whose operand doesn't fit in its normal encoding: a branch whose offset
-/// doesn't fit in 16 bits, a loadfp whose frame offset doesn't, or a loadmem, memcopy, memzero or
+/// doesn't fit in 16 bits, a lea_fp whose frame offset doesn't, or a loadmem, memcopy, memzero or
 /// returnmem whose size doesn't fit in an unsigned 16-bit value. See IsExtOpCode.
 struct ExtEntry
 {

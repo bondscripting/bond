@@ -100,7 +100,7 @@ long ManyLocals(long *p)
 }
 
 
-// A pointer local beyond the 16-bit frame offset range is read with ext loadfp and a load.
+// A pointer local beyond the 16-bit frame offset range is read with ext lea_fp and a load.
 int FarPointer(int *p)
 {
 	char[40000] pad = {};

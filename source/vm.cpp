@@ -637,7 +637,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOADFP)
+			BOND_VM_CASE(LEA_FP)
 			{
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				*reinterpret_cast<uint8_t **>(sp) = fp + offset;
@@ -646,7 +646,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOADEA)
+			BOND_VM_CASE(LEA_G)
 			{
 				const uint16_t dataIndex = LoadValue<uint16_t>(code + pc);
 				const DataEntry &dataEntry = mCodeSegment.GetDataEntryAtIndex(dataIndex);
@@ -656,7 +656,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(LOADSTR)
+			BOND_VM_CASE(LEA_STR)
 			{
 				const uint16_t stringIndex = LoadValue<uint16_t>(code + pc);
 				*reinterpret_cast<const char **>(sp) = constantTable->mStringTable[stringIndex].data();
@@ -1478,7 +1478,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(PTRADDC)
+			BOND_VM_CASE(PTRADD)
 			{
 				uintptr_t *ptr = reinterpret_cast<uintptr_t *>(sp - BOND_SLOT_SIZE);
 				const int16_t offset = LoadValue<int16_t>(code + pc);
@@ -1952,7 +1952,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CMPNEQI)
+			BOND_VM_CASE(CMPNEI)
 			{
 				const int32_t *a = reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t *b = reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
@@ -1962,7 +1962,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CMPNEQL)
+			BOND_VM_CASE(CMPNEL)
 			{
 				const int64_t *a = reinterpret_cast<int64_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int64_t *b = reinterpret_cast<int64_t *>(sp - (1 * BOND_SLOT_SIZE));
@@ -1972,7 +1972,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CMPNEQF)
+			BOND_VM_CASE(CMPNEF)
 			{
 				const float *a = reinterpret_cast<float *>(sp - (2 * BOND_SLOT_SIZE));
 				const float *b = reinterpret_cast<float *>(sp - (1 * BOND_SLOT_SIZE));
@@ -1982,7 +1982,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			}
 			BOND_VM_NEXT();
 
-			BOND_VM_CASE(CMPNEQD)
+			BOND_VM_CASE(CMPNED)
 			{
 				const double *a = reinterpret_cast<double *>(sp - (2 * BOND_SLOT_SIZE));
 				const double *b = reinterpret_cast<double *>(sp - (1 * BOND_SLOT_SIZE));
@@ -2545,7 +2545,7 @@ BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, siz
 	const int32_t operand = entry.mOperand;
 	switch (entry.mOpCode)
 	{
-		case OPCODE_LOADFP:
+		case OPCODE_LEA_FP:
 		{
 			*reinterpret_cast<uint8_t **>(sp) = fp + operand;
 			sp += BOND_SLOT_SIZE;

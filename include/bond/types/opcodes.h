@@ -47,9 +47,9 @@ namespace Bond
 	BOND_OPCODE_ITEM(CONSTD_1,     constd_1,     NONE,         1)  \
 	BOND_OPCODE_ITEM(CONSTD_2,     constd_2,     NONE,         1)  \
 	                                                               \
-	BOND_OPCODE_ITEM(LOADFP,       loadfp,       SHORT,        1)  \
-	BOND_OPCODE_ITEM(LOADEA,       loadea,       NAME,         1)  \
-	BOND_OPCODE_ITEM(LOADSTR,      loadstr,      STRING,       1)  \
+	BOND_OPCODE_ITEM(LEA_FP,       lea_fp,       SHORT,        1)  \
+	BOND_OPCODE_ITEM(LEA_G,        lea_g,        NAME,         1)  \
+	BOND_OPCODE_ITEM(LEA_STR,      lea_str,      STRING,       1)  \
 	BOND_OPCODE_ITEM(LOADC,        loadc,        NONE,         0)  \
 	BOND_OPCODE_ITEM(LOADUC,       loaduc,       NONE,         0)  \
 	BOND_OPCODE_ITEM(LOADS,        loads,        NONE,         0)  \
@@ -157,7 +157,7 @@ namespace Bond
 	BOND_OPCODE_ITEM(DTOUL,        dtoul,        NONE,         0)  \
 	BOND_OPCODE_ITEM(DTOF,         dtof,         NONE,         0)  \
 	                                                               \
-	BOND_OPCODE_ITEM(PTRADDC,      ptraddc,      SHORT,        0)  \
+	BOND_OPCODE_ITEM(PTRADD,       ptradd,       SHORT,        0)  \
 	BOND_OPCODE_ITEM(PTROFFI,      ptroffi,      SHORT,        -1) \
 	BOND_OPCODE_ITEM(PTROFFL,      ptroffl,      SHORT,        -1) \
 	BOND_OPCODE_ITEM(PTRDIFF,      ptrdiff,      SHORT,        -1) \
@@ -220,10 +220,10 @@ namespace Bond
 	BOND_OPCODE_ITEM(CMPEQL,       cmpeql,       NONE,         -1) \
 	BOND_OPCODE_ITEM(CMPEQF,       cmpeqf,       NONE,         -1) \
 	BOND_OPCODE_ITEM(CMPEQD,       cmpeqd,       NONE,         -1) \
-	BOND_OPCODE_ITEM(CMPNEQI,      cmpneqi,      NONE,         -1) \
-	BOND_OPCODE_ITEM(CMPNEQL,      cmpneql,      NONE,         -1) \
-	BOND_OPCODE_ITEM(CMPNEQF,      cmpneqf,      NONE,         -1) \
-	BOND_OPCODE_ITEM(CMPNEQD,      cmpneqd,      NONE,         -1) \
+	BOND_OPCODE_ITEM(CMPNEI,       cmpnei,       NONE,         -1) \
+	BOND_OPCODE_ITEM(CMPNEL,       cmpnel,       NONE,         -1) \
+	BOND_OPCODE_ITEM(CMPNEF,       cmpnef,       NONE,         -1) \
+	BOND_OPCODE_ITEM(CMPNED,       cmpned,       NONE,         -1) \
 	BOND_OPCODE_ITEM(CMPLTI,       cmplti,       NONE,         -1) \
 	BOND_OPCODE_ITEM(CMPLTUI,      cmpltui,      NONE,         -1) \
 	BOND_OPCODE_ITEM(CMPLTL,       cmpltl,       NONE,         -1) \
@@ -373,7 +373,7 @@ BOND_API int32_t GetStackDelta(OpCode opCode);
 
 /// \brief Returns whether the given opcode may appear in an entry of a function's extended
 /// instruction table, i.e. executed by the ext instruction with a 32-bit operand. These are the
-/// branches with a 16-bit offset, loadfp, and the memory instructions whose operand is a size:
+/// branches with a 16-bit offset, lea_fp, and the memory instructions whose operand is a size:
 /// loadmem, memcopy, memzero and returnmem. Values of 256 and above are reserved for a secondary
 /// opcode space, none of which is defined yet.
 BOND_API bool IsExtOpCode(uint32_t opCode);

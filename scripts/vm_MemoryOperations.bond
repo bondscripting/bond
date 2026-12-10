@@ -34,7 +34,7 @@ long Load64Store64(const long *a, long *b)
 	return *b;
 }
 
-int Loadfp(int a)
+int LeaFp(int a)
 {
 	int [20000] ints = {};
 	int *ptr1 = &ints[3];

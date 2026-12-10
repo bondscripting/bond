@@ -327,7 +327,7 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 
 					switch (opCode)
 					{
-						case OPCODE_LOADEA:
+						case OPCODE_LEA_G:
 						{
 							resolvedIndex = codeSegment.GetDataEntryIndex(name);
 						}

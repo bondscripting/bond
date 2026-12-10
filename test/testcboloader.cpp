@@ -639,9 +639,9 @@ DEFINE_TEST(ExtTableLoads)
 	COMPILE_CBO(EXT_SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
 
-	// The three ext instructions share one entry: loadfp with the far offset of x.
+	// The three ext instructions share one entry: lea_fp with the far offset of x.
 	ASSERT_MESSAGE(ReadLE16(cbo, blob.mExtCountOffset) == 1, "Expected one extended instruction table entry.");
-	ASSERT_MESSAGE(ReadLE16(cbo, blob.mExtTableOffset) == uint32_t(Bond::OPCODE_LOADFP), "Expected a loadfp entry.");
+	ASSERT_MESSAGE(ReadLE16(cbo, blob.mExtTableOffset) == uint32_t(Bond::OPCODE_LEA_FP), "Expected a lea_fp entry.");
 	ASSERT_MESSAGE(int32_t(ReadLE32(cbo, blob.mExtTableOffset + 2)) >= 32768, "Expected a far frame offset.");
 	ASSERT_LOAD_SUCCEEDS(cbo, EXT_LOAD_OPTIONS);
 }
@@ -670,7 +670,7 @@ DEFINE_TEST(ExtInvalidOpCode)
 		256,
 		0xffff,
 		uint32_t(Bond::OPCODE_ADDI),
-		uint32_t(Bond::OPCODE_LOADFP + 1),
+		uint32_t(Bond::OPCODE_LEA_FP + 1),
 		uint32_t(Bond::OPCODE_EXT),
 		uint32_t(Bond::OPCODE_LOOKUPSWITCH),
 		uint32_t(Bond::OPCODE_MAX),
@@ -714,7 +714,7 @@ DEFINE_TEST(ExtBranchTarget)
 	COMPILE_CBO(EXT_SCRIPT_NAME, original);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, original);
 
-	// Turn the shared loadfp entry into a goto. Its offset is relative to the end of each ext
+	// Turn the shared lea_fp entry into a goto. Its offset is relative to the end of each ext
 	// instruction, so it must be in range at every one of them. The first ext instruction ends at
 	// operandOffset + 2 and the last one before the end of the code.
 	const size_t operandOffset = FindOperand(__FILE__, __LINE__, original, Bond::OC_PARAM_EXT);

@@ -113,7 +113,7 @@ static const OpCodeSet OR_OPCODES(OPCODE_ORI, OPCODE_ORL);
 static const OpCodeSet XOR_OPCODES(OPCODE_XORI, OPCODE_XORL);
 static const OpCodeSet NEG_OPCODES(OPCODE_NEGI, OPCODE_NEGL, OPCODE_NEGF, OPCODE_NEGD);
 static const OpCodeSet CMPEQ_OPCODES(OPCODE_CMPEQI, OPCODE_CMPEQL, OPCODE_CMPEQF, OPCODE_CMPEQD);
-static const OpCodeSet CMPNEQ_OPCODES(OPCODE_CMPNEQI, OPCODE_CMPNEQL, OPCODE_CMPNEQF, OPCODE_CMPNEQD);
+static const OpCodeSet CMPNE_OPCODES(OPCODE_CMPNEI, OPCODE_CMPNEL, OPCODE_CMPNEF, OPCODE_CMPNED);
 static const OpCodeSet CMPLT_OPCODES(OPCODE_CMPLTI, OPCODE_CMPLTUI, OPCODE_CMPLTL, OPCODE_CMPLTUL, OPCODE_CMPLTF, OPCODE_CMPLTD);
 static const OpCodeSet CMPLE_OPCODES(OPCODE_CMPLEI, OPCODE_CMPLEUI, OPCODE_CMPLEL, OPCODE_CMPLEUL, OPCODE_CMPLEF, OPCODE_CMPLED);
 static const OpCodeSet CMPGT_OPCODES(OPCODE_CMPGTI, OPCODE_CMPGTUI, OPCODE_CMPGTL, OPCODE_CMPGTUL, OPCODE_CMPGTF, OPCODE_CMPGTD);
@@ -140,7 +140,7 @@ static OpCode GetFusedBranchOpCode(OpCode compareOpCode, bool jumpIfTrue)
 	switch (compareOpCode)
 	{
 		case OPCODE_CMPEQI: return jumpIfTrue ? OPCODE_IFEQI : OPCODE_IFNEI;
-		case OPCODE_CMPNEQI: return jumpIfTrue ? OPCODE_IFNEI : OPCODE_IFEQI;
+		case OPCODE_CMPNEI: return jumpIfTrue ? OPCODE_IFNEI : OPCODE_IFEQI;
 		case OPCODE_CMPLTI: return jumpIfTrue ? OPCODE_IFLTI : OPCODE_IFGEI;
 		case OPCODE_CMPLEI: return jumpIfTrue ? OPCODE_IFLEI : OPCODE_IFGTI;
 		case OPCODE_CMPGTI: return jumpIfTrue ? OPCODE_IFGTI : OPCODE_IFLEI;
@@ -958,7 +958,7 @@ void GeneratorCore::Visit(const NamedInitializer *namedInitializer)
 				if (initializer != nullptr)
 				{
 					InitializerIndex index(false);
-					EmitOpCode(OPCODE_LOADEA);
+					EmitOpCode(OPCODE_LEA_G);
 					EmitValue16(Value16(nameIndex));
 					EmitInitializer(initializer, index, 0, true);
 					FlushZero(index, true);
@@ -1570,11 +1570,11 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			case Token::OP_NOT_EQUAL:
 				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
 				{
-					valueRef = EmitPointerComparison(binaryExpression,CMPNEQ_OPCODES);
+					valueRef = EmitPointerComparison(binaryExpression,CMPNE_OPCODES);
 				}
 				else
 				{
-					valueRef = EmitSimpleBinaryOperator(binaryExpression, CMPNEQ_OPCODES);
+					valueRef = EmitSimpleBinaryOperator(binaryExpression, CMPNE_OPCODES);
 				}
 				break;
 
@@ -1839,7 +1839,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitFunctionCall(
 
 		if (returnType == SIG_AGGREGATE)
 		{
-			EmitOpCodeWithOffset(OPCODE_LOADFP, returnOffset);
+			EmitOpCodeWithOffset(OPCODE_LEA_FP, returnOffset);
 		}
 
 		EmitOpCode(OPCODE_INVOKE);
@@ -1907,7 +1907,7 @@ void GeneratorCore::Visit(const IdentifierExpression *identifierExpression)
 			{
 				case SCOPE_GLOBAL:
 				{
-					EmitOpCode(OPCODE_LOADEA);
+					EmitOpCode(OPCODE_LEA_G);
 					EmitQualifiedName(namedInitializer);
 					context = ValueRef::CONTEXT_ADDRESS_INDIRECT;
 					offset = 0;
@@ -2004,7 +2004,7 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 				EmitPushConstant(constantExpression->GetTypeAndValue());
 				if (index.mIsLocal)
 				{
-					EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+					EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 				}
 				else
 				{
@@ -2054,7 +2054,7 @@ void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerI
 			EmitPushAddressOfValueRef(rhRef);
 			if (index.mIsLocal)
 			{
-				EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+				EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 			}
 			else
 			{
@@ -2147,7 +2147,7 @@ void GeneratorCore::FlushZero(InitializerIndex &index, bool isLast)
 	{
 		if (index.mIsLocal)
 		{
-			EmitOpCodeWithOffset(OPCODE_LOADFP, index.mCurrentOffset);
+			EmitOpCodeWithOffset(OPCODE_LEA_FP, index.mCurrentOffset);
 		}
 		else if (!isLast)
 		{
@@ -2185,7 +2185,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitCallNativeGetter(const ValueRef &this
 
 	if (returnType == SIG_AGGREGATE)
 	{
-		EmitOpCodeWithOffset(OPCODE_LOADFP, returnOffset);
+		EmitOpCodeWithOffset(OPCODE_LEA_FP, returnOffset);
 	}
 
 	EmitOpCode(OPCODE_INVOKE);
@@ -2218,7 +2218,7 @@ void GeneratorCore::EmitPushValueRefAs(const ValueRef &valueRef, const TypeDescr
 			break;
 
 		case ValueRef::CONTEXT_FP_OFFSET:
-			EmitOpCodeWithOffset(OPCODE_LOADFP, valueRef.mOffset);
+			EmitOpCodeWithOffset(OPCODE_LEA_FP, valueRef.mOffset);
 			EmitCast(sourceType, destType);
 			break;
 
@@ -2265,7 +2265,7 @@ void GeneratorCore::EmitPushValueRef(const ValueRef &valueRef, const TypeDescrip
 			break;
 
 		case ValueRef::CONTEXT_FP_OFFSET:
-			EmitOpCodeWithOffset(OPCODE_LOADFP, valueRef.mOffset);
+			EmitOpCodeWithOffset(OPCODE_LEA_FP, valueRef.mOffset);
 			break;
 
 		case ValueRef::CONTEXT_ADDRESS_INDIRECT:
@@ -2304,7 +2304,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &type
 	if (!IsInRange<int16_t>(offset))
 	{
 		// There are no push instructions with a wide frame offset. Load through the address instead.
-		EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+		EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 		EmitPushAddressIndirectValue(typeDescriptor, 0);
 	}
 	else if (typeDescriptor.IsValueType())
@@ -2335,7 +2335,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &type
 				EmitPushFramePointerIndirectValue64(offset);
 				break;
 			default:
-				EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+				EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 				EmitLoadMem(typeDescriptor);
 				break;
 		}
@@ -2400,7 +2400,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue32(int32_t offset)
 			}
 			else
 			{
-				EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+				EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 				EmitOpCode(OPCODE_LOAD32);
 			}
 			break;
@@ -2443,7 +2443,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue64(int32_t offset)
 			}
 			else
 			{
-				EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+				EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 				EmitOpCode(OPCODE_LOAD64);
 			}
 			break;
@@ -2618,7 +2618,7 @@ void GeneratorCore::EmitPushConstant(const TypeAndValue &typeAndValue)
 			}
 			else if (typeDescriptor.IsStringType())
 			{
-				EmitOpCode(OPCODE_LOADSTR);
+				EmitOpCode(OPCODE_LEA_STR);
 				const uint16_t stringIndex = MapString(typeAndValue.GetStringValue());
 				EmitValue16(Value16(stringIndex));
 			}
@@ -2876,7 +2876,7 @@ void GeneratorCore::EmitPopFramePointerIndirectValue(const TypeDescriptor &typeD
 	{
 		// There are no pop instructions with a wide frame offset. Stores take their address on top
 		// of the value, so push the address and store through it.
-		EmitOpCodeWithOffset(OPCODE_LOADFP, offset);
+		EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
 		EmitPopAddressIndirectValue(typeDescriptor, 0);
 	}
 	else if (typeDescriptor.IsValueType())
@@ -3063,8 +3063,8 @@ void GeneratorCore::EmitStoreThroughFramePointer(uint32_t wordSize, int32_t fram
 // Prepares the target of a read-modify-write (compound assignment, ++ and --) whose traversal was
 // just emitted, so that its value can be pushed with EmitPushValueRef and written back with
 // EmitStoreReadModifyWrite:
-// - A frame location is read and written in place. A far one is read with loadfp; load and
-//   written with loadfp; store, which needs no copy of its address.
+// - A frame location is read and written in place. A far one is read with lea_fp; load and
+//   written with lea_fp; store, which needs no copy of its address.
 // - A 32-bit or 64-bit value at a 16-bit offset from a pointer whose push from the frame is still
 //   the last instruction becomes CONTEXT_FP_POINTER_INDIRECT. The push is removed, and the value is
 //   read with load*_ind and written with store*_ind, which both read the pointer.
@@ -3191,7 +3191,7 @@ void GeneratorCore::EmitAccumulateAddressOffset(int32_t offset)
 void GeneratorCore::EmitPointerAddConstant(int64_t offset)
 {
 	// Add a constant byte offset to the pointer on top of the stack. Offsets that fit in 16 bits use
-	// a single ptraddc.
+	// a single ptradd.
 	if (offset == 0)
 	{
 		return;
@@ -3199,7 +3199,7 @@ void GeneratorCore::EmitPointerAddConstant(int64_t offset)
 
 	if (IsInRange<int16_t>(offset))
 	{
-		EmitOpCode(OPCODE_PTRADDC);
+		EmitOpCode(OPCODE_PTRADD);
 		EmitValue16(Value16(int16_t(offset)));
 	}
 	else if (Is64BitPointer())
@@ -5216,9 +5216,9 @@ void GeneratorCore::EmitOpCodeWithOffset(OpCode opCode, int32_t offset)
 	}
 	else
 	{
-		// loadfp is the only frame-offset instruction that can take a far offset. It is emitted as
+		// lea_fp is the only frame-offset instruction that can take a far offset. It is emitted as
 		// an ext instruction whose table entry holds the 32-bit offset.
-		BOND_ASSERT(opCode == OPCODE_LOADFP);
+		BOND_ASSERT(opCode == OPCODE_LEA_FP);
 		EmitExtInstruction(opCode, offset);
 	}
 }
