@@ -1,14 +1,14 @@
 #include "bond/compiler/parsenodes.h"
 #include "bond/compiler/parsenodeutil.h"
-#include "bond/compiler/parsenodevisitor.h"
 #include "bond/io/outputstream.h"
 #include "bond/stl/autostack.h"
 #include "bond/tools/parsetreeprinter.h"
+#include "private/constparsenodevisitor.h"
 
 namespace Bond
 {
 
-class ParseTreePrinterCore: private ParseNodeVisitorAdapter
+class ParseTreePrinterCore: private ConstParseNodeVisitor
 {
 public:
 	explicit ParseTreePrinterCore(OutputStream &stream):
@@ -25,6 +25,8 @@ public:
 	void PrintList(const ListParseNode *listNode);
 
 private:
+	using ConstParseNodeVisitor::Visit;
+
 	virtual void Visit(const TranslationUnit *translationUnit) override;
 	virtual void Visit(const IncludeDirective *includeDirective) override;
 	virtual void Visit(const NamespaceDefinition *namespaceDefinition) override;
@@ -49,6 +51,8 @@ private:
 	virtual void Visit(const ForStatement *forStatement) override;
 	virtual void Visit(const JumpStatement *jumpStatement) override;
 	virtual void Visit(const DeclarativeStatement *declarativeStatement) override;
+	virtual void Visit(const UsingDeclaration *usingDeclaration) override;
+	virtual void Visit(const UsingDirective *usingDirective) override;
 	virtual void Visit(const ExpressionStatement *expressionStatement) override;
 	virtual void Visit(const ConditionalExpression *conditionalExpression) override;
 	virtual void Visit(const BinaryExpression *binaryExpression) override;
@@ -62,9 +66,11 @@ private:
 	virtual void Visit(const ConstantLiteralExpression *constantExpression) override;
 	virtual void Visit(const IdentifierExpression *identifierExpression) override;
 	virtual void Visit(const ThisExpression *thisExpression) override;
+	virtual void Visit(const EmptyExpression *emptyExpression) override;
 
 	void PrintList(const ListParseNode *listNode, const char *separator);
 	void Print(const Token *token);
+	void PrintLabel(const char *label);
 	void IncrementTab() { ++mTabLevel; }
 	void DecrementTab() { --mTabLevel; }
 	void Tab();
@@ -134,7 +140,7 @@ void ParseTreePrinterCore::Visit(const IncludeDirective *includeDirective)
 void ParseTreePrinterCore::Visit(const NamespaceDefinition *namespaceDefinition)
 {
 	Tab();
-	mStream.Print("NamespaceDefinition ");
+	mStream.Print("NamespaceDefinition: ");
 	Print(namespaceDefinition->GetName());
 	Newline();
 	IncrementTab();
@@ -198,6 +204,18 @@ void ParseTreePrinterCore::Visit(const StructDeclaration *structDeclaration)
 		mStream.Print(">");
 	}
 
+	switch (structDeclaration->GetVariant())
+	{
+		case StructDeclaration::VARIANT_BOND:
+			break;
+		case StructDeclaration::VARIANT_NATIVE:
+			mStream.Print(" (native)");
+			break;
+		case StructDeclaration::VARIANT_NATIVE_STUB:
+			mStream.Print(" (native stub)");
+			break;
+	}
+
 	Newline();
 	IncrementTab();
 	PrintList(structDeclaration->GetMemberFunctionList());
@@ -222,10 +240,13 @@ void ParseTreePrinterCore::Visit(const FunctionPrototype *functionPrototype)
 	Tab();
 	mStream.Print("FunctionPrototype: ");
 	Print(functionPrototype->GetName());
+	if (functionPrototype->IsConst())
+	{
+		mStream.Print(" const");
+	}
 	Newline();
 	IncrementTab();
-	Tab();
-	mStream.Print("(return type)\n");
+	PrintLabel("(return type)");
 	Print(functionPrototype->GetReturnType());
 	PrintList(functionPrototype->GetParameterList());
 	DecrementTab();
@@ -247,45 +268,51 @@ void ParseTreePrinterCore::Visit(const Parameter *parameter)
 void ParseTreePrinterCore::Visit(const TypeDescriptor *typeDescriptor)
 {
 	Tab();
-	mStream.Print("TypeDescriptor\n");
-	IncrementTab();
-	Print(typeDescriptor->GetTypeSpecifier());
-	PrintList(typeDescriptor->GetLengthExpressionList());
-	Print(typeDescriptor->GetParent());
-	DecrementTab();
+	mStream.Print("TypeDescriptor: ");
 
-/*
-	if (typeDescriptor->IsPointerIntrinsicType())
+	if (typeDescriptor->IsDecayedArrayType())
 	{
+		// An array parameter, which the parser converts to a const pointer.
+		mStream.Print("decayed array\n");
+		IncrementTab();
+		const TypeDescriptor arrayType = typeDescriptor->GetUndecayedArrayType();
+		Visit(&arrayType);
+		DecrementTab();
+	}
+	else if (typeDescriptor->IsPointerIntrinsicType())
+	{
+		mStream.Print("pointer%s\n", typeDescriptor->IsConst() ? " const" : "");
+		IncrementTab();
 		const TypeDescriptor parent = typeDescriptor->GetDereferencedType();
 		Visit(&parent);
-		mStream.Print(" *");
-		if (typeDescriptor->IsConst())
-		{
-			mStream.Print(" const");
-		}
+		DecrementTab();
 	}
 	else if (typeDescriptor->IsArrayType())
 	{
-		const TypeDescriptor value = typeDescriptor->GetArrayElementType();
-		Visit(&value);
-		mStream.Print("[");
-		PrintList(typeDescriptor->GetLengthExpressionList(), "][");
-		mStream.Print("]");
+		mStream.Print("array%s\n", typeDescriptor->IsConst() ? " const" : "");
+		IncrementTab();
+		PrintLabel("(lengths)");
+		PrintList(typeDescriptor->GetLengthExpressionList());
+		PrintLabel("(element)");
+		const TypeDescriptor element = typeDescriptor->GetArrayElementType();
+		Visit(&element);
+		DecrementTab();
 	}
 	else if (typeDescriptor->IsValueType())
 	{
-		if (typeDescriptor->IsConst())
-		{
-			mStream.Print("const ");
-		}
+		mStream.Print("value%s\n", typeDescriptor->IsConst() ? " const" : "");
+		IncrementTab();
 		Print(typeDescriptor->GetTypeSpecifier());
+		DecrementTab();
 	}
 	else if (typeDescriptor->IsNullType())
 	{
-		mStream.Print("null");
+		mStream.Print("null\n");
 	}
-*/
+	else
+	{
+		mStream.Print("undefined\n");
+	}
 }
 
 
@@ -320,7 +347,7 @@ void ParseTreePrinterCore::Visit(const NamedInitializer *namedInitializer)
 void ParseTreePrinterCore::Visit(const Initializer *initializer)
 {
 	Tab();
-	mStream.Print("Initializer\n");
+	mStream.Print("Initializer%s\n", (initializer->GetExpression() == nullptr) ? ": {}" : "");
 	IncrementTab();
 	Print(initializer->GetExpression());
 	PrintList(initializer->GetInitializerList());
@@ -357,16 +384,13 @@ void ParseTreePrinterCore::Visit(const IfStatement *ifStatement)
 	Tab();
 	mStream.Print("IfStatement\n");
 	IncrementTab();
-	Tab();
-	mStream.Print("(condition)\n");
+	PrintLabel("(condition)");
 	Print(ifStatement->GetCondition());
-	Tab();
-	mStream.Print("(body)\n");
+	PrintLabel("(body)");
 	Print(ifStatement->GetThenStatement());
 	if (ifStatement->GetElseStatement() != nullptr)
 	{
-		Tab();
-		mStream.Print("(else)\n");
+		PrintLabel("(else)");
 		Print(ifStatement->GetElseStatement());
 	}
 	DecrementTab();
@@ -377,10 +401,9 @@ void ParseTreePrinterCore::Visit(const SwitchStatement *switchStatement)
 {
 	Tab();
 	mStream.Print("SwitchStatement\n");
-	Tab();
-	mStream.Print("(control)\n");
-	Print(switchStatement->GetControl());
 	IncrementTab();
+	PrintLabel("(control)");
+	Print(switchStatement->GetControl());
 	PrintList(switchStatement->GetSectionList());
 	DecrementTab();
 }
@@ -393,14 +416,12 @@ void ParseTreePrinterCore::Visit(const SwitchSection *switchSection)
 	IncrementTab();
 	if (switchSection->GetLabelList() != nullptr)
 	{
-		Tab();
-		mStream.Print("(labels)\n");
+		PrintLabel("(labels)");
 		PrintList(switchSection->GetLabelList());
 	}
 	if (switchSection->GetStatementList() != nullptr)
 	{
-		Tab();
-		mStream.Print("(statements)\n");
+		PrintLabel("(statements)");
 		PrintList(switchSection->GetStatementList());
 	}
 	DecrementTab();
@@ -424,11 +445,9 @@ void ParseTreePrinterCore::Visit(const WhileStatement *whileStatement)
 	Tab();
 	mStream.Print("WhileStatement: %s\n", whileStatement->IsDoLoop() ? "do" : "while");
 	IncrementTab();
-	Tab();
-	mStream.Print("(condition)\n");
+	PrintLabel("(condition)");
 	Print(whileStatement->GetCondition());
-	Tab();
-	mStream.Print("(body)\n");
+	PrintLabel("(body)");
 	Print(whileStatement->GetBody());
 	DecrementTab();
 }
@@ -441,23 +460,20 @@ void ParseTreePrinterCore::Visit(const ForStatement *forStatement)
 	IncrementTab();
 	if (forStatement->GetInitializer() != nullptr)
 	{
-		Tab();
-		mStream.Print("(initializer)\n");
+		PrintLabel("(initializer)");
 		Print(forStatement->GetInitializer());
 	}
 	if (forStatement->GetCondition() != nullptr)
 	{
-		Tab();
-		mStream.Print("(condition)\n");
+		PrintLabel("(condition)");
 		Print(forStatement->GetCondition());
 	}
 	if (forStatement->GetCountingExpression() != nullptr)
 	{
-		Tab();
-		mStream.Print("(counting)\n");
+		PrintLabel("(counting)");
 		Print(forStatement->GetCountingExpression());
 	}
-	mStream.Print("(body)\n");
+	PrintLabel("(body)");
 	Print(forStatement->GetBody());
 	DecrementTab();
 }
@@ -486,10 +502,36 @@ void ParseTreePrinterCore::Visit(const DeclarativeStatement *declarativeStatemen
 }
 
 
+void ParseTreePrinterCore::Visit(const UsingDeclaration *usingDeclaration)
+{
+	Tab();
+	mStream.Print("UsingDeclaration: ");
+	Print(usingDeclaration->GetIdentifier());
+	Newline();
+}
+
+
+void ParseTreePrinterCore::Visit(const UsingDirective *usingDirective)
+{
+	Tab();
+	mStream.Print("UsingDirective: ");
+	Print(usingDirective->GetIdentifier());
+	Newline();
+}
+
+
 void ParseTreePrinterCore::Visit(const ExpressionStatement *expressionStatement)
 {
 	Tab();
-	mStream.Print("ExpressionStatement\n");
+	mStream.Print("ExpressionStatement");
+	if (expressionStatement->GetDeclaratorName() != nullptr)
+	{
+		// The statement could also be read as a declaration of this name.
+		mStream.Print(" (declarator: ");
+		Print(expressionStatement->GetDeclaratorName());
+		mStream.Print(")");
+	}
+	Newline();
 	IncrementTab();
 	Print(expressionStatement->GetExpression());
 	DecrementTab();
@@ -501,14 +543,11 @@ void ParseTreePrinterCore::Visit(const ConditionalExpression *conditionalExpress
 	Tab();
 	mStream.Print("ConditionalExpression\n");
 	IncrementTab();
-	Tab();
-	mStream.Print("(condition)\n");
+	PrintLabel("(condition)");
 	Print(conditionalExpression->GetCondition());
-	Tab();
-	mStream.Print("(true expression)\n");
+	PrintLabel("(true expression)");
 	Print(conditionalExpression->GetTrueExpression());
-	Tab();
-	mStream.Print("(false expression)\n");
+	PrintLabel("(false expression)");
 	Print(conditionalExpression->GetFalseExpression());
 	DecrementTab();
 }
@@ -569,11 +608,9 @@ void ParseTreePrinterCore::Visit(const ArraySubscriptExpression *arraySubscriptE
 	Tab();
 	mStream.Print("ArraySubscriptExpression\n");
 	IncrementTab();
-	Tab();
-	mStream.Print("(lhs)\n");
+	PrintLabel("(lhs)");
 	Print(arraySubscriptExpression->GetLhs());
-	Tab();
-	mStream.Print("(index)\n");
+	PrintLabel("(index)");
 	Print(arraySubscriptExpression->GetIndex());
 	DecrementTab();
 }
@@ -584,13 +621,11 @@ void ParseTreePrinterCore::Visit(const FunctionCallExpression *functionCallExpre
 	Tab();
 	mStream.Print("FunctionCallExpression\n");
 	IncrementTab();
-	Tab();
-	mStream.Print("(function)\n");
+	PrintLabel("(function)");
 	Print(functionCallExpression->GetLhs());
 	if (functionCallExpression->GetArgumentList() != nullptr)
 	{
-		Tab();
-		mStream.Print("(arguments)\n");
+		PrintLabel("(arguments)");
 		PrintList(functionCallExpression->GetArgumentList());
 	}
 	DecrementTab();
@@ -602,11 +637,9 @@ void ParseTreePrinterCore::Visit(const CastExpression *castExpression)
 	Tab();
 	mStream.Print("CastExpression\n");
 	IncrementTab();
-	Tab();
-	mStream.Print("(type)\n");
+	PrintLabel("(type)");
 	Print(castExpression->GetTargetTypeDescriptor());
-	Tab();
-	mStream.Print("(expression)\n");
+	PrintLabel("(expression)");
 	Print(castExpression->GetRhs());
 	DecrementTab();
 }
@@ -650,6 +683,13 @@ void ParseTreePrinterCore::Visit(const IdentifierExpression *identifierExpressio
 }
 
 
+void ParseTreePrinterCore::Visit(const EmptyExpression *emptyExpression)
+{
+	Tab();
+	mStream.Print("EmptyExpression\n");
+}
+
+
 void ParseTreePrinterCore::PrintList(const ListParseNode *listNode, const char *separator)
 {
 	const ListParseNode *current = listNode;
@@ -675,6 +715,13 @@ void ParseTreePrinterCore::Print(const Token *token)
 	{
 		PrintTo(token->GetText(), mStream);
 	}
+}
+
+
+void ParseTreePrinterCore::PrintLabel(const char *label)
+{
+	Tab();
+	mStream.Print("%s\n", label);
 }
 
 

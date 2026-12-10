@@ -252,6 +252,12 @@ DEFINE_SEMANTICANALYZER_TEST(Expressions, "scripts/parser_Expressions.bond")
 }
 
 
+DEFINE_SEMANTICANALYZER_TEST(PrintEdgeCases, "scripts/parser_PrintEdgeCases.bond")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+}
+
+
 DEFINE_SEMANTICANALYZER_TEST(OperatorPrecedence, "scripts/parser_OperatorPrecedence.bond")
 {
 	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
@@ -1025,6 +1031,7 @@ DEFINE_SEMANTICANALYZER_TEST(StructLayout, "scripts/sanalyzer_StructLayout.bond"
   TEST_ITEM(DeclarativeAndExpressionStatements) \
   TEST_ITEM(UsingStatements)                    \
   TEST_ITEM(Expressions)                        \
+  TEST_ITEM(PrintEdgeCases)                     \
   TEST_ITEM(OperatorPrecedence)                 \
   TEST_ITEM(IncludeDirectives)                  \
   TEST_ITEM(UsingErrors)                        \

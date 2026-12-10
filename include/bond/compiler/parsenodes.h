@@ -358,6 +358,14 @@ public:
 	/// \brief Returns a descriptor for one array element.
 	TypeDescriptor GetArrayElementType() const;
 
+	/// \brief Returns true if this descriptor is an array type that was converted to the intrinsic
+	/// pointer type, as the parser does for array parameters.
+	bool IsDecayedArrayType() const { return IsPointerIntrinsicType() && (((mFlags >> PARENT_SHIFT) & FLAG_ARRAY) != 0); }
+
+	/// \brief Returns the array type from which a decayed array type was converted, including all
+	/// of its length expressions. Valid only if IsDecayedArrayType() returns true.
+	TypeDescriptor GetUndecayedArrayType() const;
+
 	/// \brief Returns true if this descriptor has a defined storage category.
 	bool IsDefined() const { return (mFlags & STORAGE_MASK) != 0; }
 

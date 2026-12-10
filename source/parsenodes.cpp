@@ -331,6 +331,17 @@ TypeDescriptor TypeDescriptor::GetArrayElementType() const
 }
 
 
+TypeDescriptor TypeDescriptor::GetUndecayedArrayType() const
+{
+	TypeDescriptor typeDescriptor = *this;
+	if (IsDecayedArrayType())
+	{
+		typeDescriptor.mFlags = mFlags >> PARENT_SHIFT;
+	}
+	return typeDescriptor;
+}
+
+
 bool TypeDescriptor::IsResolved() const
 {
 	const Expression *lengthExpressionList = mLengthExpressionList;

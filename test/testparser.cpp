@@ -260,6 +260,20 @@ DEFINE_PARSER_TEST(Expressions, "scripts/parser_Expressions.bond")
 }
 
 
+DEFINE_PARSER_TEST(PrintEdgeCases, "scripts/parser_PrintEdgeCases.bond")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+
+	Bond::ParseNodeCount expectedCount(-1);
+	expectedCount.mUsingDeclaration = 1;
+	expectedCount.mUsingDirective = 1;
+	expectedCount.mEmptyExpression = 1;
+	expectedCount.mCastExpression = 7;
+
+	ASSERT_PARSE_NODE_COUNT(translationUnit, expectedCount);
+}
+
+
 DEFINE_PARSER_TEST(OperatorPrecedence, "scripts/parser_OperatorPrecedence.bond")
 {
 	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
@@ -496,6 +510,7 @@ DEFINE_PARSER_TEST(MiscErrors, "scripts/parser_MiscErrors.bond")
   TEST_ITEM(JumpStatements)                     \
   TEST_ITEM(UsingStatements)                    \
   TEST_ITEM(Expressions)                        \
+  TEST_ITEM(PrintEdgeCases)                     \
   TEST_ITEM(OperatorPrecedence)                 \
   TEST_ITEM(IncludeDirectives)                  \
   TEST_ITEM(EnumErrors)                         \

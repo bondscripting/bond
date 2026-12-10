@@ -1,14 +1,17 @@
 #include "bond/compiler/parsenodes.h"
 #include "bond/compiler/parsenodeutil.h"
-#include "bond/compiler/parsenodevisitor.h"
 #include "bond/io/outputstream.h"
 #include "bond/stl/autostack.h"
+#include "bond/stl/cmath.h"
+#include "bond/stl/cstdio.h"
 #include "bond/tools/prettyprinter.h"
+#include "private/constparsenodevisitor.h"
+#include <cstring>
 
 namespace Bond
 {
 
-class PrettyPrinterCore: private ParseNodeVisitorAdapter
+class PrettyPrinterCore: private ConstParseNodeVisitor
 {
 public:
 	PrettyPrinterCore(OutputStream &stream, PrettyPrinter::Verbosity verbosity, PrettyPrinter::ConstantFolding folding):
@@ -16,7 +19,8 @@ public:
 		mTabLevel(0),
 		mVerbosity(verbosity),
 		mConstantFolding(folding),
-		mSpace((verbosity == PrettyPrinter::VERBOSITY_MINIMAL) ? "" : " ")
+		mSpace((verbosity == PrettyPrinter::VERBOSITY_MINIMAL) ? "" : " "),
+		mLastChar('\n')
 	{}
 
 	virtual ~PrettyPrinterCore() {}
@@ -27,6 +31,37 @@ public:
 	PrettyPrinterCore &operator=(const PrettyPrinterCore &other) = delete;
 
 private:
+	// The precedence levels of Bond's expressions, from lowest to highest, as given by its
+	// grammar. Every expression has a level, and every place where an expression is printed
+	// requires a minimum level. An expression whose level is below the required one is enclosed
+	// in parentheses, since parentheses are not represented in the parse tree.
+	enum Precedence
+	{
+		PRECEDENCE_COMMA,
+		PRECEDENCE_ASSIGNMENT,
+		PRECEDENCE_CONDITIONAL,
+		PRECEDENCE_LOGICAL_OR,
+		PRECEDENCE_LOGICAL_AND,
+		PRECEDENCE_INCLUSIVE_OR,
+		PRECEDENCE_EXCLUSIVE_OR,
+		PRECEDENCE_AND,
+		PRECEDENCE_EQUALITY,
+		PRECEDENCE_RELATIONAL,
+		PRECEDENCE_SHIFT,
+		PRECEDENCE_ADDITIVE,
+		PRECEDENCE_MULTIPLICATIVE,
+		PRECEDENCE_CAST,
+		PRECEDENCE_UNARY,
+		PRECEDENCE_POSTFIX,
+		PRECEDENCE_PRIMARY
+	};
+
+	// The operands of binary and conditional expressions require this level, so that nested
+	// binary and conditional expressions are always enclosed in parentheses for readability.
+	static constexpr Precedence OPERAND_PRECEDENCE = PRECEDENCE_CAST;
+
+	using ConstParseNodeVisitor::Visit;
+
 	virtual void Visit(const TranslationUnit *translationUnit) override;
 	virtual void Visit(const IncludeDirective *includeDirective) override;
 	virtual void Visit(const NamespaceDefinition *namespaceDefinition) override;
@@ -51,6 +86,8 @@ private:
 	virtual void Visit(const ForStatement *forStatement) override;
 	virtual void Visit(const JumpStatement *jumpStatement) override;
 	virtual void Visit(const DeclarativeStatement *declarativeStatement) override;
+	virtual void Visit(const UsingDeclaration *usingDeclaration) override;
+	virtual void Visit(const UsingDirective *usingDirective) override;
 	virtual void Visit(const ExpressionStatement *expressionStatement) override;
 	virtual void Visit(const ConditionalExpression *conditionalExpression) override;
 	virtual void Visit(const BinaryExpression *binaryExpression) override;
@@ -64,24 +101,38 @@ private:
 	virtual void Visit(const ConstantLiteralExpression *constantExpression) override;
 	virtual void Visit(const IdentifierExpression *identifierExpression) override;
 	virtual void Visit(const ThisExpression *thisExpression) override;
+	virtual void Visit(const EmptyExpression *emptyExpression) override;
 
 	void PrintList(const ListParseNode *listNode, const char *separator);
-	void Print(const Token *token);
 	void PrintBlockOrStatement(const ParseNode *parseNode);
-	void PrintExpression(const Expression *expression);
-	void PrintTopLevelExpression(const Expression *expression);
+	void PrintExpression(const Expression *expression, Precedence requiredPrecedence);
+	void PrintExpressionList(const Expression *listNode, const char *separator, Precedence requiredPrecedence);
+	void PrintDeclarationShapedExpression(const Expression *expression);
+	static bool IsDeclarationShaped(const Expression *expression);
 	bool PrintFoldedConstant(const Expression *expression);
+	void OpenParenthesis(bool parenthesize);
+	void CloseParenthesis(bool parenthesize);
+	bool ShouldParenthesize(Precedence precedence) const { return precedence < GetRequiredPrecedence(); }
+	Precedence GetRequiredPrecedence() const;
+	static Precedence GetBinaryPrecedence(const Token *op);
+
+	void Print(const Token *token);
+	void Print(const char *text);
+	void Print(const char *text, size_t length);
+	void PrintInt(int32_t value);
+	void PrintStructSize(const Token *token);
+	static bool NeedsSeparator(char last, char next);
+
 	void IncrementTab() { ++mTabLevel; }
 	void DecrementTab() { --mTabLevel; }
 	void Tab();
 	void Newline();
-	bool IsTopLevelExpression() const { return mIsTopLevelExpression.IsEmpty() || mIsTopLevelExpression.GetTop(); }
 	bool IsTopLevelId() const { return mIsTopLevelId.IsEmpty() || mIsTopLevelId.GetTop(); }
 	bool IsVerbosityMinimal() const { return mVerbosity == PrettyPrinter::VERBOSITY_MINIMAL; }
 	bool ShouldFoldConstants() const { return mConstantFolding == PrettyPrinter::CONSTANT_FOLDING_ON; }
 	bool ShouldPrintTabsAndNewlines() const { return mShouldPrintTabsAndNewlines.IsEmpty() || mShouldPrintTabsAndNewlines.GetTop(); }
 
-	BoolStack mIsTopLevelExpression;
+	IntStack mRequiredPrecedence;
 	BoolStack mIsTopLevelId;
 	BoolStack mShouldPrintTabsAndNewlines;
 	OutputStream &mStream;
@@ -89,6 +140,7 @@ private:
 	PrettyPrinter::Verbosity mVerbosity;
 	PrettyPrinter::ConstantFolding mConstantFolding;
 	const char *mSpace;
+	char mLastChar;
 };
 
 
@@ -131,7 +183,7 @@ void PrettyPrinterCore::PrintList(const ListParseNode *listNode)
 void PrettyPrinterCore::Visit(const TranslationUnit *translationUnit)
 {
 	PrintList(translationUnit->GetIncludeDirectiveList());
-	mStream.Print("\n");
+	Print("\n");
 	PrintList(translationUnit->GetExternalDeclarationList());
 }
 
@@ -139,55 +191,55 @@ void PrettyPrinterCore::Visit(const TranslationUnit *translationUnit)
 void PrettyPrinterCore::Visit(const IncludeDirective *includeDirective)
 {
 	Tab();
-	mStream.Print("include ");
+	Print("include ");
 	Print(includeDirective->GetIncludePath());
-	mStream.Print(";\n");
+	Print(";\n");
 }
 
 
 void PrettyPrinterCore::Visit(const NamespaceDefinition *namespaceDefinition)
 {
 	Tab();
-	mStream.Print("namespace ");
+	Print("namespace ");
 	Print(namespaceDefinition->GetName());
-	mStream.Print("\n");
+	Print("\n");
 	Tab();
-	mStream.Print("{\n");
+	Print("{\n");
 	IncrementTab();
 	PrintList(namespaceDefinition->GetExternalDeclarationList());
 	DecrementTab();
 	Tab();
-	mStream.Print("}\n");
+	Print("}\n");
 }
 
 
 void PrettyPrinterCore::Visit(const NativeBlock *nativeBlock)
 {
 	Tab();
-	mStream.Print("native\n");
+	Print("native\n");
 	Tab();
-	mStream.Print("{\n");
+	Print("{\n");
 	IncrementTab();
 	PrintList(nativeBlock->GetNativeDeclarationList());
 	DecrementTab();
 	Tab();
-	mStream.Print("}\n");
+	Print("}\n");
 }
 
 
 void PrettyPrinterCore::Visit(const EnumDeclaration *enumDeclaration)
 {
 	Tab();
-	mStream.Print("enum ");
+	Print("enum ");
 	Print(enumDeclaration->GetName());
-	mStream.Print("\n");
+	Print("\n");
 	Tab();
-	mStream.Print("{\n");
+	Print("{\n");
 	IncrementTab();
 	PrintList(enumDeclaration->GetEnumeratorList());
 	DecrementTab();
 	Tab();
-	mStream.Print("};\n");
+	Print("};\n");
 }
 
 
@@ -197,51 +249,56 @@ void PrettyPrinterCore::Visit(const Enumerator *enumerator)
 	Print(enumerator->GetName());
 	if (ShouldFoldConstants() && enumerator->GetTypeAndValue()->IsValueDefined())
 	{
-		mStream.Print("%s=%s%" BOND_PRId32, mSpace, enumerator->GetTypeAndValue()->GetIntValue(), mSpace);
+		Print(mSpace);
+		Print("=");
+		Print(mSpace);
+		PrintInt(enumerator->GetTypeAndValue()->GetIntValue());
 	}
 	else if (enumerator->GetValue() != nullptr)
 	{
-		mStream.Print("%s=%s", mSpace, mSpace);
-		Print(enumerator->GetValue());
+		Print(mSpace);
+		Print("=");
+		Print(mSpace);
+		PrintExpression(enumerator->GetValue(), PRECEDENCE_CONDITIONAL);
 	}
-	mStream.Print(",\n");
+	Print(",\n");
 }
 
 
 void PrettyPrinterCore::Visit(const StructDeclaration *structDeclaration)
 {
 	Tab();
-	mStream.Print("struct ");
+	Print("struct ");
 	Print(structDeclaration->GetName());
 
 	const Token *sizeToken = structDeclaration->GetSizeToken();
 	if (sizeToken != nullptr)
 	{
-		const uint32_t size = CastValue(*sizeToken, Token::KEY_UINT).mUInt;
-		mStream.Print("<%" BOND_PRIu32, size);
+		Print("<");
+		PrintStructSize(sizeToken);
 
 		const Token *alignmentToken = structDeclaration->GetAlignmentToken();
 		if (alignmentToken != nullptr)
 		{
-			const uint32_t alignment = CastValue(*alignmentToken, Token::KEY_UINT).mUInt;
-			mStream.Print(", %" BOND_PRIu32, alignment);
+			Print(", ");
+			PrintStructSize(alignmentToken);
 		}
-		mStream.Print(">");
+		Print(">");
 	}
 
 	if (structDeclaration->GetVariant() != StructDeclaration::VARIANT_NATIVE_STUB)
 	{
-		mStream.Print("\n");
+		Print("\n");
 		Tab();
-		mStream.Print("{\n");
+		Print("{\n");
 		IncrementTab();
 		PrintList(structDeclaration->GetMemberFunctionList());
 		PrintList(structDeclaration->GetMemberVariableList());
 		DecrementTab();
 		Tab();
-		mStream.Print("}");
+		Print("}");
 	}
-	mStream.Print(";\n");
+	Print(";\n");
 }
 
 
@@ -251,12 +308,12 @@ void PrettyPrinterCore::Visit(const FunctionDefinition *functionDefinition)
 	Print(functionDefinition->GetPrototype());
 	if (functionDefinition->GetBody() != nullptr)
 	{
-		mStream.Print("\n");
+		Print("\n");
 		Print(functionDefinition->GetBody());
 	}
 	else
 	{
-		mStream.Print(";\n");
+		Print(";\n");
 	}
 }
 
@@ -264,23 +321,34 @@ void PrettyPrinterCore::Visit(const FunctionDefinition *functionDefinition)
 void PrettyPrinterCore::Visit(const FunctionPrototype *functionPrototype)
 {
 	Print(functionPrototype->GetReturnType());
-	mStream.Print(" ");
+	Print(" ");
 	Print(functionPrototype->GetName());
-	mStream.Print("(");
+	Print("(");
 	PrintList(functionPrototype->GetParameterList(), IsVerbosityMinimal() ? "," : ", ");
-	mStream.Print(")");
+	Print(")");
 
 	if (functionPrototype->IsConst())
 	{
-		mStream.Print(" const");
+		Print(" const");
 	}
 }
 
 
 void PrettyPrinterCore::Visit(const Parameter *parameter)
 {
-	Print(parameter->GetTypeDescriptor());
-	mStream.Print(" ");
+	const TypeDescriptor *typeDescriptor = parameter->GetTypeDescriptor();
+	if (typeDescriptor->IsDecayedArrayType())
+	{
+		// Print the array type as it appears in the source, rather than the pointer type that the
+		// parser converts it to.
+		const TypeDescriptor arrayType = typeDescriptor->GetUndecayedArrayType();
+		Visit(&arrayType);
+	}
+	else
+	{
+		Print(typeDescriptor);
+	}
+	Print(" ");
 	Print(parameter->GetName());
 }
 
@@ -291,31 +359,31 @@ void PrettyPrinterCore::Visit(const TypeDescriptor *typeDescriptor)
 	{
 		const TypeDescriptor parent = typeDescriptor->GetDereferencedType();
 		Visit(&parent);
-		mStream.Print(" *");
+		Print(" *");
 		if (typeDescriptor->IsConst())
 		{
-			mStream.Print(" const");
+			Print(" const");
 		}
 	}
 	else if (typeDescriptor->IsArrayType())
 	{
 		const TypeDescriptor value = typeDescriptor->GetArrayElementType();
 		Visit(&value);
-		mStream.Print("[");
-		PrintList(typeDescriptor->GetLengthExpressionList(), "][");
-		mStream.Print("]");
+		Print("[");
+		PrintExpressionList(typeDescriptor->GetLengthExpressionList(), "][", PRECEDENCE_CONDITIONAL);
+		Print("]");
 	}
 	else if (typeDescriptor->IsValueType())
 	{
 		if (typeDescriptor->IsConst())
 		{
-			mStream.Print("const ");
+			Print("const ");
 		}
 		Print(typeDescriptor->GetTypeSpecifier());
 	}
 	else if (typeDescriptor->IsNullType())
 	{
-		mStream.Print("null");
+		Print("null");
 	}
 }
 
@@ -339,7 +407,9 @@ void PrettyPrinterCore::Visit(const NamedInitializer *namedInitializer)
 
 	if (namedInitializer->GetInitializer() != nullptr)
 	{
-		mStream.Print("%s=%s", mSpace, mSpace);
+		Print(mSpace);
+		Print("=");
+		Print(mSpace);
 		Print(namedInitializer->GetInitializer());
 	}
 }
@@ -349,13 +419,15 @@ void PrettyPrinterCore::Visit(const Initializer *initializer)
 {
 	if (initializer->GetExpression() != nullptr)
 	{
-		Print(initializer->GetExpression());
+		PrintExpression(initializer->GetExpression(), PRECEDENCE_ASSIGNMENT);
 	}
 	else
 	{
-		mStream.Print("{%s", mSpace);
+		Print("{");
+		Print(mSpace);
 		PrintList(initializer->GetInitializerList(), IsVerbosityMinimal() ? "," : ", ");
-		mStream.Print("%s}", mSpace);
+		Print(mSpace);
+		Print("}");
 	}
 }
 
@@ -377,28 +449,28 @@ void PrettyPrinterCore::Visit(const QualifiedIdentifier *identifier)
 void PrettyPrinterCore::Visit(const CompoundStatement *compoundStatement)
 {
 	Tab();
-	mStream.Print("{\n");
+	Print("{\n");
 	IncrementTab();
 	PrintList(compoundStatement->GetStatementList());
 	DecrementTab();
 	Tab();
-	mStream.Print("}\n");
+	Print("}\n");
 }
 
 
 void PrettyPrinterCore::Visit(const IfStatement *ifStatement)
 {
 	Tab();
-	mStream.Print("if (");
-	Print(ifStatement->GetCondition());
-	mStream.Print(")\n");
+	Print("if (");
+	PrintExpression(ifStatement->GetCondition(), PRECEDENCE_COMMA);
+	Print(")\n");
 
 	PrintBlockOrStatement(ifStatement->GetThenStatement());
 
 	if (ifStatement->GetElseStatement() != nullptr)
 	{
 		Tab();
-		mStream.Print("else\n");
+		Print("else\n");
 		PrintBlockOrStatement(ifStatement->GetElseStatement());
 	}
 }
@@ -407,17 +479,17 @@ void PrettyPrinterCore::Visit(const IfStatement *ifStatement)
 void PrettyPrinterCore::Visit(const SwitchStatement *switchStatement)
 {
 	Tab();
-	mStream.Print("switch (");
-	Print(switchStatement->GetControl());
-	mStream.Print(")\n");
+	Print("switch (");
+	PrintExpression(switchStatement->GetControl(), PRECEDENCE_COMMA);
+	Print(")\n");
 
 	Tab();
-	mStream.Print("{\n");
+	Print("{\n");
 	IncrementTab();
 	PrintList(switchStatement->GetSectionList());
 	DecrementTab();
 	Tab();
-	mStream.Print("}\n");
+	Print("}\n");
 }
 
 
@@ -437,11 +509,11 @@ void PrettyPrinterCore::Visit(const SwitchLabel *switchLabel)
 
 	if (switchLabel->GetExpression() != nullptr)
 	{
-		mStream.Print(" ");
-		Print(switchLabel->GetExpression());
+		Print(" ");
+		PrintExpression(switchLabel->GetExpression(), PRECEDENCE_CONDITIONAL);
 	}
 
-	mStream.Print(":\n");
+	Print(":\n");
 }
 
 
@@ -450,18 +522,18 @@ void PrettyPrinterCore::Visit(const WhileStatement *whileStatement)
 	Tab();
 	if (whileStatement->IsDoLoop())
 	{
-		mStream.Print("do\n");
+		Print("do\n");
 		PrintBlockOrStatement(whileStatement->GetBody());
 		Tab();
-		mStream.Print("while (");
-		Print(whileStatement->GetCondition());
-		mStream.Print(");\n");
+		Print("while (");
+		PrintExpression(whileStatement->GetCondition(), PRECEDENCE_COMMA);
+		Print(");\n");
 	}
 	else
 	{
-		mStream.Print("while (");
-		Print(whileStatement->GetCondition());
-		mStream.Print(")\n");
+		Print("while (");
+		PrintExpression(whileStatement->GetCondition(), PRECEDENCE_COMMA);
+		Print(")\n");
 		PrintBlockOrStatement(whileStatement->GetBody());
 	}
 }
@@ -470,16 +542,16 @@ void PrettyPrinterCore::Visit(const WhileStatement *whileStatement)
 void PrettyPrinterCore::Visit(const ForStatement *forStatement)
 {
 	Tab();
-	mStream.Print("for (");
+	Print("for (");
 	{
 		auto shouldPrintTabsAndNewlinesElement = mShouldPrintTabsAndNewlines.Push(false);
 		Print(forStatement->GetInitializer());
 	}
-	mStream.Print(" ");
-	Print(forStatement->GetCondition());
-	mStream.Print("; ");
-	Print(forStatement->GetCountingExpression());
-	mStream.Print(")\n");
+	Print(" ");
+	PrintExpression(forStatement->GetCondition(), PRECEDENCE_COMMA);
+	Print("; ");
+	PrintExpression(forStatement->GetCountingExpression(), PRECEDENCE_COMMA);
+	Print(")\n");
 	PrintBlockOrStatement(forStatement->GetBody());
 }
 
@@ -492,11 +564,11 @@ void PrettyPrinterCore::Visit(const JumpStatement *jumpStatement)
 	const Expression *rhs = jumpStatement->GetRhs();
 	if (jumpStatement->IsReturn() && (rhs != nullptr))
 	{
-		mStream.Print(" ");
-		Print(rhs);
+		Print(" ");
+		PrintExpression(rhs, PRECEDENCE_COMMA);
 	}
 
-	mStream.Print(";");
+	Print(";");
 	Newline();
 }
 
@@ -505,9 +577,29 @@ void PrettyPrinterCore::Visit(const DeclarativeStatement *declarativeStatement)
 {
 	Tab();
 	Print(declarativeStatement->GetTypeDescriptor());
-	mStream.Print(" ");
+	Print(" ");
 	PrintList(declarativeStatement->GetNamedInitializerList(), ", ");
-	mStream.Print(";");
+	Print(";");
+	Newline();
+}
+
+
+void PrettyPrinterCore::Visit(const UsingDeclaration *usingDeclaration)
+{
+	Tab();
+	Print("using ");
+	Print(usingDeclaration->GetIdentifier());
+	Print(";");
+	Newline();
+}
+
+
+void PrettyPrinterCore::Visit(const UsingDirective *usingDirective)
+{
+	Tab();
+	Print("using namespace ");
+	Print(usingDirective->GetIdentifier());
+	Print(";");
 	Newline();
 }
 
@@ -515,11 +607,29 @@ void PrettyPrinterCore::Visit(const DeclarativeStatement *declarativeStatement)
 void PrettyPrinterCore::Visit(const ExpressionStatement *expressionStatement)
 {
 	Tab();
-	if (expressionStatement->GetExpression() != nullptr)
+	const Expression *expression = expressionStatement->GetExpression();
+	if (expression != nullptr)
 	{
-		Print(expressionStatement->GetExpression());
+		if (expressionStatement->GetDeclaratorName() != nullptr)
+		{
+			// The statement was written so that it could also be read as a declaration, such as
+			// 'a * b;' or 'a * b, c;'. Keep that shape, which the parser records.
+			PrintDeclarationShapedExpression(expression);
+		}
+		else if (IsDeclarationShaped(expression))
+		{
+			// Without parentheses, the statement could also be read as a declaration, which it was
+			// not written as, e.g. '(a * b);'.
+			Print("(");
+			PrintExpression(expression, PRECEDENCE_COMMA);
+			Print(")");
+		}
+		else
+		{
+			PrintExpression(expression, PRECEDENCE_COMMA);
+		}
 	}
-	mStream.Print(";");
+	Print(";");
 	Newline();
 }
 
@@ -528,19 +638,18 @@ void PrettyPrinterCore::Visit(const ConditionalExpression *conditionalExpression
 {
 	if (!PrintFoldedConstant(conditionalExpression))
 	{
-		if (!IsTopLevelExpression())
-		{
-			mStream.Print("(");
-		}
-		PrintExpression(conditionalExpression->GetCondition());
-		mStream.Print("%s?%s", mSpace, mSpace);
-		PrintExpression(conditionalExpression->GetTrueExpression());
-		mStream.Print("%s:%s", mSpace, mSpace);
-		PrintExpression(conditionalExpression->GetFalseExpression());
-		if (!IsTopLevelExpression())
-		{
-			mStream.Print(")");
-		}
+		const bool parenthesize = ShouldParenthesize(PRECEDENCE_CONDITIONAL);
+		OpenParenthesis(parenthesize);
+		PrintExpression(conditionalExpression->GetCondition(), OPERAND_PRECEDENCE);
+		Print(mSpace);
+		Print("?");
+		Print(mSpace);
+		PrintExpression(conditionalExpression->GetTrueExpression(), OPERAND_PRECEDENCE);
+		Print(mSpace);
+		Print(":");
+		Print(mSpace);
+		PrintExpression(conditionalExpression->GetFalseExpression(), OPERAND_PRECEDENCE);
+		CloseParenthesis(parenthesize);
 	}
 }
 
@@ -549,19 +658,22 @@ void PrettyPrinterCore::Visit(const BinaryExpression *binaryExpression)
 {
 	if (!PrintFoldedConstant(binaryExpression))
 	{
-		if (!IsTopLevelExpression())
+		const Token *op = binaryExpression->GetOperator();
+		const Precedence precedence = GetBinaryPrecedence(op);
+		const bool parenthesize = ShouldParenthesize(precedence);
+		OpenParenthesis(parenthesize);
+		// The left operand of an assignment must be a unary expression, so a cast must be
+		// parenthesized.
+		PrintExpression(binaryExpression->GetLhs(),
+			(precedence == PRECEDENCE_ASSIGNMENT) ? PRECEDENCE_UNARY : OPERAND_PRECEDENCE);
+		if (op->GetTokenType() != Token::COMMA)
 		{
-			mStream.Print("(");
+			Print(mSpace);
 		}
-		PrintExpression(binaryExpression->GetLhs());
-		mStream.Print(mSpace);
-		Print(binaryExpression->GetOperator());
-		mStream.Print(mSpace);
-		PrintExpression(binaryExpression->GetRhs());
-		if (!IsTopLevelExpression())
-		{
-			mStream.Print(")");
-		}
+		Print(op);
+		Print(mSpace);
+		PrintExpression(binaryExpression->GetRhs(), OPERAND_PRECEDENCE);
+		CloseParenthesis(parenthesize);
 	}
 }
 
@@ -570,43 +682,62 @@ void PrettyPrinterCore::Visit(const UnaryExpression *unaryExpression)
 {
 	if (!PrintFoldedConstant(unaryExpression))
 	{
-		Print(unaryExpression->GetOperator());
-		PrintExpression(unaryExpression->GetRhs());
+		const Token *op = unaryExpression->GetOperator();
+		const Token::TokenType type = op->GetTokenType();
+		const bool parenthesize = ShouldParenthesize(PRECEDENCE_UNARY);
+		OpenParenthesis(parenthesize);
+		Print(op);
+		// The operand of '++' and '--' is a unary expression. The operand of any other unary
+		// operator is a cast expression.
+		const bool isIncrement = (type == Token::OP_INC) || (type == Token::OP_DEC);
+		PrintExpression(unaryExpression->GetRhs(), isIncrement ? PRECEDENCE_UNARY : PRECEDENCE_CAST);
+		CloseParenthesis(parenthesize);
 	}
 }
 
 
 void PrettyPrinterCore::Visit(const PostfixExpression *postfixExpression)
 {
-	PrintExpression(postfixExpression->GetLhs());
+	const bool parenthesize = ShouldParenthesize(PRECEDENCE_POSTFIX);
+	OpenParenthesis(parenthesize);
+	PrintExpression(postfixExpression->GetLhs(), PRECEDENCE_POSTFIX);
 	Print(postfixExpression->GetOperator());
+	CloseParenthesis(parenthesize);
 }
 
 
 void PrettyPrinterCore::Visit(const MemberExpression *memberExpression)
 {
-	PrintExpression(memberExpression->GetLhs());
+	const bool parenthesize = ShouldParenthesize(PRECEDENCE_POSTFIX);
+	OpenParenthesis(parenthesize);
+	PrintExpression(memberExpression->GetLhs(), PRECEDENCE_POSTFIX);
 	Print(memberExpression->GetOperator());
 	Print(memberExpression->GetMemberName());
+	CloseParenthesis(parenthesize);
 }
 
 
 void PrettyPrinterCore::Visit(const ArraySubscriptExpression *arraySubscriptExpression)
 {
-	PrintExpression(arraySubscriptExpression->GetLhs());
-	mStream.Print("[");
-	PrintTopLevelExpression(arraySubscriptExpression->GetIndex());
-	mStream.Print("]");
+	const bool parenthesize = ShouldParenthesize(PRECEDENCE_POSTFIX);
+	OpenParenthesis(parenthesize);
+	PrintExpression(arraySubscriptExpression->GetLhs(), PRECEDENCE_POSTFIX);
+	Print("[");
+	PrintExpression(arraySubscriptExpression->GetIndex(), PRECEDENCE_COMMA);
+	Print("]");
+	CloseParenthesis(parenthesize);
 }
 
 
 void PrettyPrinterCore::Visit(const FunctionCallExpression *functionCallExpression)
 {
-	auto topLevelExpressionElement = mIsTopLevelExpression.Push(true);
-	Print(functionCallExpression->GetLhs());
-	mStream.Print("(");
-	PrintList(functionCallExpression->GetArgumentList(), ", ");
-	mStream.Print(")");
+	const bool parenthesize = ShouldParenthesize(PRECEDENCE_POSTFIX);
+	OpenParenthesis(parenthesize);
+	PrintExpression(functionCallExpression->GetLhs(), PRECEDENCE_POSTFIX);
+	Print("(");
+	PrintExpressionList(functionCallExpression->GetArgumentList(), ", ", PRECEDENCE_ASSIGNMENT);
+	Print(")");
+	CloseParenthesis(parenthesize);
 }
 
 
@@ -614,11 +745,14 @@ void PrettyPrinterCore::Visit(const CastExpression *castExpression)
 {
 	if (!PrintFoldedConstant(castExpression))
 	{
-		mStream.Print("cast<");
+		const bool parenthesize = ShouldParenthesize(PRECEDENCE_CAST);
+		OpenParenthesis(parenthesize);
+		Print("cast<");
 		Print(castExpression->GetTargetTypeDescriptor());
-		mStream.Print(">(");
-		PrintTopLevelExpression(castExpression->GetRhs());
-		mStream.Print(")");
+		Print(">(");
+		PrintExpression(castExpression->GetRhs(), PRECEDENCE_COMMA);
+		Print(")");
+		CloseParenthesis(parenthesize);
 	}
 }
 
@@ -627,19 +761,22 @@ void PrettyPrinterCore::Visit(const PropertyofExpression *propertyofExpression)
 {
 	if (!PrintFoldedConstant(propertyofExpression))
 	{
+		const bool parenthesize = ShouldParenthesize(PRECEDENCE_UNARY);
+		OpenParenthesis(parenthesize);
 		Print(propertyofExpression->GetOperator());
 		if (propertyofExpression->GetTargetTypeDescriptor() != nullptr)
 		{
-			mStream.Print("<");
+			Print("<");
 			Print(propertyofExpression->GetTargetTypeDescriptor());
-			mStream.Print(">");
+			Print(">");
 		}
 		else
 		{
-			mStream.Print("(");
-			PrintTopLevelExpression(propertyofExpression->GetRhs());
-			mStream.Print(")");
+			Print("(");
+			PrintExpression(propertyofExpression->GetRhs(), PRECEDENCE_COMMA);
+			Print(")");
 		}
+		CloseParenthesis(parenthesize);
 	}
 }
 
@@ -652,7 +789,7 @@ void PrettyPrinterCore::Visit(const ConstantLiteralExpression *constantExpressio
 
 void PrettyPrinterCore::Visit(const ThisExpression *thisExpression)
 {
-	mStream.Print("this");
+	Print("this");
 }
 
 
@@ -662,6 +799,12 @@ void PrettyPrinterCore::Visit(const IdentifierExpression *identifierExpression)
 	{
 		Print(identifierExpression->GetIdentifier());
 	}
+}
+
+
+void PrettyPrinterCore::Visit(const EmptyExpression *emptyExpression)
+{
+	// An empty expression, such as the length of an array whose length is omitted, prints nothing.
 }
 
 
@@ -677,18 +820,9 @@ void PrettyPrinterCore::PrintList(const ListParseNode *listNode, const char *sep
 
 	while (current != nullptr)
 	{
-		mStream.Print("%s", separator);
+		Print(separator);
 		Print(current);
 		current = current->GetNextNode();
-	}
-}
-
-
-void PrettyPrinterCore::Print(const Token *token)
-{
-	if (token != nullptr)
-	{
-		PrintTo(token->GetText(), mStream);
 	}
 }
 
@@ -708,60 +842,330 @@ void PrettyPrinterCore::PrintBlockOrStatement(const ParseNode *parseNode)
 }
 
 
-void PrettyPrinterCore::PrintExpression(const Expression *expression)
+void PrettyPrinterCore::PrintDeclarationShapedExpression(const Expression *expression)
 {
-	auto topLevelExpressionElement = mIsTopLevelExpression.Push(false);
+	// The operands of a list of comma operators are printed without parentheses, so that the first
+	// one keeps the shape of a type and a declarator, e.g. 'a * b, c'.
+	const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(expression);
+	if ((binaryExpression != nullptr) && (binaryExpression->GetOperator()->GetTokenType() == Token::COMMA))
+	{
+		PrintDeclarationShapedExpression(binaryExpression->GetLhs());
+		Print(",");
+		Print(mSpace);
+		PrintExpression(binaryExpression->GetRhs(), PRECEDENCE_ASSIGNMENT);
+	}
+	else
+	{
+		PrintExpression(expression, PRECEDENCE_COMMA);
+	}
+}
+
+
+bool PrettyPrinterCore::IsDeclarationShaped(const Expression *expression)
+{
+	// Matches the expressions that print as a type name with array suffixes, followed by '*', any
+	// number of further '*' and a name, e.g. 'a * b', 'a[i] * b' and 'a * *b'. The parser could read
+	// them as the start of a declaration.
+	const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(expression);
+	if ((binaryExpression == nullptr) || (binaryExpression->GetOperator()->GetTokenType() != Token::OP_STAR))
+	{
+		return false;
+	}
+
+	const Expression *typeName = binaryExpression->GetLhs();
+	const ArraySubscriptExpression *subscript = CastNode<ArraySubscriptExpression>(typeName);
+	while (subscript != nullptr)
+	{
+		typeName = subscript->GetLhs();
+		subscript = CastNode<ArraySubscriptExpression>(typeName);
+	}
+	if (CastNode<IdentifierExpression>(typeName) == nullptr)
+	{
+		return false;
+	}
+
+	const Expression *declarator = binaryExpression->GetRhs();
+	const UnaryExpression *dereference = CastNode<UnaryExpression>(declarator);
+	while ((dereference != nullptr) && (dereference->GetOperator()->GetTokenType() == Token::OP_STAR))
+	{
+		declarator = dereference->GetRhs();
+		dereference = CastNode<UnaryExpression>(declarator);
+	}
+	const IdentifierExpression *name = CastNode<IdentifierExpression>(declarator);
+	return (name != nullptr) && name->GetIdentifier()->IsTerminal();
+}
+
+
+void PrettyPrinterCore::PrintExpression(const Expression *expression, Precedence requiredPrecedence)
+{
+	auto requiredPrecedenceElement = mRequiredPrecedence.Push(int32_t(requiredPrecedence));
 	Print(expression);
 }
 
 
-void PrettyPrinterCore::PrintTopLevelExpression(const Expression *expression)
+void PrettyPrinterCore::PrintExpressionList(const Expression *listNode, const char *separator, Precedence requiredPrecedence)
 {
-	auto topLevelExpressionElement = mIsTopLevelExpression.Push(true);
-	Print(expression);
+	auto requiredPrecedenceElement = mRequiredPrecedence.Push(int32_t(requiredPrecedence));
+	PrintList(listNode, separator);
 }
 
 
 bool PrettyPrinterCore::PrintFoldedConstant(const Expression *expression)
 {
 	const TypeAndValue &tav = expression->GetTypeAndValue();
-	if (ShouldFoldConstants() && tav.IsValueDefined())
+	if (!ShouldFoldConstants() || !tav.IsValueDefined())
 	{
-		const TypeDescriptor &typeDescriptor = tav.GetTypeDescriptor();
-		switch (typeDescriptor.GetPrimitiveType())
-		{
-			case Token::KEY_BOOL:
-				mStream.Print("%s", tav.GetBoolValue() ? "true" : "false");
-				return true;
-			case Token::KEY_CHAR:
-				mStream.Print("%c", char(tav.GetIntValue()));
-				return true;
-			case Token::KEY_UCHAR:
-				mStream.Print("%c", static_cast<unsigned char>(tav.GetUIntValue()));
-				return true;
-			case Token::KEY_INT:
-				mStream.Print("%" BOND_PRId32, tav.GetIntValue());
-				return true;
-			case Token::KEY_UINT:
-				mStream.Print("%" BOND_PRIu32, tav.GetUIntValue());
-				return true;
-			case Token::KEY_LONG:
-				mStream.Print("%" BOND_PRId64, tav.GetLongValue());
-				return true;
-			case Token::KEY_ULONG:
-				mStream.Print("%" BOND_PRId64, tav.GetULongValue());
-				return true;
-			case Token::KEY_FLOAT:
-				mStream.Print("%f", tav.GetFloatValue());
-				return true;
-			case Token::KEY_DOUBLE:
-				mStream.Print("%f", tav.GetDoubleValue());
-				return true;
-			default:
-				break;
-		}
+		return false;
 	}
-	return false;
+
+	// Format the value as a literal of the same type, so that the output is valid Bond.
+	char buffer[64];
+	Precedence precedence = PRECEDENCE_PRIMARY;
+	const TypeDescriptor &typeDescriptor = tav.GetTypeDescriptor();
+	switch (typeDescriptor.GetPrimitiveType())
+	{
+		case Token::KEY_BOOL:
+			Bond::snprintf(buffer, sizeof(buffer), "%s", tav.GetBoolValue() ? "true" : "false");
+			break;
+
+		case Token::KEY_CHAR:
+		{
+			const uint8_t c = uint8_t(tav.GetIntValue());
+			if ((c == '\'') || (c == '\\'))
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "'\\%c'", char(c));
+			}
+			else if ((c >= 0x20) && (c < 0x7f))
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "'%c'", char(c));
+			}
+			else
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "'\\x%02" BOND_PRIx32 "'", uint32_t(c));
+			}
+		}
+		break;
+
+		case Token::KEY_UCHAR:
+			// There are no uchar literals.
+			Bond::snprintf(buffer, sizeof(buffer), "cast<uchar>(%" BOND_PRIu32 ")", uint32_t(uint8_t(tav.GetUIntValue())));
+			precedence = PRECEDENCE_CAST;
+			break;
+
+		case Token::KEY_INT:
+		{
+			const int32_t value = tav.GetIntValue();
+			if (value == BOND_INT_MIN)
+			{
+				// Its magnitude is out of range as a decimal int literal, but not as a hex one.
+				Bond::snprintf(buffer, sizeof(buffer), "0x80000000");
+			}
+			else
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRId32, value);
+			}
+		}
+		break;
+
+		case Token::KEY_UINT:
+			Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRIu32 "u", tav.GetUIntValue());
+			break;
+
+		case Token::KEY_LONG:
+		{
+			const int64_t value = tav.GetLongValue();
+			if (value == BOND_LONG_MIN)
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "0x8000000000000000L");
+			}
+			else
+			{
+				Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRId64 "L", value);
+			}
+		}
+		break;
+
+		case Token::KEY_ULONG:
+			Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRIu64 "UL", tav.GetULongValue());
+			break;
+
+		case Token::KEY_FLOAT:
+		case Token::KEY_DOUBLE:
+		{
+			const bool isFloat = typeDescriptor.GetPrimitiveType() == Token::KEY_FLOAT;
+			const double value = isFloat ? double(tav.GetFloatValue()) : tav.GetDoubleValue();
+			if (!Bond::isfinite(value))
+			{
+				// There are no literals for infinities and NaNs.
+				return false;
+			}
+
+			// Enough digits to read back the same value. A number without a decimal point or an
+			// exponent would be an integer literal.
+			char number[48];
+			Bond::snprintf(number, sizeof(number), isFloat ? "%.9g" : "%.17g", value);
+			const char *point = (strpbrk(number, ".e") == nullptr) ? ".0" : "";
+			Bond::snprintf(buffer, sizeof(buffer), "%s%s%s", number, point, isFloat ? "f" : "");
+		}
+		break;
+
+		default:
+			return false;
+	}
+
+	if (buffer[0] == '-')
+	{
+		precedence = PRECEDENCE_UNARY;
+	}
+
+	const bool parenthesize = ShouldParenthesize(precedence);
+	OpenParenthesis(parenthesize);
+	Print(buffer);
+	CloseParenthesis(parenthesize);
+	return true;
+}
+
+
+void PrettyPrinterCore::OpenParenthesis(bool parenthesize)
+{
+	if (parenthesize)
+	{
+		Print("(");
+	}
+}
+
+
+void PrettyPrinterCore::CloseParenthesis(bool parenthesize)
+{
+	if (parenthesize)
+	{
+		Print(")");
+	}
+}
+
+
+PrettyPrinterCore::Precedence PrettyPrinterCore::GetRequiredPrecedence() const
+{
+	return mRequiredPrecedence.IsEmpty() ? PRECEDENCE_COMMA : Precedence(mRequiredPrecedence.GetTop());
+}
+
+
+PrettyPrinterCore::Precedence PrettyPrinterCore::GetBinaryPrecedence(const Token *op)
+{
+	const Token::TokenType type = op->GetTokenType();
+	if (type == Token::COMMA)
+	{
+		return PRECEDENCE_COMMA;
+	}
+	if (ASSIGNMENT_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_ASSIGNMENT;
+	}
+	if (EQUALITY_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_EQUALITY;
+	}
+	if (RELATIONAL_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_RELATIONAL;
+	}
+	if (SHIFT_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_SHIFT;
+	}
+	if (ADDITIVE_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_ADDITIVE;
+	}
+	if (MULTIPLICATIVE_OPERATORS_TYPESET.Contains(type))
+	{
+		return PRECEDENCE_MULTIPLICATIVE;
+	}
+
+	switch (type)
+	{
+		case Token::OP_OR: return PRECEDENCE_LOGICAL_OR;
+		case Token::OP_AND: return PRECEDENCE_LOGICAL_AND;
+		case Token::OP_BIT_OR: return PRECEDENCE_INCLUSIVE_OR;
+		case Token::OP_BIT_XOR: return PRECEDENCE_EXCLUSIVE_OR;
+		case Token::OP_AMP: return PRECEDENCE_AND;
+		default: break;
+	}
+
+	// Not a binary operator. Parenthesize the expression wherever it appears.
+	return PRECEDENCE_COMMA;
+}
+
+
+void PrettyPrinterCore::Print(const Token *token)
+{
+	if (token != nullptr)
+	{
+		const StringView &text = token->GetText();
+		Print(text.data(), text.size());
+	}
+}
+
+
+void PrettyPrinterCore::Print(const char *text)
+{
+	Print(text, strlen(text));
+}
+
+
+void PrettyPrinterCore::Print(const char *text, size_t length)
+{
+	if (length > 0)
+	{
+		// Neighbouring tokens whose characters would be lexed differently when joined, such as '-'
+		// followed by '-', must be separated.
+		if (NeedsSeparator(mLastChar, text[0]))
+		{
+			mStream.Print(" ");
+		}
+		PrintTo(StringView(text, length), mStream);
+		mLastChar = text[length - 1];
+	}
+}
+
+
+void PrettyPrinterCore::PrintInt(int32_t value)
+{
+	char buffer[32];
+	if (value == BOND_INT_MIN)
+	{
+		Bond::snprintf(buffer, sizeof(buffer), "0x80000000");
+	}
+	else
+	{
+		Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRId32, value);
+	}
+	Print(buffer);
+}
+
+
+void PrettyPrinterCore::PrintStructSize(const Token *token)
+{
+	char buffer[32];
+	Bond::snprintf(buffer, sizeof(buffer), "%" BOND_PRIu32, CastValue(*token, Token::KEY_UINT).mUInt);
+	Print(buffer);
+}
+
+
+bool PrettyPrinterCore::NeedsSeparator(char last, char next)
+{
+	if ((last != '\0') && (last == next) && (strchr("+-&|<>:/", last) != nullptr))
+	{
+		// e.g. '++', '--', '&&', '||', '<<', '>>', '::' and '//'.
+		return true;
+	}
+	if (next == '=')
+	{
+		// e.g. '+=', '<=', '==' and '!='.
+		return strchr("+-*/%&|^<>=!", last) != nullptr;
+	}
+	// '/*' starts a comment and '->' is the arrow operator.
+	return ((last == '/') && (next == '*')) || ((last == '-') && (next == '>'));
 }
 
 
@@ -771,7 +1175,7 @@ void PrettyPrinterCore::Tab()
 	{
 		for (int i = 0; i < mTabLevel; ++i)
 		{
-			mStream.Print("\t");
+			Print("\t");
 		}
 	}
 }
@@ -781,9 +1185,8 @@ void PrettyPrinterCore::Newline()
 {
 	if (ShouldPrintTabsAndNewlines())
 	{
-		mStream.Print("\n");
+		Print("\n");
 	}
 }
-
 
 }

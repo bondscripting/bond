@@ -255,6 +255,9 @@
     <ClInclude Include="..\..\source\private\memory.h">
       <Filter>Header Files\source\private</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\source\private\constparsenodevisitor.h">
+      <Filter>Header Files\source\private</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\source\private\semanticanalysispass.h">
       <Filter>Header Files\source\private</Filter>
     </ClInclude>

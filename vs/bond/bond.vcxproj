@@ -117,6 +117,7 @@
     <ClInclude Include="..\..\source\private\libruntime32_math_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libruntime32_memory_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libruntime32_string_cbo_embedded.h" />
+    <ClInclude Include="..\..\source\private\constparsenodevisitor.h" />
     <ClInclude Include="..\..\source\private\libruntime32_type_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libruntime64_io_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libruntime64_math_cbo_embedded.h" />

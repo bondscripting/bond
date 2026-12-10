@@ -46,6 +46,10 @@
     <BuildDependency Project="framework/framework.vcxproj" />
     <BuildDependency Project="bond/bond.vcxproj" />
   </Project>
+  <Project Path="testprettyprinter/testprettyprinter.vcxproj" Id="cc38d755-4646-4bd1-a362-904b48986f68">
+    <BuildDependency Project="framework/framework.vcxproj" />
+    <BuildDependency Project="bond/bond.vcxproj" />
+  </Project>
   <Project Path="testsemanticanalyzer/testsemanticanalyzer.vcxproj" Id="2e62f9f1-c155-42b1-bbef-dc31785ebbc5">
     <BuildDependency Project="framework/framework.vcxproj" />
     <BuildDependency Project="bond/bond.vcxproj" />

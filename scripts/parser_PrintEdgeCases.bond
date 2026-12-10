@@ -1,0 +1,135 @@
+// Constructs that a printer must reproduce with care, since the parse tree has no parentheses and
+// joined operators may be lexed differently.
+
+namespace Other
+{
+	int Value() { return 1; }
+}
+
+
+namespace PrintEdgeCases
+{
+	const int NEGATIVE = -5;
+	const int MIN_INT = -2147483647 - 1;
+	const long MIN_LONG = -9223372036854775807L - 1L;
+	const uint MAX_UINT = 0xFFFFFFFFu;
+	const ulong MAX_ULONG = 0xFFFFFFFFFFFFFFFFUL;
+	const char QUOTE = cast<char>(39);
+	const char BACKSLASH = cast<char>(92);
+	const char NEWLINE = cast<char>(10);
+	const char HIGH_CHAR = cast<char>(-100);
+	const uchar HIGH_UCHAR = cast<uchar>(200);
+	const float SMALL_FLOAT = 1.0e-10f * 3.0f;
+	const float THIRD = 1.0f / 3.0f;
+	const float NEGATIVE_ZERO = -0.0f;
+	const double DOUBLE_THIRD = 1.0 / 3.0;
+	const double LARGE_DOUBLE = 1.0e300 * 2.0;
+	const bool FALSE_VALUE = !true;
+
+	enum Values
+	{
+		VALUE_A = -1,
+		VALUE_B = VALUE_A + 2,
+		VALUE_C = true ? 3 : 4,
+	};
+
+	struct Node
+	{
+		int mValue;
+		Node *mNext;
+
+		int GetValue() const { return (*this).mValue; }
+	};
+
+	int Add(int a, int b) { return a + b; }
+
+	int Postfix(Node *node, int *p)
+	{
+		int a = (*node).mValue;
+		int b = (*node).GetValue();
+		int c = (*p)++;
+		int d = (*p)--;
+		int e = (cast<Node *>(node))->mValue;
+		Node *f = (cast<Node *>(node))->mNext;
+		int g = (*node).mNext->mValue;
+		++(*p);
+		--(*p);
+		return a + b + c + d + e + g;
+	}
+
+	int Commas(int a, int b)
+	{
+		int c = (a, b);
+		int d = Add((a, b), (c, a));
+		int[2] e = { (a, b), c };
+		for (int i = 0, j = 1; i < j; ++i, --j)
+		{
+			c = (a, b);
+		}
+		return c + d + e[(0, 1)];
+	}
+
+	int Unaries(int x, bool y)
+	{
+		int *p = &x;
+		int a = -(-x);
+		int b = +(+x);
+		int c = -(--x);
+		int d = +(++x);
+		int e = a - -b;
+		int f = a + +b;
+		int g = a - --b;
+		int h = a + ++b;
+		int i = ~(~x);
+		bool j = !(!y);
+		int k = a / *p;
+		int l = a * *p;
+		int m = *&x;
+		int n = a & *p;
+		bool o = sizeof<int> == 4u;
+		bool q = sizeof(x) >= 4u;
+		int r = a - NEGATIVE;
+		return a + b + c + d + e + f + g + h + i + k + l + m + n + r;
+	}
+
+	int Arrays(int[8] a, int[] b, int[2][3] c, const int * const d, int[2] *[3] e)
+	{
+		return a[0] + b[1] + c[1][2] + *d + (*e[0])[1];
+	}
+
+	int Switches(int x)
+	{
+		switch (x)
+		{
+			case VALUE_C:
+			case true ? 5 : 6:
+				return 1;
+			default:
+				return 0;
+		}
+	}
+
+	int UseConstants(int x)
+	{
+		long l = MIN_LONG;
+		uint u = MAX_UINT;
+		ulong ul = MAX_ULONG;
+		char c1 = QUOTE;
+		char c2 = BACKSLASH;
+		char c3 = NEWLINE;
+		char c4 = HIGH_CHAR;
+		uchar uch = HIGH_UCHAR;
+		float f = SMALL_FLOAT + THIRD + NEGATIVE_ZERO;
+		double dbl = DOUBLE_THIRD + LARGE_DOUBLE;
+		bool b = FALSE_VALUE;
+		return x - MIN_INT;
+	}
+}
+
+
+int Usings()
+{
+	using namespace Other;
+	using Other::Value;
+	return Value();
+}
