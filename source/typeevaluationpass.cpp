@@ -236,6 +236,47 @@ void TypeEvaluationPass::Visit(ExpressionStatement *expressionStatement)
 }
 
 
+// Returns the given pointer type as the type of an rvalue, converting an array to a pointer.
+static TypeDescriptor GetPointerRValueType(const TypeDescriptor &typeDescriptor)
+{
+	TypeDescriptor result = typeDescriptor;
+	result.ConvertToPointerIntrinsic();
+	result.ClearLValue();
+	return result;
+}
+
+
+// Returns the type of a ternary expression whose operands are both pointers. If either operand
+// is null, the result has the type of the other one. Otherwise the result points to const if
+// either operand does, and it is a void pointer if either operand is one.
+static TypeDescriptor CombinePointerOperandTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB)
+{
+	if (typeA.IsNullType())
+	{
+		return GetPointerRValueType(typeB);
+	}
+	if (typeB.IsNullType())
+	{
+		return GetPointerRValueType(typeA);
+	}
+
+	const bool aPointsToConst = typeA.GetDereferencedType().IsConst();
+	const bool bPointsToConst = typeB.GetDereferencedType().IsConst();
+
+	if (typeA.IsVoidPointerType() || typeB.IsVoidPointerType())
+	{
+		if (aPointsToConst || bPointsToConst)
+		{
+			// Despite its name, GetVoidPointerType returns a pointer to const void.
+			return TypeDescriptor::GetVoidPointerType();
+		}
+		return GetPointerRValueType(typeA.IsVoidPointerType() ? typeA : typeB);
+	}
+
+	return GetPointerRValueType((!aPointsToConst && bPointsToConst) ? typeB : typeA);
+}
+
+
 void TypeEvaluationPass::Visit(ConditionalExpression *conditionalExpression)
 {
 	ParseNodeTraverser::Visit(conditionalExpression);
@@ -251,7 +292,12 @@ void TypeEvaluationPass::Visit(ConditionalExpression *conditionalExpression)
 		const TypeDescriptor &trueDescriptor = trueTav.GetTypeDescriptor();
 		const TypeDescriptor &falseDescriptor = falseTav.GetTypeDescriptor();
 
-		if (!AreConvertibleTypes(trueDescriptor, falseDescriptor))
+		const bool arePointers = trueDescriptor.IsPointerType() && falseDescriptor.IsPointerType();
+		const bool areCompatible = arePointers ?
+			AreCompatiblePointerTypes(trueDescriptor, falseDescriptor) :
+			AreConvertibleTypes(trueDescriptor, falseDescriptor);
+
+		if (!areCompatible)
 		{
 			mErrorBuffer.PushError(
 				CompilerError::TERNARY_OPERAND_TYPE_MISMATCH,
@@ -260,19 +306,9 @@ void TypeEvaluationPass::Visit(ConditionalExpression *conditionalExpression)
 				&falseDescriptor);
 		}
 
-		TypeDescriptor resultType = CombineOperandTypes(trueDescriptor, falseDescriptor);
-
-		// CombineOperandTypes picks the first pointer operand, so keep the pointee const if
-		// either operand points to const.
-		if (trueDescriptor.IsPointerType() && falseDescriptor.IsPointerType() &&
-		    !trueDescriptor.IsNullType() && !falseDescriptor.IsNullType() &&
-		    !resultType.GetDereferencedType().IsConst() &&
-		    falseDescriptor.GetDereferencedType().IsConst())
-		{
-			resultType = falseDescriptor;
-			resultType.ConvertToPointerIntrinsic();
-			resultType.ClearLValue();
-		}
+		const TypeDescriptor resultType = arePointers ?
+			CombinePointerOperandTypes(trueDescriptor, falseDescriptor) :
+			CombineOperandTypes(trueDescriptor, falseDescriptor);
 
 		conditionalExpression->SetTypeDescriptor(resultType);
 	}
@@ -403,6 +439,14 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 			case Token::OP_MINUS:
 				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
 				{
+					// Both pointers must point to the same type, ignoring const. Two void pointers
+					// are let through here, since the validation pass reports that void has no size.
+					if (lhDescriptor.IsNullType() || rhDescriptor.IsNullType() ||
+					    (lhDescriptor.IsVoidPointerType() != rhDescriptor.IsVoidPointerType()) ||
+					    !AreCompatiblePointerTypes(lhDescriptor, rhDescriptor))
+					{
+						mErrorBuffer.PushError(CompilerError::INVALID_POINTER_SUBTRACTION, op, &lhDescriptor, &rhDescriptor);
+					}
 					if (mPointerSize == POINTER_64BIT)
 					{
 						resultType = TypeDescriptor::GetLongType();

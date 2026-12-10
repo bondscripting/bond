@@ -58,6 +58,7 @@ private:
 		STATE_COLON,               // ':'
 		STATE_ZERO,                // '0'
 		STATE_OCTAL,               // Octal integer.
+		STATE_HEX_PREFIX,          // '0x' at the start of a hex integer.
 		STATE_HEX,                 // Hex integer.
 		STATE_IDIGITS,             // Integral digits.
 		STATE_FDIGITS,             // Fractional digits.
@@ -779,7 +780,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				else if (c == 'x')
 				{
 					token.AddAnnotation(Token::HEX);
-					state = STATE_HEX;
+					state = STATE_HEX_PREFIX;
 				}
 				else if (IsOctalChar(c))
 				{
@@ -821,6 +822,25 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				{
 					stream.Reset(pos);
 					token.SetTokenType(Token::CONST_INT);
+					state = STATE_DONE;
+				}
+				break;
+
+			case STATE_HEX_PREFIX:
+				// At least one hex digit must follow '0x'.
+				if (IsHexChar(c))
+				{
+					state = STATE_HEX;
+				}
+				else if (IsBadNumberChar(c))
+				{
+					error = CompilerError::INVALID_HEX_INT;
+					state = STATE_BAD_NUMBER;
+				}
+				else
+				{
+					stream.Reset(pos);
+					error = CompilerError::INVALID_HEX_INT;
 					state = STATE_DONE;
 				}
 				break;
@@ -1691,11 +1711,23 @@ LexerCore::CharResult LexerCore::EvaluateChar(const char *text) const
 
 			case 'x':
 			{
-				const char *end;
-				const uint64_t hexValue = ParseUInt64(text + 2, &end, 16, nullptr);
+				// Parse the digits by hand, since ParseUInt64 would also accept a '0x' prefix, as in
+				// "\x0x41". Accumulation stops once the value is out of range, so it can't overflow.
+				const char *digits = text + 2;
+				uint32_t hexValue = 0;
+				bool outOfRange = false;
+				while (IsHexChar(*digits))
+				{
+					if (!outOfRange)
+					{
+						hexValue = (hexValue << 4) | GetHexValue(*digits);
+						outOfRange = !IsInRange<uint8_t>(hexValue);
+					}
+					++digits;
+				}
 				value = char(hexValue);
-				result.end = end;
-				if (!IsInRange<uint8_t>(hexValue))
+				result.end = digits;
+				if (outOfRange)
 				{
 					result.error = CompilerError::HEX_ESCAPE_RANGE;
 				}

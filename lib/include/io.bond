@@ -338,7 +338,7 @@ struct OutputStream
 	/// \param bytes Pointer to the array of bytes to be written to the stream.
 	/// \param numBytes The number of bytes to be written.
 	/// \returns The stream on which this function was called.
-	OutputStream *Write(void *bytes, uint numBytes);
+	OutputStream *Write(const void *bytes, uint numBytes);
 
 	/// \brief Returns the stream's current format flags as a bitmask of values from the IO::Flags enum.
 	///

@@ -421,6 +421,12 @@ DEFINE_SEMANTICANALYZER_TEST(TypeEvaluationErrors, "scripts/sanalyzer_TypeEvalua
 		{Bond::CompilerError::INVALID_TYPE_CONVERSION, Bond::Token::IDENTIFIER, 84},
 		{Bond::CompilerError::NON_LVALUE_TYPE, Bond::Token::OP_AMP, 86},
 		{Bond::CompilerError::UNASSIGNABLE_TYPE, Bond::Token::ASSIGN, 88},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 93},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 94},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 95},
+		{Bond::CompilerError::INVALID_COMPARISON, Bond::Token::OP_EQUAL, 96},
+		{Bond::CompilerError::INVALID_COMPARISON, Bond::Token::OP_LT, 97},
+		{Bond::CompilerError::TERNARY_OPERAND_TYPE_MISMATCH, Bond::Token::OP_TERNARY, 98},
 	};
 
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
@@ -720,6 +726,7 @@ DEFINE_SEMANTICANALYZER_TEST(ValidationErrors, "scripts/sanalyzer_ValidationErro
 		{Bond::CompilerError::NOT_ALL_PATHS_RETURN_A_VALUE, Bond::Token::IDENTIFIER, 217},
 		{Bond::CompilerError::NOT_ALL_PATHS_RETURN_A_VALUE, Bond::Token::IDENTIFIER, 235},
 		{Bond::CompilerError::NOT_ALL_PATHS_RETURN_A_VALUE, Bond::Token::IDENTIFIER, 249},
+		{Bond::CompilerError::UNREACHABLE_CODE, Bond::Token::ASSIGN, 270},
 	};
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
 
@@ -960,6 +967,12 @@ DEFINE_SEMANTICANALYZER_TEST(PointerErrors, "scripts/sanalyzer_PointerErrors.bon
 		{Bond::CompilerError::POINTER_ARITHMETIC_OF_UNDEFINED_SIZE, Bond::Token::OP_INC, 30},
 		{Bond::CompilerError::POINTER_ARITHMETIC_OF_UNDEFINED_SIZE, Bond::Token::OP_DEC, 31},
 		{Bond::CompilerError::POINTER_ARITHMETIC_OF_UNDEFINED_SIZE, Bond::Token::OP_DEC, 32},
+		{Bond::CompilerError::INVALID_RETURN_TYPE_CONVERSION, Bond::Token::KEY_RETURN, 39},
+		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::IDENTIFIER, 44},
+		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::IDENTIFIER, 45},
+		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::ASSIGN, 46},
+		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::IDENTIFIER, 47},
+		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::OP_TERNARY, 48},
 	};
 
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);

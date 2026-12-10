@@ -12,3 +12,4 @@ true false null
 "\\"
 "\x7e \0 \176"
 "\a\b\f\n\r\t\v\?\'\"\\"
+"\x0x41"

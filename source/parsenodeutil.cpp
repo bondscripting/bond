@@ -48,10 +48,31 @@ Token::TokenType GetPrimitiveType(const Token &token)
 }
 
 
+bool AreCompatiblePointerTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB)
+{
+	if (!typeA.IsPointerType() || !typeB.IsPointerType())
+	{
+		return false;
+	}
+	if (typeA.IsImplicitlyConvertiblePointerType() || typeB.IsImplicitlyConvertiblePointerType())
+	{
+		return true;
+	}
+
+	// Only the const of the pointees themselves is ignored. Deeper levels must match exactly, so
+	// compare in both directions, since AreSameTypes lets the destination add const.
+	TypeDescriptor pointeeA = typeA.GetDereferencedType();
+	TypeDescriptor pointeeB = typeB.GetDereferencedType();
+	pointeeA.ClearConst();
+	pointeeB.ClearConst();
+	return AreSameTypes(pointeeA, pointeeB) && AreSameTypes(pointeeB, pointeeA);
+}
+
+
 bool AreComparableTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB)
 {
 	return
-		(typeA.IsPointerType() && typeB.IsPointerType()) ||
+		AreCompatiblePointerTypes(typeA, typeB) ||
 		(typeA.IsNumericType() && typeB.IsNumericType()) ||
 		(typeA.IsBooleanType() && typeB.IsBooleanType());
 }
@@ -59,7 +80,9 @@ bool AreComparableTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB
 
 bool AreConvertibleTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType)
 {
+	// Unlike a comparison, an explicit conversion may change the type that a pointer points to.
 	return
+		(fromType.IsPointerType() && toType.IsPointerType()) ||
 		AreComparableTypes(fromType, toType) ||
 		(fromType.IsValueType() &&
 		 toType.IsValueType() &&
@@ -108,9 +131,14 @@ bool AreAssignableTypes(const TypeDescriptor &fromType, const TypeDescriptor &to
 	}
 	if (fromType.IsPointerType() && toType.IsPointerType())
 	{
-		if (fromType.IsImplicitlyConvertiblePointerType() || toType.IsVoidPointerType())
+		if (fromType.IsNullType())
 		{
 			return true;
+		}
+		else if (fromType.IsVoidPointerType() || toType.IsVoidPointerType())
+		{
+			// Conversions to and from void pointers may add const to the pointee, but not remove it.
+			return !fromType.GetDereferencedType().IsConst() || toType.GetDereferencedType().IsConst();
 		}
 		else
 		{

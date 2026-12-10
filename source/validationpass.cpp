@@ -241,12 +241,12 @@ void ValidationPass::Visit(WhileStatement *whileStatement)
 	AssertReachableCode(whileStatement);
 	auto isInLoopElement = mIsInLoop.Push(true);
 	mEndsWithJump.SetTop(false);
-	auto endsWithJumpElement = mEndsWithJump.Push(false);
 
 	bool bodyHasReturn = false;
 	bool bodyHasBreak = false;
 	bool bodyHasContinue = false;
 	{
+		auto endsWithJumpElement = mEndsWithJump.Push(false);
 		auto hasReturnElement = mHasReturn.Push(false);
 		auto hasBreakElement = mHasBreak.Push(false);
 		auto hasContinueElement = mHasContinue.Push(false);
@@ -265,7 +265,10 @@ void ValidationPass::Visit(WhileStatement *whileStatement)
 		const bool conditionIsConstantTrue = conditionTav.IsValueDefined() && conditionTav.GetBoolValue();
 		if (!bodyHasContinue || conditionIsConstantTrue)
 		{
+			// Like an if or switch statement that always returns, the loop cannot complete
+			// normally, so it terminates a switch section and makes what follows unreachable.
 			mHasReturn.SetTop(true);
+			mEndsWithJump.SetTop(true);
 		}
 	}
 }

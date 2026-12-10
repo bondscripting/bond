@@ -158,7 +158,7 @@ void FreeAligned(Bond::StackFrame &frame)
 void Memcpy(Bond::StackFrame &frame)
 {
 	void *dest = frame.GetArg<void *>(0);
-	void *src = frame.GetArg<void *>(1);
+	const void *src = frame.GetArg<const void *>(1);
 	size_t size = size_t(frame.GetArg<uint64_t>(2));
 	if (size > 0)
 	{

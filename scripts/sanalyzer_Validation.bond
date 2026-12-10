@@ -180,3 +180,19 @@ int AllPathsReturnAValue9(int x)
 	}
 	while (true);
 }
+
+int SwitchSectionEndsWithDoWhile(int x)
+{
+	// A do-while loop that always returns terminates the switch section.
+	switch (x)
+	{
+		case 1:
+			do
+			{
+				return x;
+			}
+			while (x > 0);
+		default:
+			return 0;
+	}
+}

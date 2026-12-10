@@ -173,7 +173,9 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 		Bond::StringView("\'"),
 		Bond::StringView("\\"),
 		Bond::StringView("\x7e \0 \176", 5),
-		Bond::StringView("\a\b\f\n\r\t\v\?\'\"\\")
+		Bond::StringView("\a\b\f\n\r\t\v\?\'\"\\"),
+		// A hex escape consumes only hex digits, so the 'x' after "\x0" is a separate character.
+		Bond::StringView("\0x41", 4)
 	};
 	const int NUM_STRINGS = sizeof(EXPECTED_STRINGS) / sizeof(*EXPECTED_STRINGS);
 
@@ -321,6 +323,10 @@ DEFINE_LEXER_TEST(InvalidTokens, "scripts/lexer_InvalidTokens.bond")
 		{Bond::CompilerError::INT_OUT_OF_RANGE, Bond::Token::INVALID, 7},
 		{Bond::CompilerError::FLOAT_OUT_OF_RANGE, Bond::Token::INVALID, 7},
 		{Bond::CompilerError::FLOAT_OUT_OF_RANGE, Bond::Token::INVALID, 7},
+		{Bond::CompilerError::INVALID_HEX_INT, Bond::Token::INVALID, 8},
+		{Bond::CompilerError::INVALID_HEX_INT, Bond::Token::INVALID, 8},
+		{Bond::CompilerError::INVALID_HEX_INT, Bond::Token::INVALID, 8},
+		{Bond::CompilerError::INVALID_HEX_INT, Bond::Token::INVALID, 8},
 	};
 
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);

@@ -77,7 +77,7 @@ void FreeAligned(void *ptr);
 /// \param dest A pointer to the memory into which the bytes are copied.
 /// \param src A pointer to the memory from which the bytes are copied.
 /// \param size The number of bytes to copy. Both pointers must be non-null unless it is 0.
-void Memcpy(void *dest, void *src, ulong size);
+void Memcpy(void *dest, const void *src, ulong size);
 
 /// @}
 

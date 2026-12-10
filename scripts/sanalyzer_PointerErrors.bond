@@ -31,3 +31,19 @@ void VoidPointerArithmetic(void *p, void *q)
 	--p;
 	p--;
 }
+
+void TakesVoidPointer(void *p) {}
+
+void *ReturnConstAsVoidPointer(const int *p)
+{
+	return p;
+}
+
+void VoidPointersKeepConst(bool b, const int *cip, const void *cvp)
+{
+	void *vp = cip;
+	int *ip = cvp;
+	vp = cvp;
+	TakesVoidPointer(cip);
+	int *r = b ? null : cip;
+}

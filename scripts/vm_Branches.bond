@@ -227,6 +227,22 @@ int SwitchBreakThenReturn(int a, int b)
 	return 3;
 }
 
+int SwitchSectionEndsWithDoWhile(int a, int b)
+{
+	switch (a)
+	{
+		case 1:
+			do
+			{
+				b = b * 2;
+				return b;
+			}
+			while (b < 100);
+		default:
+			return -1;
+	}
+}
+
 int While(int a)
 {
 	int b = 0;

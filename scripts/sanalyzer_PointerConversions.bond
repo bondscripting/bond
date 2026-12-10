@@ -51,3 +51,36 @@ void CharPointerArithmetic(char *p, char *q)
 	--p;
 	p--;
 }
+
+void ConstVoidPointerConversions(int *ip, const int *cip, void *vp, const void *cvp)
+{
+	const void *a = ip;
+	const void *c = cip;
+	const void *d = vp;
+	const int *e = cvp;
+	const int *f = vp;
+	void *g = ip;
+	int *h = vp;
+	int *i = cast<int *>(cvp);
+	char *j = cast<char *>(ip);
+}
+
+void CompatiblePointers(bool b, int *ip, const int *cip, void *vp, const void *cvp)
+{
+	int[3] arr = {};
+	ip - cip;
+	arr - ip;
+	bool e1 = ip == cip;
+	bool e2 = ip < cip;
+	bool e3 = ip == vp;
+	bool e4 = cip != cvp;
+	bool e5 = ip == null;
+	bool e6 = arr == ip;
+	int *t1 = b ? ip : null;
+	const int *t2 = b ? null : cip;
+	const int *t3 = b ? ip : cip;
+	int *t4 = b ? arr : ip;
+	void *t5 = b ? ip : vp;
+	const void *t6 = b ? cip : vp;
+	const void *t7 = b ? vp : cvp;
+}

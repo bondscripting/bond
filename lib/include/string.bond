@@ -46,7 +46,7 @@ bool Utf8IsValid(const char *str);
 /// null to skip over a code point without reading it.
 /// \returns The number of bytes consumed, from 1 to 4, or 0 at the end of the string. For an invalid
 /// sequence, it is the length of the invalid sequence, which is at least 1, so the string can be
-/// iterated with `for (uint n; (n = Utf8Decode(str, &cp)) > 0u; str += n)`.
+/// iterated with `for (uint n = 0; (n = Utf8Decode(str, &cp)) > 0u; str += n)`.
 uint Utf8Decode(const char *str, uint *codePoint);
 
 /// \brief Encodes a code point in UTF-8.

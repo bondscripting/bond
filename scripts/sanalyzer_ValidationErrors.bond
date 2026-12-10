@@ -259,3 +259,13 @@ int NotAllPathsReturnAValue9(int x)
 	}
 	while (x > 0);
 }
+
+int UnreachableAfterDoWhile(int x)
+{
+	do
+	{
+		return x;
+	}
+	while (x > 0);
+	x = 1;
+}

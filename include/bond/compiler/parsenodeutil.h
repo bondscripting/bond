@@ -123,12 +123,17 @@ NodeType *SortNodes(NodeType *list, Comparator compare)
 }
 */
 
+/// \brief Returns whether two pointer types can be combined by a comparison, a subtraction or
+/// the ternary operator, i.e. whether either is null or a void pointer, or whether they point to
+/// the same type, ignoring whether the pointees themselves are const.
+BOND_API bool AreCompatiblePointerTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB);
+
 /// \brief Returns whether values of the given types can be compared, i.e. whether both are
-/// pointers, both are numeric or both are bool.
+/// compatible pointers, both are numeric or both are bool.
 BOND_API bool AreComparableTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB);
 
-/// \brief Returns whether a value of one type can be converted to another, i.e. whether the
-/// types are comparable or are the same struct or enum type.
+/// \brief Returns whether a value of one type can be converted to another, i.e. whether both are
+/// pointers of any type, the types are comparable or they are the same struct or enum type.
 BOND_API bool AreConvertibleTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType);
 
 /// \brief Returns whether two types are the same, recursing through pointers and arrays, where
@@ -140,9 +145,9 @@ BOND_API bool AreSameTypes(const TypeDescriptor &fromType, const TypeDescriptor 
 /// \brief Returns whether a value of one type can be assigned to an object of another type.
 ///
 /// The destination type must be assignable, i.e. a non-const lvalue that is not an array.
-/// Pointers can be assigned if the source is null or a void pointer, if the destination is a
-/// void pointer, or if they point to the same type. Values can be assigned if their types are
-/// convertible.
+/// Pointers can be assigned if the source is null, if either is a void pointer and the
+/// conversion does not remove const from the pointee, or if they point to the same type. Values
+/// can be assigned if their types are convertible.
 BOND_API bool AreAssignableTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType);
 
 /// \brief Returns whether converting a numeric value to the given numeric type may lose data.

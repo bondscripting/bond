@@ -87,3 +87,13 @@ void DummyFunction(const DummyStruct ds1, DummyStruct ds2, void *ptr, int[] arr)
 
 	arr = ptr1;
 }
+
+void IncompatiblePointers(bool b, int *ip, char *cp, const int *cip, void *vp)
+{
+	ip - cp;
+	ip - null;
+	ip - vp;
+	ip == cp;
+	cip < cp;
+	b ? ip : cp;
+}
