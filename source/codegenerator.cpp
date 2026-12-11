@@ -3988,7 +3988,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 // expression without side effects in a different order relative to other expressions can't be
 // observed, apart from which of two faulting accesses faults first. Code generation uses this to
 // pick the cheaper of two orders where the language defines one (see "Evaluation Order" in
-// docs/bond-grammar.txt).
+// docs/bond-grammar.md).
 bool GeneratorCore::HasSideEffects(const Expression *expression) const
 {
 	if ((expression == nullptr) || expression->GetTypeAndValue().IsValueDefined())

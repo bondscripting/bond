@@ -562,7 +562,8 @@ argument, and passes the size of the struct.
 ### 3.4 Stores through an address
 
 Every store takes its address on top of the value. The compiler evaluates the value of an
-assignment before its target (see "Evaluation Order" in [`bond-grammar.txt`](bond-grammar.txt)), so
+assignment before its target (see "Evaluation order" in
+[`bond-grammar.md`](bond-grammar.md#7-evaluation-order)), so
 the instructions that compute the address come right before the store, and the fused forms below
 replace them.
 

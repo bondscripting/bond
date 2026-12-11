@@ -1,5 +1,31 @@
-Lexical Conventions
--------------------
+# Bond Grammar
+
+This document specifies the Bond language: its lexical conventions, its grammar, and the order in
+which operands are evaluated. The bytecode that the compiler generates is described in
+[`instruction-set.md`](instruction-set.md).
+
+## Contents
+
+1. [Notation](#1-notation)
+2. [Lexical conventions](#2-lexical-conventions)
+3. [External definitions](#3-external-definitions)
+4. [Declarations](#4-declarations)
+5. [Statements](#5-statements)
+6. [Expressions](#6-expressions)
+7. [Evaluation order](#7-evaluation-order)
+
+---
+
+## 1. Notation
+
+- A rule is written as the name of a nonterminal, followed by its alternatives, each introduced by
+  `:` or `|`.
+- `[x]` means `x` is optional, `x*` means zero or more of `x`, and `x+` means one or more of `x`.
+- Quoted punctuation, such as `'{'` or `'::'`, is a literal token.
+- UPPERCASE names are terminals: keywords (`STRUCT`, `CONST`, ...) and the token classes
+  `IDENTIFIER`, `STRING`, `CONSTANT` and `CONST_UINT`.
+
+## 2. Lexical conventions
 
 Source files are encoded in UTF-8, optionally starting with a UTF-8 byte order mark, which is
 ignored. A file starting with a UTF-16 or UTF-32 byte order mark is rejected. Invalid UTF-8 is an
@@ -12,18 +38,21 @@ A char literal holds a single byte, so it must be an ASCII character or an escap
 produces a single byte. A string literal evaluates to UTF-8 bytes.
 
 Escape sequences in char and string literals:
-  \a \b \f \n \r \t \v \' \" \\ \?
-  \ooo         1 or more octal digits: an arbitrary byte, 0 to 377.
-  \xhh         1 or more hex digits: an arbitrary byte, 0 to FF.
-  \uXXXX       Exactly 4 hex digits: the UTF-8 encoding of the code point.
-  \UXXXXXXXX   Exactly 8 hex digits: the UTF-8 encoding of the code point.
+
+| Sequence | Produces |
+|---|---|
+| `\a` `\b` `\f` `\n` `\r` `\t` `\v` `\'` `\"` `\\` `\?` | The same byte as in C. |
+| `\ooo` | 1 or more octal digits: an arbitrary byte, 0 to 377. |
+| `\xhh` | 1 or more hex digits: an arbitrary byte, 0 to FF. |
+| `\uXXXX` | Exactly 4 hex digits: the UTF-8 encoding of the code point. |
+| `\UXXXXXXXX` | Exactly 8 hex digits: the UTF-8 encoding of the code point. |
+
 A Unicode escape must not be a UTF-16 surrogate (D800 to DFFF) or exceed 10FFFF. In a char literal,
 it must not exceed 7F. Octal and hex escapes may produce bytes that are not valid UTF-8.
 
+## 3. External definitions
 
-External Definitions
---------------------
-
+```
 translation_unit
   : include_directive_or_external_declaration*
 
@@ -50,13 +79,15 @@ function_definition
 
 native_block
   : NATIVE '{' external_declaration* '}'
-  Inside a native block, including any namespaces nested in it, functions are declared with
-  native_function_declaration instead of function_definition, and structs with
-  native_struct_declaration instead of struct_declaration.
+```
 
-Declarations
-------------
+Inside a native block, including any namespaces nested in it, functions are declared with
+`native_function_declaration` instead of `function_definition`, and structs with
+`native_struct_declaration` instead of `struct_declaration`.
 
+## 4. Declarations
+
+```
 native_function_declaration
   : function_prototype ';'
 
@@ -71,7 +102,7 @@ parameter
   : type_descriptor IDENTIFIER
 
 enum_declaration
-  : ENUM IDENTIFIER '{' enumerator_list [',] '}' ';'
+  : ENUM IDENTIFIER '{' enumerator_list [','] '}' ';'
 
 enumerator_list
   : enumerator
@@ -85,7 +116,7 @@ struct_declaration
 
 struct_member_declaration
   : type_descriptor identifier_list ';'
-  | function_prototype [ CONST ] compound_statement
+  | function_prototype [CONST] compound_statement
 
 native_struct_declaration
   : STRUCT IDENTIFIER [ '<' CONST_UINT [ ',' CONST_UINT ] '>' ] '{' native_struct_member_declaration* '}' ';'
@@ -93,7 +124,7 @@ native_struct_declaration
 
 native_struct_member_declaration
   : type_descriptor identifier_list ';'
-  | function_prototype [ CONST ] ';'
+  | function_prototype [CONST] ';'
 
 type_descriptor
   : CONST type_specifier
@@ -141,11 +172,11 @@ identifier_list
 qualified_id
   : IDENTIFIER
   | IDENTIFIER '::' qualified_id
+```
 
+## 5. Statements
 
-Statements
-----------
-
+```
 statement
   : compound_statement
   | if_statement
@@ -195,28 +226,39 @@ jump_statement
 using_statement
   : USING NAMESPACE qualified_id ';'
   | USING qualified_id ';'
-  Takes effect from the point where it appears to the end of the enclosing block.
+```
 
+A using statement takes effect from the point where it appears to the end of the enclosing block.
+
+```
 declarative_statement
   : type_descriptor named_initializer_list ';'
-  In a function body, including a for statement's initializer, every named_initializer must have an
-  initializer. Empty braces, '{}', zero-initialize an array or struct, including a native struct.
-  A statement that starts with a non-const user-defined type name followed only by '*' and array
-  suffixes, such as 'A * b;' or 'A[n] * b;', can also be read as an expression. It is a declaration
-  only if its first named_initializer has an initializer, since 'A * b = c' can't be an expression.
-  Otherwise it is an expression_statement. Parentheses, as in '(a * b);', always make an expression.
+```
 
+In a function body, including a `for` statement's initializer, every `named_initializer` must have
+an initializer. Empty braces, `{}`, zero-initialize an array or struct, including a native struct.
+
+A statement that starts with a non-const user-defined type name followed only by `*` and array
+suffixes, such as `A * b;` or `A[n] * b;`, can also be read as an expression. It is a declaration
+only if its first `named_initializer` has an initializer, since `A * b = c` can't be an expression.
+Otherwise it is an `expression_statement`. Parentheses, as in `(a * b);`, always make an expression.
+
+```
 const_declarative_statement
-  : declarative_statement 
-  With restrictions regarding constness enforced by the semantic analyser, not the grammar of the language.
+  : declarative_statement
+```
 
+With restrictions regarding constness enforced by the semantic analyser, not the grammar of the
+language.
+
+```
 expression_statement
   : [expression] ';'
+```
 
+## 6. Expressions
 
-Expressions
------------
-
+```
 primary_expression
   : qualified_id
   | CONSTANT
@@ -320,40 +362,43 @@ assignment_expression
   | unary_expression '&=' assignment_expression
   | unary_expression '^=' assignment_expression
   | unary_expression '|=' assignment_expression
-  The right operand is evaluated before the left one. See Evaluation Order below.
+```
 
+In an assignment, the right operand is evaluated before the left one. See
+[Evaluation order](#7-evaluation-order).
+
+```
 expression
   : assignment_expression
   | expression ',' assignment_expression
 
 const_expression
   : conditional_expression
+```
 
-
-Evaluation Order
-----------------
+## 7. Evaluation order
 
 Bond follows the C++17 rules for the order in which the operands of these operators are evaluated:
 
-- In a simple assignment 'a = b', 'b' is evaluated before 'a'. This holds for structs as well as
+- In a simple assignment `a = b`, `b` is evaluated before `a`. This holds for structs as well as
   scalars: the value is computed, then the location that receives it. For example, in
-  'p->x = f(&p)', the call can change 'p', and the value is stored through the new 'p'. In
-  'a[i++] = i', the value is the value of 'i' before the increment.
+  `p->x = f(&p)`, the call can change `p`, and the value is stored through the new `p`. In
+  `a[i++] = i`, the value is the value of `i` before the increment.
 
-- In a compound assignment 'a op= b', 'b' is evaluated before 'a', and 'a' is evaluated only once.
-  The current value of 'a' is read after 'b' is evaluated, so it includes any change that 'b'
-  makes to it. For example, after 'int x = 5; x -= g(&x);', where 'g' doubles '*x' and returns 1,
-  'x' is 9. A pointer compound assignment 'p += n' evaluates 'n' before 'p' in the same way.
+- In a compound assignment `a op= b`, `b` is evaluated before `a`, and `a` is evaluated only once.
+  The current value of `a` is read after `b` is evaluated, so it includes any change that `b`
+  makes to it. For example, after `int x = 5; x -= g(&x);`, where `g` doubles `*x` and returns 1,
+  `x` is 9. A pointer compound assignment `p += n` evaluates `n` before `p` in the same way.
 
-- The left operand of '&&', '||', '?:' and ',' is evaluated first, and the right operand only as
+- The left operand of `&&`, `||`, `?:` and `,` is evaluated first, and the right operand only as
   the operator requires.
 
-- In 'E1[E2]', 'E1 << E2' and 'E1 >> E2', 'E1' is evaluated before 'E2'.
+- In `E1[E2]`, `E1 << E2` and `E1 >> E2`, `E1` is evaluated before `E2`.
 
-The order in which the operands of other binary operators (such as '+' or '<') and the arguments of
+The order in which the operands of other binary operators (such as `+` or `<`) and the arguments of
 a function call are evaluated is unspecified. A program must not depend on it.
 
-An expression with no side effects (no assignment, '++', '--', function call or read of a native
+An expression with no side effects (no assignment, `++`, `--`, function call or read of a native
 struct member) can be evaluated at any point relative to the other operands without a visible
 difference, so the compiler may reorder such expressions. The one visible difference is which
 access faults first when two operands would both fault, such as two reads through null pointers.
