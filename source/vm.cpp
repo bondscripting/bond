@@ -367,14 +367,15 @@ void InvocationStackFrame::Initialize(VM &vm, const char *functionName, void *re
 
 void InvocationStackFrame::Initialize(VM &vm, const Function &function, void *returnPointer)
 {
-	uint8_t *prevStackPointer = GetNext()->GetValue().mStackPointer;
-	uint8_t *framePointer = AlignPointerUp(prevStackPointer + function.mArgSize, function.mFramePointerAlignment);
+	// The arguments start at the top of the previous frame.
+	uint8_t *argBase = GetNext()->GetValue().mStackPointer;
+	uint8_t *framePointer = AlignPointerUp(argBase + function.mArgSize, function.mFramePointerAlignment);
 	uint8_t *stackPointer = AlignPointerUp(framePointer + function.mLocalSize, BOND_SLOT_SIZE);
 	mValue.mFunction = &function;
 	mValue.mFramePointer = framePointer;
 	mValue.mStackPointer = stackPointer;
 	mValue.mReturnPointer = reinterpret_cast<uint8_t *>(returnPointer);
-	vm.ValidateStackPointer(stackPointer, function.mStackSize);
+	vm.ValidateFrame(argBase, size_t(framePointer - argBase) - function.mArgSize, function);
 }
 
 
@@ -418,7 +419,8 @@ VM::VM(
 	mStdErr(stdErr),
 	mStreamFactory(streamFactory),
 	mStack(allocator.AllocOwned<uint8_t>(stackSize)),
-	mStackEnd(mStack.get() + stackSize)
+	mStackEnd(mStack.get() + stackSize),
+	mFunctionTable(codeSegment.GetFunctionTable())
 {
 	StackFrame &top = mDummyFrame.GetValue();
 	top.mFunction = nullptr;
@@ -2460,7 +2462,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				frame.mOperandStackPointer = sp;
 				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
-				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex);
+				const Function &function = mFunctionTable[functionIndex];
 				sp = InvokeFunction<false>(function, sp);
 				frame.mOperandStackPointer = nullptr;
 			}
@@ -2473,7 +2475,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				frame.mOperandStackPointer = sp;
 				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
-				const Function &function = mCodeSegment.GetFunctionAtIndex(functionIndex);
+				const Function &function = mFunctionTable[functionIndex];
 				sp = InvokeFunction<true>(function, sp);
 				frame.mOperandStackPointer = nullptr;
 			}
@@ -2705,42 +2707,48 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 	// pay particular attention to locating the top of the arguments, the return address and
 	// where we leave the stack pointer when the function returns, since the return value is
 	// not left on top of the stack.
-	uint8_t *argTop;
+	//
+	// argBase is the start of the packed arguments. The return value of a function that returns
+	// neither void nor a struct overwrites the first of them.
+	uint8_t *argBase;
 	uint8_t *returnPointer;
 	uint8_t *finalStackPointer;
 	switch (function.mReturnSignature.mType)
 	{
 		case SIG_AGGREGATE:
-			argTop = stackTop - BOND_SLOT_SIZE;
-			returnPointer = *reinterpret_cast<uint8_t **>(argTop);
-			finalStackPointer = argTop - function.mPackedArgSize;
+			argBase = stackTop - BOND_SLOT_SIZE - function.mPackedArgSize;
+			returnPointer = *reinterpret_cast<uint8_t **>(stackTop - BOND_SLOT_SIZE);
+			finalStackPointer = argBase;
 			break;
 		case SIG_VOID:
-			argTop = stackTop;
+			argBase = stackTop - function.mPackedArgSize;
 			returnPointer = nullptr;
-			finalStackPointer = argTop - function.mPackedArgSize;
+			finalStackPointer = argBase;
 			break;
 		default:
-			argTop = stackTop;
-			returnPointer = argTop - function.mPackedArgSize;
-			finalStackPointer = returnPointer + BOND_SLOT_SIZE;
+			argBase = stackTop - function.mPackedArgSize;
+			returnPointer = argBase;
+			finalStackPointer = argBase + BOND_SLOT_SIZE;
 			break;
 	}
 
 	// The CboLoader selects OPCODE_INVOKEALIGN for functions whose frame pointer requires more than
 	// slot alignment. Otherwise the packed arguments are already where the frame expects them. On a
 	// little endian host, that includes small integers widened to 32 bits.
-	uint8_t *framePointer = argTop + function.mArgSize - function.mPackedArgSize;
+	uint8_t *framePointer = argBase + function.mArgSize;
+	size_t padding = 0;
 	if constexpr (ALIGN_FRAME)
 	{
 		// The aligned frame may start a few bytes above the packed arguments, so the source and the
 		// destination of each move can overlap. Every argument moves up, never down.
-		framePointer = AlignPointerUp(framePointer, function.mFramePointerAlignment);
+		uint8_t *alignedFramePointer = AlignPointerUp(framePointer, function.mFramePointerAlignment);
+		padding = size_t(alignedFramePointer - framePointer);
+		framePointer = alignedFramePointer;
 		if (function.mArgSize == function.mPackedArgSize)
 		{
 			// No padding between the parameters, so the frame keeps the packed layout and all the
 			// arguments move up by the same amount, as one block.
-			CopyBlock(framePointer - function.mArgSize, argTop - function.mPackedArgSize, function.mPackedArgSize);
+			CopyBlock(framePointer - function.mArgSize, argBase, function.mPackedArgSize);
 		}
 		else
 		{
@@ -2749,7 +2757,7 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 			// that has yet to be moved.
 			const uint32_t numParams = function.mParamListSignature.mParamCount;
 			const ParamSignature *signatures = function.mParamListSignature.mParamSignatures;
-			uint8_t *source = argTop;
+			uint8_t *source = argBase + function.mPackedArgSize;
 			for (uint32_t i = 0; i < numParams; ++i)
 			{
 				const ParamSignature &signature = signatures[i];
@@ -2761,9 +2769,9 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 	}
 	else
 	{
-		// The operand stack, and so argTop, is slot aligned. The CboValidator checks that argument
+		// The operand stack, and so argBase, is slot aligned. The CboValidator checks that argument
 		// sizes are multiples of the slot size, so the frame pointer is slot aligned too, which is
-		// all that functions invoked with OPCODE_INVOKE require.
+		// all that functions invoked with OPCODE_INVOKE require. So padding stays 0, a constant.
 		BOND_ASSERT(function.mFramePointerAlignment <= uint32_t(BOND_SLOT_SIZE));
 		BOND_ASSERT(framePointer == AlignPointerUp(framePointer, function.mFramePointerAlignment));
 	}
@@ -2773,8 +2781,10 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 	uint8_t *stackPointer = framePointer + function.mLocalSize;
 	BOND_ASSERT(stackPointer == AlignPointerUp(stackPointer, BOND_SLOT_SIZE));
 
+	// The frame is pushed before the check, so that the call stack dump of a stack overflow ends
+	// with the callee.
 	StackFrames::Element stackFrameElement(mStackFrames, *this, function, framePointer, stackPointer, returnPointer);
-	ValidateStackPointer(stackPointer, function.mStackSize);
+	ValidateFrame(argBase, padding, function);
 
 	if (function.IsNative())
 	{
@@ -2789,13 +2799,20 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 }
 
 
-void VM::ValidateStackPointer(const uint8_t *stackPointer, size_t operandStackSize) const
+// Raises a stack overflow unless the frame of a call to function fits on the stack: its arguments,
+// which start at argBase, then padding bytes before its frame pointer, its locals and its operand
+// stack. Function::mFrameExtent covers all but the padding.
+//
+// The frame can end past the stack, but argBase can't: it is in the caller's operand stack, which
+// was checked when the caller's frame was set up, or at the top of the previous frame for a call
+// from native code. So the space left from argBase is never negative. Sizes are compared, rather
+// than pointers, so that no pointer past the end of the stack is computed. Without padding, the
+// check is a single comparison.
+void VM::ValidateFrame(const uint8_t *argBase, size_t padding, const Function &function) const
 {
-	// The frame's operand stack starts at stackPointer and grows by at most operandStackSize bytes.
-	// Compare sizes rather than computing stackPointer + operandStackSize, which could point past
-	// the end of the stack. Both comparisons are needed, because a callee's frame can start past the
-	// end.
-	if ((stackPointer >= mStackEnd) || (size_t(mStackEnd - stackPointer) < operandStackSize))
+	BOND_ASSERT(argBase <= mStackEnd);
+	const size_t available = size_t(mStackEnd - argBase);
+	if ((padding > available) || ((available - padding) < function.mFrameExtent))
 	{
 		RaiseError("Stack overflow");
 	}

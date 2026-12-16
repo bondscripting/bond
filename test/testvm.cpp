@@ -1743,6 +1743,187 @@ DEFINE_VM_TEST(RuntimeErrors, "scripts/vm_RuntimeErrors.bond")
 
 namespace
 {
+// An Allocator whose blocks start a given number of bytes past a 64-byte boundary. A VM stack
+// allocated from it starts there too, which fixes the padding before an over-aligned frame pointer.
+class OffsetAllocator: public Bond::Allocator
+{
+public:
+	static const size_t BLOCK_ALIGNMENT = 64;
+
+	explicit OffsetAllocator(size_t offset): mOffset(offset) {}
+
+	virtual void *Allocate(size_t size) override
+	{
+		uint8_t *block = static_cast<uint8_t *>(mInner.AllocateAligned(size + BLOCK_ALIGNMENT, BLOCK_ALIGNMENT));
+		return (block != nullptr) ? (block + mOffset) : nullptr;
+	}
+
+	virtual void *AllocateAligned(size_t size, size_t align) override { return mInner.AllocateAligned(size, align); }
+
+	virtual void Free(void *buffer) override
+	{
+		if (buffer != nullptr)
+		{
+			mInner.FreeAligned(static_cast<uint8_t *>(buffer) - mOffset);
+		}
+	}
+
+	virtual void FreeAligned(void *buffer) override { mInner.FreeAligned(buffer); }
+
+	int GetNumAllocations() const { return mInner.GetNumAllocations(); }
+
+private:
+	Bond::DefaultAllocator mInner;
+	size_t mOffset;
+};
+
+
+// Returns the stack size needed for a call to function whose arguments start argBase bytes into a
+// stack that starts offset bytes past a 64-byte boundary: up to the frame pointer, which may be
+// padded for alignment, then the rest of mFrameExtent. Sets operandStackStart to where the
+// function's operand stack starts, which is where the arguments of the calls it makes start.
+size_t GetStackRequirement(const Bond::Function &function, size_t offset, size_t argBase, size_t &operandStackStart)
+{
+	const size_t alignment = size_t(function.mFramePointerAlignment);
+	const size_t framePointer = Bond::AlignUp(offset + argBase + function.mArgSize, alignment) - offset;
+	operandStackStart = framePointer + function.mLocalSize;
+	return framePointer - function.mArgSize + function.mFrameExtent;
+}
+
+
+// Calls function with the argument 5 on VMs whose stacks start offset bytes past a 64-byte boundary
+// and hold requiredSize bytes, then one byte fewer. The call must succeed on the first, and return
+// expectedResult unless the function returns void, and raise a stack overflow on the second.
+void ValidateStackSize(
+	const char *assertFile,
+	int assertLine,
+	const Bond::CodeSegment &codeSegment,
+	const Bond::Function &function,
+	bool returnsValue,
+	int32_t expectedResult,
+	size_t offset,
+	size_t requiredSize)
+{
+	using namespace Bond;
+	using namespace TestFramework;
+
+	auto call = [&](VM &vm)
+	{
+		if (returnsValue)
+		{
+			int32_t result = 0;
+			vm.CallFunction(function, &result, int32_t(5));
+			Assert(result == expectedResult, assertFile, assertLine,
+				"Expected %" BOND_PRId32 ", but was %" BOND_PRId32 ".", expectedResult, result);
+		}
+		else
+		{
+			vm.CallVoidFunction(function, int32_t(5));
+		}
+	};
+
+	for (size_t stackSize = requiredSize - 1; stackSize <= requiredSize; ++stackSize)
+	{
+		OffsetAllocator allocator(offset);
+		{
+			VM vm(allocator, codeSegment, stackSize);
+			if (stackSize < requiredSize)
+			{
+				AssertThrowsBondException(assertFile, assertLine, "Stack overflow", [&]() { call(vm); });
+			}
+			else
+			{
+				call(vm);
+			}
+		}
+		Assert(allocator.GetNumAllocations() == 0, assertFile, assertLine, "The VM leaked its stack.");
+	}
+}
+
+
+// outerName passes its argument to innerName and returns its result. Checks both calls at the
+// stack boundary, from every slot-aligned offset from a 64-byte boundary, so that an over-aligned
+// frame meets every padding:
+// - innerName called from native code, through InvocationStackFrame;
+// - outerName called from native code, which calls innerName with invoke or invokealign. innerName
+//   must reach further up the stack than outerName, so that its frame decides.
+void ValidateStackBoundary(
+	const char *assertFile,
+	int assertLine,
+	const Bond::CodeSegment &codeSegment,
+	const char *outerName,
+	const char *innerName,
+	bool returnsValue,
+	int32_t expectedResult)
+{
+	using namespace TestFramework;
+
+	const Bond::Function *outer = codeSegment.GetFunction(outerName);
+	const Bond::Function *inner = codeSegment.GetFunction(innerName);
+	Assert((outer != nullptr) && (inner != nullptr), assertFile, assertLine,
+		"Failed to look up '%s' or '%s'.", outerName, innerName);
+
+	for (size_t offset = 0; offset < OffsetAllocator::BLOCK_ALIGNMENT; offset += size_t(Bond::BOND_SLOT_SIZE))
+	{
+		size_t operandStackStart = 0;
+		const size_t innerAloneSize = GetStackRequirement(*inner, offset, 0, operandStackStart);
+		ValidateStackSize(assertFile, assertLine, codeSegment, *inner, returnsValue, expectedResult, offset, innerAloneSize);
+
+		// outerName is called from native code, so its arguments start at the base of the stack. It
+		// pushes nothing but innerName's arguments, which start where its operand stack does.
+		const size_t outerSize = GetStackRequirement(*outer, offset, 0, operandStackStart);
+		size_t innerOperandStackStart = 0;
+		const size_t nestedSize = GetStackRequirement(*inner, offset, operandStackStart, innerOperandStackStart);
+		Assert(nestedSize > outerSize, assertFile, assertLine,
+			"'%s' must need more stack than '%s' for the test to reach its check.", innerName, outerName);
+		ValidateStackSize(assertFile, assertLine, codeSegment, *outer, returnsValue, expectedResult, offset, nestedSize);
+	}
+}
+}
+
+
+// A call whose frame ends exactly at the end of the stack succeeds, and one that needs one more byte
+// raises a stack overflow, whether it is made from native code or with invoke or invokealign.
+DEFINE_TEST(StackBoundary)
+{
+	using namespace Bond;
+	using namespace TestFramework;
+
+	uint8_t cboBuffer[MAX_CBO_SIZE];
+	const size_t cboSize = CompileScriptToCbo(__FILE__, __LINE__, "scripts/vm_StackBoundary.bond", cboBuffer, MAX_CBO_SIZE);
+
+	DefaultAllocator cboLoaderAllocator;
+	AllocationLeakGuard<DefaultAllocator> cboLoaderLeakGuard(cboLoaderAllocator, "CBO loader", __FILE__, __LINE__);
+
+	try
+	{
+		CboLoader cboLoader(cboLoaderAllocator);
+		cboLoader.AddCboFile(cboBuffer, cboSize);
+		CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
+		const CodeSegment &codeSegment = *codeSegmentHandle.get();
+
+		// InnerAlign must be reached with invokealign, and Nothing must have no operand stack, which
+		// leaves a frame extent of one byte past its arguments and locals.
+		const Function *innerAlign = codeSegment.GetFunction("InnerAlign");
+		const Function *nothing = codeSegment.GetFunction("Nothing");
+		ASSERT_MESSAGE((innerAlign != nullptr) && (innerAlign->mFramePointerAlignment > uint32_t(BOND_SLOT_SIZE)),
+			"InnerAlign must have an over-aligned frame pointer.");
+		ASSERT_MESSAGE((nothing != nullptr) && (nothing->mFrameExtent == (nothing->mArgSize + nothing->mLocalSize + 1)),
+			"Nothing must have a frame extent of one byte past its arguments and locals.");
+
+		ValidateStackBoundary(__FILE__, __LINE__, codeSegment, "Outer", "Inner", true, int32_t(9));
+		ValidateStackBoundary(__FILE__, __LINE__, codeSegment, "OuterAlign", "InnerAlign", true, int32_t(7));
+		ValidateStackBoundary(__FILE__, __LINE__, codeSegment, "OuterNothing", "Nothing", false, int32_t(0));
+	}
+	catch (const Exception &e)
+	{
+		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
+	}
+}
+
+
+namespace
+{
 void ValidateMultiFileCalls(Bond::VM &vm)
 {
 	VALIDATE_FUNCTION_CALL(int32_t, "CallAcrossFiles", int32_t(7), int32_t(3), int32_t(4));
@@ -2719,6 +2900,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(Enums)                              \
   TEST_ITEM(ArithmeticConversions)              \
   TEST_ITEM(RuntimeErrors)                      \
+  TEST_ITEM(StackBoundary)                      \
   TEST_ITEM(MultiFileOneCbo)                    \
   TEST_ITEM(MultiFileTwoCbos)                   \
   TEST_ITEM(IncludeOnlyDoesNotLink)             \

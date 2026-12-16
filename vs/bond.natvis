@@ -67,7 +67,7 @@
       <Item Name="arg size">mArgSize</Item>
       <Item Name="packed arg size">mPackedArgSize</Item>
       <Item Name="local size">mLocalSize</Item>
-      <Item Name="stack size">mStackSize</Item>
+      <Item Name="frame extent">mFrameExtent</Item>
       <Item Name="frame pointer alignment">mFramePointerAlignment</Item>
       <Item Name="constant table">mConstantTable</Item>
     </Expand>

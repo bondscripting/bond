@@ -1,0 +1,49 @@
+// Calls whose frames end exactly at the end of the VM stack. The test runs each OuterX function on
+// VMs with a stack just large enough, and one byte smaller, so that the call succeeds on the first
+// and raises a stack overflow on the second.
+//
+// In each pair, the callee's frame reaches further up the stack than the caller's, so it is the
+// invoke instruction's check, not the one for the call from native code, that decides.
+
+native
+{
+	struct Aligned_32_32<32, 32> {};
+}
+
+// Reached with invoke. Its locals take it past its caller's operand stack.
+int Inner(int a)
+{
+	int b = a + 1;
+	int c = b * 2;
+	int d = c - 3;
+	return d;
+}
+
+int Outer(int a)
+{
+	return Inner(a);
+}
+
+// Reached with invokealign. The local over-aligns the frame pointer, so the frame starts after a
+// padding that depends on where the stack is.
+int InnerAlign(int a)
+{
+	Aligned_32_32 align = {};
+	return a + 2;
+}
+
+int OuterAlign(int a)
+{
+	return InnerAlign(a);
+}
+
+// Reached with invoke. It has no operand stack, so its frame must still leave one byte of the
+// stack free, as the VM has always required.
+void Nothing(int a)
+{
+}
+
+void OuterNothing(int a)
+{
+	Nothing(a);
+}

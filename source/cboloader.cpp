@@ -545,6 +545,16 @@ void CboLoaderCore::LoadListBlob()
 }
 
 
+// Returns the stack space that a call to a function needs from the start of its arguments, as
+// described for Function::mFrameExtent. The sum is computed in 64 bits and capped, so that a frame
+// too large to describe in 32 bits still never fits.
+static uint32_t ComputeFrameExtent(uint32_t argSize, uint32_t localSize, uint32_t stackSize)
+{
+	const uint64_t extent = uint64_t(argSize) + uint64_t(localSize) + uint64_t((stackSize > 0) ? stackSize : 1);
+	return (extent > uint64_t(BOND_UINT_MAX)) ? uint32_t(BOND_UINT_MAX) : uint32_t(extent);
+}
+
+
 void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 {
 	const size_t functionNameIndex = ReadValue16().mUShort;
@@ -559,7 +569,8 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 	function->mArgSize = ReadValue32().mUInt;
 	function->mPackedArgSize = ReadValue32().mUInt;
 	function->mLocalSize = ReadValue32().mUInt;
-	function->mStackSize = ReadValue32().mUInt;
+	const uint32_t stackSize = ReadValue32().mUInt;
+	function->mFrameExtent = ComputeFrameExtent(function->mArgSize, function->mLocalSize, stackSize);
 	function->mFramePointerAlignment = ReadValue32().mUInt;
 
 	const uint32_t codeSize = ReadValue32().mUInt;

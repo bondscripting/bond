@@ -115,6 +115,9 @@ struct ExtEntry
 
 
 /// \brief Metadata and executable code or native binding of a function loaded from a CBO.
+///
+/// The fields that the VM reads on every call come first, and the others are ordered so that the
+/// struct has no padding, which keeps the function table compact.
 struct Function
 {
 	/// \brief Returns whether this function is native, i.e. implemented in C++ rather than Bond
@@ -122,35 +125,11 @@ struct Function
 	/// \returns \c true if the function is native, otherwise \c false.
 	bool IsNative() const { return mCodeSize == 0; }
 
-	/// \brief The fully qualified name of the function.
-	QualifiedName mName;
-
 	/// \brief The signature of the return value.
 	ReturnSignature mReturnSignature;
 
-	/// \brief The signature of the parameter list.
-	ParamListSignature mParamListSignature;
-
-	/// \brief The constant tables of the CBO in which the function is defined.
-	const ConstantTable *mConstantTable;
-
-	union
-	{
-		/// \brief The bytecode of a function that is not native.
-		const uint8_t *mCode;
-
-		/// \brief The C++ implementation of a native function.
-		NativeFunction mNativeFunction;
-	};
-
 	/// \brief The size of the bytecode in bytes, which is 0 for a native function.
 	uint32_t mCodeSize;
-
-	/// \brief The extended instruction table, indexed by the operand of the ext instruction.
-	const ExtEntry *mExtTable;
-
-	/// \brief The number of entries in the extended instruction table.
-	uint32_t mExtCount;
 
 	/// \brief The size in bytes of the arguments laid out in the function's frame.
 	uint32_t mArgSize;
@@ -161,13 +140,45 @@ struct Function
 	/// \brief The size in bytes of the function's local variables.
 	uint32_t mLocalSize;
 
-	/// \brief The maximum size in bytes of the function's operand stack. The VM checks that it fits
-	/// in the remaining stack space when it sets up the function's frame.
-	uint32_t mStackSize;
+	/// \brief The size in bytes of the stack that a call to the function needs, counted from the
+	/// start of its arguments: mArgSize, mLocalSize and the maximum size of its operand stack, but
+	/// at least 1 for the operand stack, so that a frame never ends exactly at the end of the
+	/// stack. Padding before an over-aligned frame pointer is not included. CboLoader computes it
+	/// from the sizes in the CBO and caps it at UINT32_MAX. The VM checks that it fits in the
+	/// remaining stack space when it sets up the function's frame.
+	uint32_t mFrameExtent;
+
+	union
+	{
+		/// \brief The bytecode of a function that is not native.
+		const uint8_t *mCode;
+
+		/// \brief The C++ implementation of a native function.
+		NativeFunction mNativeFunction;
+	};
+
+	/// \brief The constant tables of the CBO in which the function is defined.
+	const ConstantTable *mConstantTable;
+
+	/// \brief The fully qualified name of the function.
+	QualifiedName mName;
+
+	/// \brief The signature of the parameter list.
+	ParamListSignature mParamListSignature;
+
+	/// \brief The extended instruction table, indexed by the operand of the ext instruction.
+	const ExtEntry *mExtTable;
+
+	/// \brief The number of entries in the extended instruction table.
+	uint32_t mExtCount;
 
 	/// \brief The alignment in bytes of the function's frame pointer.
 	uint32_t mFramePointerAlignment;
 };
+
+// The VM indexes the function table on every call, so a field that brings padding back makes every
+// call slower. Six 32-bit fields, four pointers, a ParamListSignature, and two more 32-bit fields.
+static_assert(sizeof(Function) == ((sizeof(void *) == 8) ? 80 : 56), "Function has unexpected padding.");
 
 
 /// \brief A named global variable loaded from a CBO.
@@ -244,6 +255,10 @@ public:
 	/// \param functionIndex Index of the function in the function table.
 	/// \returns Reference to the function at \p functionIndex.
 	const Function &GetFunctionAtIndex(uint32_t functionIndex) const { return mFunctionTable[functionIndex]; }
+
+	/// \brief Returns the function table, sorted by name.
+	/// \returns Pointer to the first of GetFunctionCount() functions.
+	const Function *GetFunctionTable() const { return mFunctionTable; }
 
 	/// \brief Returns the number of functions in the function table.
 	/// \returns Function table size.

@@ -190,7 +190,7 @@ class FunctionPrinter:
 		yield "arg size", f["mArgSize"]
 		yield "packed arg size", f["mPackedArgSize"]
 		yield "local size", f["mLocalSize"]
-		yield "stack size", f["mStackSize"]
+		yield "frame extent", f["mFrameExtent"]
 		yield "frame pointer alignment", f["mFramePointerAlignment"]
 		yield "constant table", f["mConstantTable"]
 

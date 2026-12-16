@@ -414,7 +414,7 @@ private:
 	static ExtResult ExecuteExtInstruction(const ExtEntry &entry, size_t pc, uint8_t *sp, uint8_t *fp, uint8_t *returnPointer);
 	template <bool ALIGN_FRAME>
 	uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
-	void ValidateStackPointer(const uint8_t *stackPointer, size_t operandStackSize) const;
+	void ValidateFrame(const uint8_t *argBase, size_t padding, const Function &function) const;
 
 	StackFrames mStackFrames;
 	StackFrames::Element mDummyFrame;
@@ -428,6 +428,10 @@ private:
 
 	// One past the end of mStack. Every call checks its frame against it, so it is computed once.
 	uint8_t *mStackEnd;
+
+	// mCodeSegment's function table. invoke reads it directly, rather than through mCodeSegment,
+	// which takes one load off the chain that every call waits on before it can read the callee.
+	const Function *mFunctionTable;
 };
 
 /// @}
