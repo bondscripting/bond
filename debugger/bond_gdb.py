@@ -88,6 +88,22 @@ def function_string(function):
 	return name
 
 
+def is_suspended(frame):
+	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
+	hold its call site. The invoke instructions do not clear them after the call, so the top frame
+	may hold a stale call site."""
+	if _is_null(frame["mOperandStackPointer"]):
+		return False
+	address = frame.address
+	if address is None:
+		return True
+	vm = frame["mVm"]
+	if vm.type.code == gdb.TYPE_CODE_REF:
+		vm = vm.referenced_value()
+	top = vm["mStackFrames"]["mTop"]
+	return _is_null(top) or int(top.dereference()["mValue"].address) != int(address)
+
+
 def stack_frame_string(frame):
 	function = frame["mFunction"]
 	if _is_null(function):
@@ -96,7 +112,7 @@ def stack_frame_string(frame):
 	name = qualified_name_string(function["mName"])
 	if int(function["mCodeSize"]) == 0:
 		return name + " [native]"
-	if not _is_null(frame["mOperandStackPointer"]):
+	if is_suspended(frame):
 		return "%s @ pc %d" % (name, int(frame["mPc"]))
 	return name
 
@@ -197,8 +213,9 @@ class FunctionPrinter:
 
 class StackFramePrinter:
 	"""The activation record of a function. mPc and mOperandStackPointer are only valid while the
-	frame is suspended in a call, i.e. for every Bond frame but the top one. The pc of the top frame
-	is the pc local variable of the innermost C++ VM::ExecuteScriptFunction frame."""
+	frame is suspended in a call, i.e. for every Bond frame but the top one (see is_suspended). The
+	pc of the top frame is the pc local variable of the innermost C++ VM::ExecuteScriptFunction
+	frame."""
 
 	def __init__(self, val):
 		self.val = val
@@ -211,7 +228,7 @@ class StackFramePrinter:
 		function_pointer = frame["mFunction"]
 		fp = frame["mFramePointer"]
 		osp = frame["mOperandStackPointer"]
-		suspended = not _is_null(osp)
+		suspended = is_suspended(frame)
 
 		if not _is_null(function_pointer):
 			function = function_pointer.dereference()

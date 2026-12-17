@@ -164,6 +164,22 @@ def function_string(function):
 	return name
 
 
+def is_suspended(frame):
+	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
+	hold its call site. The invoke instructions do not clear them after the call, so the top frame
+	may hold a stale call site."""
+	if _unsigned(frame, "mOperandStackPointer") == 0:
+		return False
+	address = frame.GetLoadAddress()
+	if address == lldb.LLDB_INVALID_ADDRESS:
+		return True
+	vm = _referent(_member(frame, "mVm"))
+	top = _member(_member(vm, "mStackFrames"), "mTop")
+	if top.GetValueAsUnsigned(0) == 0:
+		return True
+	return _member(top.Dereference(), "mValue").GetLoadAddress() != address
+
+
 def stack_frame_string(frame):
 	function_pointer = _member(frame, "mFunction")
 	if function_pointer.GetValueAsUnsigned(0) == 0:
@@ -172,7 +188,7 @@ def stack_frame_string(frame):
 	name = qualified_name_string(_member(function, "mName"))
 	if _unsigned(function, "mCodeSize") == 0:
 		return name + " [native]"
-	if _unsigned(frame, "mOperandStackPointer") != 0:
+	if is_suspended(frame):
 		return "%s @ pc %d" % (name, _unsigned(frame, "mPc"))
 	return name
 
@@ -354,15 +370,16 @@ class FunctionProvider(ChildListProvider):
 
 class StackFrameProvider(ChildListProvider):
 	"""The activation record of a function. mPc and mOperandStackPointer are only valid while the
-	frame is suspended in a call, i.e. for every Bond frame but the top one. The pc of the top frame
-	is the pc local variable of the innermost C++ VM::ExecuteScriptFunction frame."""
+	frame is suspended in a call, i.e. for every Bond frame but the top one (see is_suspended). The
+	pc of the top frame is the pc local variable of the innermost C++ VM::ExecuteScriptFunction
+	frame."""
 
 	def compute_children(self, frame):
 		children = []
 		function_pointer = _member(frame, "mFunction")
 		fp = _unsigned(frame, "mFramePointer")
 		osp = _unsigned(frame, "mOperandStackPointer")
-		suspended = osp != 0
+		suspended = is_suspended(frame)
 
 		if function_pointer.GetValueAsUnsigned(0) != 0:
 			function = function_pointer.Dereference()

@@ -130,9 +130,10 @@ private:
 
 	// Execution state of a Bond function that is suspended while it calls another function. They
 	// are not used by the VM itself, but let debuggers, natvis visualizers and DumpStackFrame()
-	// locate the call site in every frame but the top one. mOperandStackPointer is the top of the
-	// operand stack, whose base is mStackPointer, and is null unless the frame is suspended in a
-	// call, in which case mPc is the bytecode offset of the invoke instruction.
+	// locate the call site in every frame but the top one. The invoke instructions set them to the
+	// top of the operand stack, whose base is mStackPointer, and to the bytecode offset of the
+	// invoke instruction. They are not cleared when the call returns, so they describe a call site
+	// only while mOperandStackPointer is not null and the frame is not the top of the call stack.
 	uint8_t *mOperandStackPointer;
 	size_t mPc;
 };

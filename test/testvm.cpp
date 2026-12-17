@@ -2176,6 +2176,17 @@ DEFINE_VM_TEST_WITH_BINDING(DebugCallStack, "scripts/vm_DebugCallStack.bond", &D
 
 	// Once the calls return, only the VM's empty bottom frame remains.
 	ASSERT_FORMAT(*BondDebugDumpCallStack(&vm) == '\0', "Unexpected call stack \"%s\".", BondDebugDumpCallStack(&vm));
+
+	// The invoke instructions do not clear the call site when the call returns. A frame on top of
+	// the stack after its calls have returned is not suspended, so it has no call site.
+	{
+		int32_t result = 0;
+		InvocationStackFrame invocation(vm, "Start", &result);
+		invocation.Call();
+		ASSERT_FORMAT(result == 2, "Expected 2, but was %" BOND_PRId32 ".", result);
+		const char *dump = BondDebugDumpCallStack(&vm);
+		ASSERT_FORMAT(strcmp(dump, "int Start()\n") == 0, "Unexpected call stack \"%s\".", dump);
+	}
 	ASSERT_MESSAGE(*BondDebugDumpCallStack(nullptr) == '\0', "Expected an empty dump for a null VM.");
 	ASSERT_MESSAGE(*BondDebugDumpStackFrame(nullptr) == '\0', "Expected an empty dump for a null stack frame.");
 }

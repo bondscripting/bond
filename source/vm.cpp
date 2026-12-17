@@ -2457,27 +2457,27 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 
 			BOND_VM_CASE(INVOKE)
 			{
-				// Record the call site for debuggers and call stack dumps.
+				// Record the call site for debuggers and call stack dumps. It is not cleared after
+				// the call, since a frame's call site is only read while the frame is not on top.
 				frame.mPc = pc - 1;
 				frame.mOperandStackPointer = sp;
 				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				const Function &function = mFunctionTable[functionIndex];
 				sp = InvokeFunction<false>(function, sp);
-				frame.mOperandStackPointer = nullptr;
 			}
 			BOND_VM_NEXT();
 
 			BOND_VM_CASE(INVOKEALIGN)
 			{
-				// Record the call site for debuggers and call stack dumps.
+				// Record the call site for debuggers and call stack dumps. It is not cleared after
+				// the call, since a frame's call site is only read while the frame is not on top.
 				frame.mPc = pc - 1;
 				frame.mOperandStackPointer = sp;
 				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				const Function &function = mFunctionTable[functionIndex];
 				sp = InvokeFunction<true>(function, sp);
-				frame.mOperandStackPointer = nullptr;
 			}
 			BOND_VM_NEXT();
 
@@ -2924,7 +2924,9 @@ void VM::DumpStackFrame(OutputStream &stream, const StackFrame &frame) const
 		}
 		stream.Print(")");
 
-		if (frame.mOperandStackPointer != nullptr)
+		// The call site of the top frame is stale: it is left behind by a call that has returned.
+		const bool isTop = !mStackFrames.IsEmpty() && (&mStackFrames.GetTop() == &frame);
+		if ((frame.mOperandStackPointer != nullptr) && !isTop)
 		{
 			stream.Print(" @ pc %" BOND_PRIu32, uint32_t(frame.mPc));
 		}
