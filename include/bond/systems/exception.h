@@ -24,7 +24,7 @@ namespace Bond
 ///   overflows.
 ///
 /// Exceptions thrown by native functions, including those implemented by the application,
-/// propagate through the VM to the caller of VM::CallFunction or InvocationStackFrame::Call.
+/// propagate through the VM to the caller of VM::CallFunction or Invocation::Call.
 /// Throwing out of a native function is safe: the VM's call stack is unwound, the objects
 /// registered with the Collector of each unwound StackFrame are destroyed and the VM can be used
 /// again afterwards. Changes that the unwound functions made to global data and to memory are

@@ -339,7 +339,7 @@ inline void CopyBlock(void *dest, const void *source, size_t size)
 }
 
 
-void InvocationStackFrame::Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer)
+void Invocation::Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer)
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
 	const Function *function = codeSegment.GetFunction(functionName);
@@ -356,7 +356,7 @@ void InvocationStackFrame::Initialize(VM &vm, const QualifiedName &functionName,
 }
 
 
-void InvocationStackFrame::Initialize(VM &vm, const char *functionName, void *returnPointer)
+void Invocation::Initialize(VM &vm, const char *functionName, void *returnPointer)
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
 	const Function *function = codeSegment.GetFunction(functionName);
@@ -365,7 +365,7 @@ void InvocationStackFrame::Initialize(VM &vm, const char *functionName, void *re
 }
 
 
-void InvocationStackFrame::Initialize(VM &vm, const Function &function, void *returnPointer)
+void Invocation::Initialize(VM &vm, const Function &function, void *returnPointer)
 {
 	// The arguments start at the top of the previous frame.
 	uint8_t *argBase = GetNext()->GetValue().mStackPointer;
@@ -379,7 +379,7 @@ void InvocationStackFrame::Initialize(VM &vm, const Function &function, void *re
 }
 
 
-void InvocationStackFrame::Call()
+void Invocation::Call()
 {
 	StackFrame &frame = GetValue();
 	const Function *function = frame.mFunction;

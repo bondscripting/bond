@@ -1844,7 +1844,7 @@ void ValidateStackSize(
 // outerName passes its argument to innerName and returns its result. Checks both calls at the
 // stack boundary, from every slot-aligned offset from a 64-byte boundary, so that an over-aligned
 // frame meets every padding:
-// - innerName called from native code, through InvocationStackFrame;
+// - innerName called from native code, through Invocation;
 // - outerName called from native code, which calls innerName with invoke or invokealign. innerName
 //   must reach further up the stack than outerName, so that its frame decides.
 void ValidateStackBoundary(
@@ -2181,7 +2181,7 @@ DEFINE_VM_TEST_WITH_BINDING(DebugCallStack, "scripts/vm_DebugCallStack.bond", &D
 	// the stack after its calls have returned is not suspended, so it has no call site.
 	{
 		int32_t result = 0;
-		InvocationStackFrame invocation(vm, "Start", &result);
+		Invocation invocation(vm, "Start", &result);
 		invocation.Call();
 		ASSERT_FORMAT(result == 2, "Expected 2, but was %" BOND_PRId32 ".", result);
 		const char *dump = BondDebugDumpCallStack(&vm);

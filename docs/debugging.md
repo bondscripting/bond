@@ -77,7 +77,7 @@ The visualizers read private members, so they must be updated whenever the layou
     is a `Bond::Value64` shown as int, long, double and hex, because a slot can hold any type.
     When a frame is suspended in a call, the arguments of the callee are at the top.
   - `frame pointer`, `return pointer` and the collector.
-- `Bond::InvocationStackFrame`: the `StackFrame` it pushes, plus the index of the next argument.
+- `Bond::Invocation`: the `StackFrame` it pushes, plus the index of the next argument.
 - `Bond::Function`: the name, signature, sizes, native function pointer or bytecode.
 - `Bond::CodeSegment`: the function, static initializer and data tables.
 - `Bond::QualifiedName`: the dotted name, e.g. `Bond.SinD`. Static initializers have an empty

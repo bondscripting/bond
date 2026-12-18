@@ -266,7 +266,7 @@ class StackFramePrinter:
 		yield "collector", frame["mCollector"]
 
 
-class InvocationStackFramePrinter:
+class InvocationPrinter:
 	def __init__(self, val):
 		self.val = val
 
@@ -426,7 +426,7 @@ def build_pretty_printer():
 	pp.add_printer("ParamListSignature", "^Bond::ParamListSignature$", ParamListSignaturePrinter)
 	pp.add_printer("Function", "^Bond::Function$", FunctionPrinter)
 	pp.add_printer("StackFrame", "^Bond::StackFrame$", StackFramePrinter)
-	pp.add_printer("InvocationStackFrame", "^Bond::InvocationStackFrame$", InvocationStackFramePrinter)
+	pp.add_printer("Invocation", "^Bond::Invocation$", InvocationPrinter)
 	# The call stack must come before the generic AutoStack, since the first match wins.
 	pp.add_printer("CallStack", "^Bond::AutoStack<Bond::StackFrame>$", CallStackPrinter)
 	pp.add_printer("AutoStackElement", "^Bond::AutoStack<.*>::Element$", AutoStackElementPrinter)

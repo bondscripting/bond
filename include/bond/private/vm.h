@@ -193,7 +193,7 @@ inline void StackFrame::ValidateReturnAssignmentType() const
 }
 
 
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const QualifiedName &functionName):
+inline Invocation::Invocation(VM &vm, const QualifiedName &functionName):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -208,7 +208,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const QualifiedName &f
 }
 
 
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const char *functionName):
+inline Invocation::Invocation(VM &vm, const char *functionName):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -223,7 +223,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const char *functionNa
 }
 
 
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const Function &function):
+inline Invocation::Invocation(VM &vm, const Function &function):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -239,7 +239,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const Function &functi
 
 
 template <typename ReturnType>
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const QualifiedName &functionName, ReturnType *returnPointer):
+inline Invocation::Invocation(VM &vm, const QualifiedName &functionName, ReturnType *returnPointer):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -257,7 +257,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const QualifiedName &f
 
 
 template <typename ReturnType>
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const char *functionName, ReturnType *returnPointer):
+inline Invocation::Invocation(VM &vm, const char *functionName, ReturnType *returnPointer):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -275,7 +275,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const char *functionNa
 
 
 template <typename ReturnType>
-inline InvocationStackFrame::InvocationStackFrame(VM &vm, const Function &function, ReturnType *returnPointer):
+inline Invocation::Invocation(VM &vm, const Function &function, ReturnType *returnPointer):
 	StackFrames::Element(vm.mStackFrames, vm),
 	mNextArg(0)
 {
@@ -293,7 +293,7 @@ inline InvocationStackFrame::InvocationStackFrame(VM &vm, const Function &functi
 
 
 template <typename ArgType>
-inline void InvocationStackFrame::PushArg(const ArgType &arg)
+inline void Invocation::PushArg(const ArgType &arg)
 {
 	if constexpr (Bond::is_enum_v<ArgType>)
 	{
@@ -331,7 +331,7 @@ inline void InvocationStackFrame::PushArg(const ArgType &arg)
 
 
 template <typename... Args>
-inline void InvocationStackFrame::PushArgs(Args... args)
+inline void Invocation::PushArgs(Args... args)
 {
 	(PushArg(args), ...);
 }
@@ -340,54 +340,54 @@ inline void InvocationStackFrame::PushArgs(Args... args)
 template <typename ReturnType, typename... Args>
 inline void VM::CallFunction(const QualifiedName &functionName, ReturnType *returnAddress, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, functionName, returnAddress);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, functionName, returnAddress);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 
 template <typename ReturnType, typename... Args>
 inline void VM::CallFunction(const char *functionName, ReturnType *returnAddress, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, functionName, returnAddress);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, functionName, returnAddress);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 
 template <typename ReturnType, typename... Args>
 inline void VM::CallFunction(const Function &function, ReturnType *returnAddress, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, function, returnAddress);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, function, returnAddress);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 
 template <typename... Args>
 inline void VM::CallVoidFunction(const QualifiedName &functionName, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, functionName);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, functionName);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 
 template <typename... Args>
 inline void VM::CallVoidFunction(const char *functionName, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, functionName);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, functionName);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 
 template <typename... Args>
 inline void VM::CallVoidFunction(const Function &function, Args... args)
 {
-	Bond::InvocationStackFrame stackFrame(*this, function);
-	stackFrame.PushArgs(args...);
-	stackFrame.Call();
+	Bond::Invocation invocation(*this, function);
+	invocation.PushArgs(args...);
+	invocation.Call();
 }
 
 }

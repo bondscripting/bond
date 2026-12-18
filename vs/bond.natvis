@@ -127,7 +127,7 @@
     </Expand>
   </Type>
 
-  <Type Name="Bond::InvocationStackFrame">
+  <Type Name="Bond::Invocation">
     <DisplayString>{mValue}</DisplayString>
     <Expand>
       <ExpandedItem>mValue</ExpandedItem>

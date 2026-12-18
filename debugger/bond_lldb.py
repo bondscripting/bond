@@ -239,7 +239,7 @@ def stack_frame_summary(valobj, internal_dict):
 	return stack_frame_string(_raw(valobj))
 
 
-def invocation_stack_frame_summary(valobj, internal_dict):
+def invocation_summary(valobj, internal_dict):
 	return stack_frame_string(_member(_raw(valobj), "mValue"))
 
 
@@ -442,7 +442,7 @@ class StackFrameProvider(ChildListProvider):
 		return _at(frame, name, address, _basic_type(frame, lldb.eBasicTypeUnsignedChar))
 
 
-class InvocationStackFrameProvider(ChildListProvider):
+class InvocationProvider(ChildListProvider):
 	def compute_children(self, invocation):
 		return [
 			_renamed(invocation, "frame", _member(invocation, "mValue")),
@@ -526,7 +526,7 @@ SUMMARIES = (
 	("param_list_signature_summary", "Bond::ParamListSignature", False),
 	("function_summary", "Bond::Function", False),
 	("stack_frame_summary", "Bond::StackFrame", False),
-	("invocation_stack_frame_summary", "Bond::InvocationStackFrame", False),
+	("invocation_summary", "Bond::Invocation", False),
 	# Exact names take precedence over regular expressions.
 	("call_stack_summary", "Bond::AutoStack<Bond::StackFrame>", False),
 	("auto_stack_element_summary", "^Bond::AutoStack<.+>::Element$", True),
@@ -543,7 +543,7 @@ SYNTHETICS = (
 	("ParamListSignatureProvider", "Bond::ParamListSignature", False),
 	("FunctionProvider", "Bond::Function", False),
 	("StackFrameProvider", "Bond::StackFrame", False),
-	("InvocationStackFrameProvider", "Bond::InvocationStackFrame", False),
+	("InvocationProvider", "Bond::Invocation", False),
 	("CallStackProvider", "Bond::AutoStack<Bond::StackFrame>", False),
 	("AutoStackElementProvider", "^Bond::AutoStack<.+>::Element$", True),
 	("AutoStackProvider", "^Bond::AutoStack<.+>$", True),

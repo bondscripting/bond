@@ -17,7 +17,7 @@ namespace Bond
 
 class StackFrame;
 class StreamFactory;
-class InvocationStackFrame;
+class Invocation;
 class VM;
 
 /// \addtogroup vm
@@ -28,10 +28,10 @@ class VM;
 /// A StackFrame gives access to the arguments and return value of a function call. Native
 /// functions receive the StackFrame of their own invocation, through which they read their
 /// arguments with GetArg() and set their return value with SetReturnValue(). StackFrames are
-/// created and destroyed by the VM and by InvocationStackFrame; they are not constructed directly
+/// created and destroyed by the VM and by Invocation; they are not constructed directly
 /// by applications.
 ///
-/// \sa InvocationStackFrame, NativeFunction, VM
+/// \sa Invocation, NativeFunction, VM
 class BOND_API StackFrame
 {
 public:
@@ -113,7 +113,7 @@ public:
 
 private:
 	friend class VM;
-	friend class InvocationStackFrame;
+	friend class Invocation;
 
 	template <typename ArgType>
 	ArgType &GetArgRef(size_t index) const;
@@ -144,11 +144,11 @@ typedef AutoStack<StackFrame> StackFrames;
 
 /// \brief Sets up and invokes a call to a Bond function from native code.
 ///
-/// Constructing an InvocationStackFrame pushes a new StackFrame onto the VM's call stack, and
-/// destroying it pops the frame off. Arguments are pushed in order with PushArg() or PushArgs(),
-/// after which the function is invoked with Call(). Since the frame is popped by the destructor,
-/// InvocationStackFrames must be destroyed in the reverse order of their construction, which is
-/// naturally the case when they are local variables.
+/// Constructing an Invocation pushes a new StackFrame onto the VM's call stack, and destroying it
+/// pops the frame off. Arguments are pushed in order with PushArg() or PushArgs(), after which the
+/// function is invoked with Call(). Since the frame is popped by the destructor, Invocations must
+/// be destroyed in the reverse order of their construction, which is naturally the case when they
+/// are local variables.
 ///
 /// The constructors that look up a function by name throw a Bond::Exception if no such function
 /// exists in the VM's CodeSegment, and all constructors throw a Bond::Exception if the frame does
@@ -160,27 +160,26 @@ typedef AutoStack<StackFrame> StackFrames;
 /// arguments are all known up front.
 ///
 /// \sa StackFrame, VM
-class BOND_API InvocationStackFrame: private StackFrames::Element
+class BOND_API Invocation: private StackFrames::Element
 {
 public:
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns void.
+	/// \brief Constructs an Invocation object for a call to a function that returns void.
 	/// \param vm The VM on which the function is invoked.
 	/// \param functionName The fully qualified name of the function.
-	InvocationStackFrame(VM &vm, const QualifiedName &functionName);
+	Invocation(VM &vm, const QualifiedName &functionName);
 
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns void.
+	/// \brief Constructs an Invocation object for a call to a function that returns void.
 	/// \param vm The VM on which the function is invoked.
 	/// \param functionName The fully qualified name of the function with its elements separated by
 	///        the '.' character, e.g. "Namespace.Function".
-	InvocationStackFrame(VM &vm, const char *functionName);
+	Invocation(VM &vm, const char *functionName);
 
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns void.
+	/// \brief Constructs an Invocation object for a call to a function that returns void.
 	/// \param vm The VM on which the function is invoked.
 	/// \param function The function to be invoked. It must belong to the VM's CodeSegment.
-	InvocationStackFrame(VM &vm, const Function &function);
+	Invocation(VM &vm, const Function &function);
 
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns a
-	/// value.
+	/// \brief Constructs an Invocation object for a call to a function that returns a value.
 	/// \tparam ReturnType The native type of the return value. Integers smaller than 32 bits are
 	///         returned widened to 32 bits, so they must be received in an int32_t or uint32_t.
 	/// \param vm The VM on which the function is invoked.
@@ -188,10 +187,9 @@ public:
 	/// \param returnPointer Pointer to where the return value is written. It must remain valid
 	///        until Call() returns.
 	template <typename ReturnType>
-	InvocationStackFrame(VM &vm, const QualifiedName &functionName, ReturnType *returnPointer);
+	Invocation(VM &vm, const QualifiedName &functionName, ReturnType *returnPointer);
 
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns a
-	/// value.
+	/// \brief Constructs an Invocation object for a call to a function that returns a value.
 	/// \tparam ReturnType The native type of the return value. Integers smaller than 32 bits are
 	///         returned widened to 32 bits, so they must be received in an int32_t or uint32_t.
 	/// \param vm The VM on which the function is invoked.
@@ -200,10 +198,9 @@ public:
 	/// \param returnPointer Pointer to where the return value is written. It must remain valid
 	///        until Call() returns.
 	template <typename ReturnType>
-	InvocationStackFrame(VM &vm, const char *functionName, ReturnType *returnPointer);
+	Invocation(VM &vm, const char *functionName, ReturnType *returnPointer);
 
-	/// \brief Constructs an InvocationStackFrame object for a call to a function that returns a
-	/// value.
+	/// \brief Constructs an Invocation object for a call to a function that returns a value.
 	/// \tparam ReturnType The native type of the return value. Integers smaller than 32 bits are
 	///         returned widened to 32 bits, so they must be received in an int32_t or uint32_t.
 	/// \param vm The VM on which the function is invoked.
@@ -211,7 +208,7 @@ public:
 	/// \param returnPointer Pointer to where the return value is written. It must remain valid
 	///        until Call() returns.
 	template <typename ReturnType>
-	InvocationStackFrame(VM &vm, const Function &function, ReturnType *returnPointer);
+	Invocation(VM &vm, const Function &function, ReturnType *returnPointer);
 
 	/// \brief Pushes the next argument of the function call.
 	///
@@ -230,7 +227,7 @@ public:
 	/// \brief Invokes the function. Must be called after all of its arguments have been pushed.
 	void Call();
 
-	InvocationStackFrame &operator=(const InvocationStackFrame &other) = delete;
+	Invocation &operator=(const Invocation &other) = delete;
 
 private:
 	void Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer);
@@ -240,13 +237,16 @@ private:
 	uint32_t mNextArg;
 };
 
+/// \brief Deprecated name of Invocation, kept for source compatibility.
+using InvocationStackFrame = Invocation;
+
 
 /// \brief A virtual machine that executes the Bond bytecode in a CodeSegment.
 ///
 /// A VM owns a stack of a fixed size on which the frames of invoked functions are allocated. It
 /// executes Bond functions by interpreting their bytecode and invokes native functions through
 /// their bound NativeFunction. Functions are invoked from native code with CallFunction(),
-/// CallVoidFunction() or an InvocationStackFrame. Errors detected while executing code, such as a
+/// CallVoidFunction() or an Invocation. Errors detected while executing code, such as a
 /// stack overflow, are reported by throwing a Bond::Exception whose message includes a dump of the
 /// call stack. See Exception for the exceptions that Bond throws and for the state of the VM after
 /// one propagates out of a call.
@@ -254,7 +254,7 @@ private:
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
 ///
-/// \sa CboLoader, CodeSegment, InvocationStackFrame, StackFrame
+/// \sa CboLoader, CodeSegment, Invocation, StackFrame
 class BOND_API VM
 {
 public:
@@ -341,8 +341,8 @@ public:
 
 	/// \brief Invokes a function that returns a value with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param functionName The fully qualified name of the function.
 	/// \param returnAddress Pointer to where the return value is written.
 	/// \param args The arguments passed to the function.
@@ -351,8 +351,8 @@ public:
 
 	/// \brief Invokes a function that returns a value with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param functionName The fully qualified name of the function with its elements separated by
 	///        the '.' character, e.g. "Namespace.Function".
 	/// \param returnAddress Pointer to where the return value is written.
@@ -362,8 +362,8 @@ public:
 
 	/// \brief Invokes a function that returns a value with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param function The function to be invoked. It must belong to the VM's CodeSegment.
 	/// \param returnAddress Pointer to where the return value is written.
 	/// \param args The arguments passed to the function.
@@ -372,8 +372,8 @@ public:
 
 	/// \brief Invokes a function that returns void with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param functionName The fully qualified name of the function.
 	/// \param args The arguments passed to the function.
 	template <typename... Args>
@@ -381,8 +381,8 @@ public:
 
 	/// \brief Invokes a function that returns void with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param functionName The fully qualified name of the function with its elements separated by
 	///        the '.' character, e.g. "Namespace.Function".
 	/// \param args The arguments passed to the function.
@@ -391,8 +391,8 @@ public:
 
 	/// \brief Invokes a function that returns void with the given arguments.
 	///
-	/// Equivalent to constructing an InvocationStackFrame, pushing the arguments with
-	/// InvocationStackFrame::PushArgs() and calling InvocationStackFrame::Call().
+	/// Equivalent to constructing an Invocation, pushing the arguments with
+	/// Invocation::PushArgs() and calling Invocation::Call().
 	/// \param function The function to be invoked. It must belong to the VM's CodeSegment.
 	/// \param args The arguments passed to the function.
 	template <typename... Args>
@@ -401,7 +401,7 @@ public:
 	VM &operator=(const VM &other) = delete;
 
 private:
-	friend class InvocationStackFrame;
+	friend class Invocation;
 
 	/// \brief The program counter and stack pointer after an ext instruction. They are passed and
 	/// returned by value, so that the dispatch loop never takes their addresses.
