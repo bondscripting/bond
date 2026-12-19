@@ -35,10 +35,10 @@ static const Bond::BinaryExpression *AssertBinary(
 {
 	const Bond::BinaryExpression *binary = Bond::CastNode<Bond::BinaryExpression>(expression);
 	TestFramework::Assert(binary != nullptr, assertFile, assertLine,
-		"Expected a binary %s expression.", Bond::Token::GetTokenName(expectedOperator));
+		"Expected a binary %s expression.", Bond::Token::GetTokenTypeName(expectedOperator));
 	const Bond::Token *op = binary->GetOperator();
 	TestFramework::Assert(op->GetTokenType() == expectedOperator, assertFile, assertLine,
-		"Expected binary operator %s, but was %s.", Bond::Token::GetTokenName(expectedOperator), op->GetTokenName());
+		"Expected binary operator %s, but was %s.", Bond::Token::GetTokenTypeName(expectedOperator), op->GetTokenTypeName());
 	return binary;
 }
 
@@ -51,10 +51,10 @@ static const Bond::UnaryExpression *AssertUnary(
 {
 	const Bond::UnaryExpression *unary = Bond::CastNode<Bond::UnaryExpression>(expression);
 	TestFramework::Assert(unary != nullptr, assertFile, assertLine,
-		"Expected a unary %s expression.", Bond::Token::GetTokenName(expectedOperator));
+		"Expected a unary %s expression.", Bond::Token::GetTokenTypeName(expectedOperator));
 	const Bond::Token *op = unary->GetOperator();
 	TestFramework::Assert(op->GetTokenType() == expectedOperator, assertFile, assertLine,
-		"Expected unary operator %s, but was %s.", Bond::Token::GetTokenName(expectedOperator), op->GetTokenName());
+		"Expected unary operator %s, but was %s.", Bond::Token::GetTokenTypeName(expectedOperator), op->GetTokenTypeName());
 	return unary;
 }
 
@@ -291,7 +291,7 @@ DEFINE_PARSER_TEST(OperatorPrecedence, "scripts/parser_OperatorPrecedence.bond")
 	declaration = declaration->GetNextNode();
 
 	// P3 = 1 << 2 + 3
-	binary = ASSERT_BINARY(GetInitializerExpression(declaration), Bond::Token::OP_LEFT);
+	binary = ASSERT_BINARY(GetInitializerExpression(declaration), Bond::Token::OP_SHIFT_LEFT);
 	ASSERT_BINARY(binary->GetRhs(), Bond::Token::OP_PLUS);
 	declaration = declaration->GetNextNode();
 
@@ -307,8 +307,8 @@ DEFINE_PARSER_TEST(OperatorPrecedence, "scripts/parser_OperatorPrecedence.bond")
 	declaration = declaration->GetNextNode();
 
 	// P6 = true || false && false
-	binary = ASSERT_BINARY(GetInitializerExpression(declaration), Bond::Token::OP_OR);
-	ASSERT_BINARY(binary->GetRhs(), Bond::Token::OP_AND);
+	binary = ASSERT_BINARY(GetInitializerExpression(declaration), Bond::Token::OP_LOGICAL_OR);
+	ASSERT_BINARY(binary->GetRhs(), Bond::Token::OP_LOGICAL_AND);
 	declaration = declaration->GetNextNode();
 
 	// P7 = false ? 1 : true ? 2 : 3 (right associative)
@@ -466,8 +466,8 @@ DEFINE_PARSER_TEST(MiscErrors, "scripts/parser_MiscErrors.bond")
 		{Bond::CompilerError::PARSE_ERROR, Bond::Token::SEMICOLON, 33},
 		{Bond::CompilerError::UNEXPECTED_TOKEN, Bond::Token::IDENTIFIER, 36},
 		{Bond::CompilerError::UNEXPECTED_TOKEN, Bond::Token::IDENTIFIER, 39},
-		{Bond::CompilerError::MULTIDIMENTIONAL_ARRAY_BOUNDS, Bond::Token::OBRACKET, 44},
-		{Bond::CompilerError::MULTIDIMENTIONAL_ARRAY_BOUNDS, Bond::Token::OBRACKET, 45},
+		{Bond::CompilerError::MULTIDIMENSIONAL_ARRAY_BOUNDS, Bond::Token::OBRACKET, 44},
+		{Bond::CompilerError::MULTIDIMENSIONAL_ARRAY_BOUNDS, Bond::Token::OBRACKET, 45},
 		{Bond::CompilerError::ARRAY_OF_VOID, Bond::Token::OBRACKET, 51},
 		{Bond::CompilerError::VOID_NOT_ALLOWED, Bond::Token::KEY_VOID, 54},
 		{Bond::CompilerError::EMPTY_SWITCH_STATEMENT, Bond::Token::KEY_SWITCH, 57},

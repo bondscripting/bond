@@ -121,7 +121,7 @@ struct OpCodeHistogram
 
 	~OpCodeHistogram()
 	{
-		for (int i = 0; i < int(OPCODE_MAX); ++i)
+		for (int i = 0; i < int(NUM_OPCODES); ++i)
 		{
 			fprintf(stderr, "HIST %s %llu\n", GetOpCodeMnemonic(OpCode(i)), static_cast<unsigned long long>(mCounts[i]));
 		}
@@ -279,7 +279,7 @@ inline void ZeroWordPair(void *dest, size_t size)
 //   the next opcode and jumps to its handler through a table of label addresses. Each handler then
 //   has its own indirect jump, which the branch predictor tracks separately.
 // BOND_VM_FETCH declares opCode, the opcode at pc, and moves pc past it. CboValidator rejects
-// opcodes >= OPCODE_MAX, so neither form checks the range in Release builds.
+// opcodes >= NUM_OPCODES, so neither form checks the range in Release builds.
 #if BOND_VM_OPCODE_HISTOGRAM
 #define BOND_VM_FETCH()                                                                \
 	const size_t histPc = pc;                                                          \
@@ -301,7 +301,7 @@ inline void ZeroWordPair(void *dest, size_t size)
 	do                                                                                 \
 	{                                                                                  \
 		BOND_VM_FETCH();                                                               \
-		BOND_ASSERT(opCode < OPCODE_MAX);                                              \
+		BOND_ASSERT(opCode < NUM_OPCODES);                                             \
 		goto *dispatchTable[opCode];                                                   \
 	} while (false)
 #else
@@ -342,7 +342,7 @@ inline void CopyBlock(void *dest, const void *source, size_t size)
 void Invocation::Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer)
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
-	const Function *function = codeSegment.GetFunction(functionName);
+	const Function *function = codeSegment.FindFunction(functionName);
 
 	if (function == nullptr)
 	{
@@ -359,7 +359,7 @@ void Invocation::Initialize(VM &vm, const QualifiedName &functionName, void *ret
 void Invocation::Initialize(VM &vm, const char *functionName, void *returnPointer)
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
-	const Function *function = codeSegment.GetFunction(functionName);
+	const Function *function = codeSegment.FindFunction(functionName);
 	BOND_CHECK_FORMAT(function != nullptr, "Failed to look up function '%s'.", functionName);
 	Initialize(vm, *function, returnPointer);
 }
@@ -437,7 +437,7 @@ VM::~VM()
 
 void VM::ExecuteScriptFunction(StackFrame &frame)
 {
-	const ConstantTable *constantTable = frame.mFunction->mConstantTable;
+	const ConstantTables *constantTables = frame.mFunction->mConstantTables;
 	const uint8_t *code = frame.mFunction->mCode;
 	uint8_t *const fp = frame.mFramePointer;
 	uint8_t *sp = frame.mStackPointer;
@@ -498,7 +498,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(CONST32)
 			{
 				const uint16_t valueIndex = LoadValue<uint16_t>(code + pc);
-				CopyValue<uint32_t>(sp, constantTable->mValue32Table + valueIndex);
+				CopyValue<uint32_t>(sp, constantTables->mValue32Table + valueIndex);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -507,7 +507,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(CONST64)
 			{
 				const uint16_t valueIndex = LoadValue<uint16_t>(code + pc);
-				CopyValue<uint64_t>(sp, constantTable->mValue64Table + valueIndex);
+				CopyValue<uint64_t>(sp, constantTables->mValue64Table + valueIndex);
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -661,7 +661,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(LEA_STR)
 			{
 				const uint16_t stringIndex = LoadValue<uint16_t>(code + pc);
-				*reinterpret_cast<const char **>(sp) = constantTable->mStringTable[stringIndex].data();
+				*reinterpret_cast<const char **>(sp) = constantTables->mStringTable[stringIndex].data();
 				pc += sizeof(Value16);
 				sp += BOND_SLOT_SIZE;
 			}
@@ -2523,11 +2523,11 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 			BOND_VM_CASE(NOP) BOND_VM_NEXT();
 
 #if !BOND_VM_THREADED_DISPATCH
-			// CboValidator rejects opcodes >= OPCODE_MAX, so no dispatch gets here. Saying so
+			// CboValidator rejects opcodes >= NUM_OPCODES, so no dispatch gets here. Saying so
 			// removes the range check that compilers emit before the jump table on every dispatch.
 			// Unlike a throwing default, which adds code to the loop and was rejected for moving
 			// timings, an unreachable one adds none.
-			case OPCODE_MAX:
+			case NUM_OPCODES:
 			default:
 				BOND_ASSERT_FAIL();
 				BOND_UNREACHABLE();

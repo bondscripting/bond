@@ -293,7 +293,7 @@ enum OpCode
 #undef BOND_OPCODE_ITEM
 
 	/// \brief The number of opcodes. Not a valid opcode.
-	OPCODE_MAX
+	NUM_OPCODES
 };
 
 
@@ -369,7 +369,7 @@ BOND_API OpCodeParam GetOpCodeParamType(OpCode opCode);
 
 /// \brief Returns how much the given opcode moves the stack pointer in bytes, which is its stack
 /// delta in BOND_OPCODE_LIST multiplied by BOND_SLOT_SIZE.
-BOND_API int32_t GetStackDelta(OpCode opCode);
+BOND_API int32_t GetOpCodeStackDelta(OpCode opCode);
 
 /// \brief Returns whether the given opcode may appear in an entry of a function's extended
 /// instruction table, i.e. executed by the ext instruction with a 32-bit operand. These are the

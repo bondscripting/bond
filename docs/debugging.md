@@ -173,7 +173,7 @@ int Inner(int x)
   otherwise, so calls can be left in scripts that run without a debugger.
 - `Bond::Debug::IsDebuggerPresent()` returns whether a native debugger is attached.
 
-The libraries are loaded with `LoadAllLibs()` or `LoadLibDebug()`
+The libraries are added to a `CboLoader` with `AddAllLibs()` or `AddLibDebug()`
 ([`bond/api/libruntime.h`](../include/bond/api/libruntime.h)).
 
 ### Where the debugger stops

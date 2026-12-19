@@ -47,8 +47,8 @@ public:
 	virtual pos_t GetEndPosition() const = 0;
 
 	/// \brief Sets the current position within the stream.
-	/// \param offset The absolute position to which the stream should be moved.
-	virtual void SetPosition(off_t offset) = 0;
+	/// \param position The absolute position to which the stream should be moved.
+	virtual void SetPosition(pos_t position) = 0;
 
 	/// \brief Sets the current position relative to the end of the stream.
 	/// \param offset The offset from the end position to which the stream should be moved, i.e.

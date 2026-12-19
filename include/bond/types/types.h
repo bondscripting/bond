@@ -116,10 +116,10 @@ const uint32_t BOND_FLOAT_SIZE = 4;
 const uint32_t BOND_DOUBLE_SIZE = 8;
 
 /// \brief Minimum size in bytes of a struct whose layout is computed by the compiler.
-const uint32_t BOND_DEFAULT_STRUCT_SIZE = 4;
+const uint32_t BOND_MIN_STRUCT_SIZE = 4;
 
 /// \brief Minimum alignment in bytes of a struct whose layout is computed by the compiler.
-const uint32_t BOND_DEFAULT_STRUCT_ALIGN = BOND_DEFAULT_STRUCT_SIZE;
+const uint32_t BOND_MIN_STRUCT_ALIGN = BOND_MIN_STRUCT_SIZE;
 
 /// \brief Size in bytes of a slot on the operand stack of the VM.
 const int32_t BOND_SLOT_SIZE = 8;
@@ -144,7 +144,7 @@ static_assert(
 
 
 /// \brief Returns the number of bytes in a pointer of the given size.
-inline uint32_t GetPointerSize(PointerSize pointerSize) { return (pointerSize == POINTER_64BIT) ? 8 : 4; }
+inline uint32_t GetPointerSizeInBytes(PointerSize pointerSize) { return (pointerSize == POINTER_64BIT) ? 8 : 4; }
 
 /// \brief Returns the mnemonic of the given signature type as it is named in Bond, e.g. "int".
 ///

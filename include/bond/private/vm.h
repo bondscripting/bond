@@ -34,11 +34,11 @@ inline bool IsIntegerSignatureType(SignatureType signatureType)
 /// with the given signature type and size. Integers match any integer signature type of the same
 /// size, regardless of signedness. Unsupported types are rejected at compile time.
 template <typename T>
-bool ValidateSignatureType(size_t size, SignatureType signatureType)
+bool MatchesSignatureType(size_t size, SignatureType signatureType)
 {
 	if constexpr (Bond::is_enum_v<T>)
 	{
-		return ValidateSignatureType<Bond::underlying_type_t<T>>(size, signatureType);
+		return MatchesSignatureType<Bond::underlying_type_t<T>>(size, signatureType);
 	}
 	else
 	{
@@ -77,11 +77,11 @@ bool ValidateSignatureType(size_t size, SignatureType signatureType)
 /// with the given return signature. Integers smaller than 32 bits are returned widened to 32 bits,
 /// so they require a 32-bit return variable.
 template <typename T>
-bool ValidateReturnType(size_t size, SignatureType signatureType)
+bool CanReceiveReturnType(size_t size, SignatureType signatureType)
 {
 	if constexpr (Bond::is_enum_v<T>)
 	{
-		return ValidateReturnType<Bond::underlying_type_t<T>>(size, signatureType);
+		return CanReceiveReturnType<Bond::underlying_type_t<T>>(size, signatureType);
 	}
 	else if constexpr (Bond::is_integral_v<T> && (sizeof(T) == sizeof(int32_t)))
 	{
@@ -91,7 +91,7 @@ bool ValidateReturnType(size_t size, SignatureType signatureType)
 	{
 		static_assert(!Bond::is_integral_v<T> || (sizeof(T) > sizeof(int32_t)),
 			"Integer return values smaller than 32 bits are widened to 32 bits. Use int32_t or uint32_t.");
-		return ValidateSignatureType<T>(size, signatureType);
+		return MatchesSignatureType<T>(size, signatureType);
 	}
 }
 
@@ -164,7 +164,7 @@ inline ArgType &StackFrame::GetArgRef(size_t index) const
 	const ParamSignature &param = paramListSignature.mParamSignatures[index];
 
 #if BOND_RUNTIME_CHECKS_ENABLED
-	if (!Private::ValidateSignatureType<ArgType>(size_t(param.mSize), SignatureType(param.mType)))
+	if (!Private::MatchesSignatureType<ArgType>(size_t(param.mSize), SignatureType(param.mType)))
 	{
 		char buffer[64];
 		mVm.RaiseError(
@@ -183,7 +183,7 @@ inline void StackFrame::ValidateReturnAssignmentType() const
 {
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mFunction->mReturnSignature;
-	if (!Private::ValidateSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::MatchesSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		mVm.RaiseError("Attempt to return a value of the wrong type. Expected '%s'.",
@@ -246,7 +246,7 @@ inline Invocation::Invocation(VM &vm, const QualifiedName &functionName, ReturnT
 	Initialize(vm, functionName, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
@@ -264,7 +264,7 @@ inline Invocation::Invocation(VM &vm, const char *functionName, ReturnType *retu
 	Initialize(vm, functionName, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
@@ -282,7 +282,7 @@ inline Invocation::Invocation(VM &vm, const Function &function, ReturnType *retu
 	Initialize(vm, function, returnPointer);
 #if BOND_RUNTIME_CHECKS_ENABLED
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
-	if (!Private::ValidateReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
+	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
 		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",

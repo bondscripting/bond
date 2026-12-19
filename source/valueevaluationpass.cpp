@@ -312,7 +312,7 @@ bool AlignmentComparator::operator()(const DeclarativeStatement &a, const Declar
 // the struct itself would wait for its own size and never be resolved.
 static bool IsSizeResolved(const TypeDescriptor &typeDescriptor)
 {
-	if (typeDescriptor.IsPointerIntrinsicType())
+	if (typeDescriptor.IsPointerType())
 	{
 		return true;
 	}
@@ -353,7 +353,7 @@ void ValueEvaluationPass::Analyze(TranslationUnit *translationUnitList)
 			mErrorBuffer.PushError(CompilerError::INTERNAL_ERROR);
 		}
 
-		mErrorBuffer.CopyFrom(mUnresolvedErrorBuffer);
+		mErrorBuffer.Append(mUnresolvedErrorBuffer);
 	}
 }
 
@@ -373,9 +373,9 @@ void ValueEvaluationPass::Visit(Enumerator *enumerator)
 	{
 		ParseNodeTraverser::Visit(enumerator);
 
-		if (enumerator->GetValue() != nullptr)
+		if (enumerator->GetValueExpression() != nullptr)
 		{
-			const TypeAndValue &valueTav = enumerator->GetValue()->GetTypeAndValue();
+			const TypeAndValue &valueTav = enumerator->GetValueExpression()->GetTypeAndValue();
 			if (valueTav.IsValueDefined())
 			{
 				Resolve(tav);
@@ -436,7 +436,7 @@ void ValueEvaluationPass::Visit(StructDeclaration *structDeclaration)
 					//structDeclaration->SetMemberVariableList(memberList);
 
 					uint32_t structSize = 0;
-					uint32_t structAlign = BOND_DEFAULT_STRUCT_ALIGN;
+					uint32_t structAlign = BOND_MIN_STRUCT_ALIGN;
 					while (memberList != nullptr)
 					{
 						const TypeDescriptor *memberDescriptor = memberList->GetTypeDescriptor();
@@ -458,7 +458,7 @@ void ValueEvaluationPass::Visit(StructDeclaration *structDeclaration)
 						memberList = NextNode(memberList);
 					}
 
-					structSize = AlignUp(max(structSize, BOND_DEFAULT_STRUCT_SIZE), structAlign);
+					structSize = AlignUp(max(structSize, BOND_MIN_STRUCT_SIZE), structAlign);
 					structDeclaration->SetSize(structSize);
 					structDeclaration->SetAlignment(structAlign);
 				}
@@ -474,7 +474,7 @@ void ValueEvaluationPass::Visit(StructDeclaration *structDeclaration)
 			case StructDeclaration::VARIANT_NATIVE:
 			{
 				bool hasError = false;
-				const Token *sizeToken = structDeclaration->GetSizeSpecifier()->GetSizeToken();
+				const Token *sizeToken = structDeclaration->GetSizeDeclaration()->GetSizeToken();
 				const uint32_t size = CastValue(*sizeToken, Token::KEY_UINT).mUInt;
 
 				if (IsNegativeIntegerConstant(*sizeToken) || (size < 1))
@@ -487,7 +487,7 @@ void ValueEvaluationPass::Visit(StructDeclaration *structDeclaration)
 					structDeclaration->SetSize(size);
 				}
 
-				const Token *alignToken = structDeclaration->GetSizeSpecifier()->GetAlignmentToken();
+				const Token *alignToken = structDeclaration->GetSizeDeclaration()->GetAlignmentToken();
 				if (alignToken != nullptr)
 				{
 					const uint32_t align = CastValue(*alignToken, Token::KEY_UINT).mUInt;
@@ -653,7 +653,7 @@ void ValueEvaluationPass::Visit(DeclarativeStatement *declarativeStatement)
 				const Initializer *initializerList = initializer->GetInitializerList();
 				if (initializerList != nullptr)
 				{
-					const uint32_t initializerListLength = GetLength(initializer->GetInitializerList());
+					const uint32_t initializerListLength = GetListLength(initializer->GetInitializerList());
 					length = max(length, initializerListLength);
 				}
 				else if (expression != nullptr)
@@ -755,10 +755,10 @@ void ValueEvaluationPass::Visit(BinaryExpression *binaryExpression)
 					case Token::OP_MOD:
 						tav.SetValue(BinaryMod(lhs, rhs, resultType));
 						break;
-					case Token::OP_LEFT:
+					case Token::OP_SHIFT_LEFT:
 						tav.SetValue(BinaryLeft(lhs, rhs, resultType));
 						break;
-					case Token::OP_RIGHT:
+					case Token::OP_SHIFT_RIGHT:
 						tav.SetValue(BinaryRight(lhs, rhs, resultType));
 						break;
 					case Token::OP_AMP:
@@ -788,10 +788,10 @@ void ValueEvaluationPass::Visit(BinaryExpression *binaryExpression)
 					case Token::OP_NOT_EQUAL:
 						tav.SetValue(BinaryNotEqual(lhs, rhs));
 						break;
-					case Token::OP_AND:
+					case Token::OP_LOGICAL_AND:
 						tav.SetBoolValue(lhs.GetBoolValue() && rhs.GetBoolValue());
 						break;
-					case Token::OP_OR:
+					case Token::OP_LOGICAL_OR:
 						tav.SetBoolValue(lhs.GetBoolValue() || rhs.GetBoolValue());
 						break;
 					default:
@@ -802,13 +802,13 @@ void ValueEvaluationPass::Visit(BinaryExpression *binaryExpression)
 			{
 				switch (op->GetTokenType())
 				{
-					case Token::OP_AND:
+					case Token::OP_LOGICAL_AND:
 						if (!lhs.GetBoolValue())
 						{
 							tav.SetBoolValue(false);
 						}
 						break;
-					case Token::OP_OR:
+					case Token::OP_LOGICAL_OR:
 						if (lhs.GetBoolValue())
 						{
 							tav.SetBoolValue(true);
@@ -822,13 +822,13 @@ void ValueEvaluationPass::Visit(BinaryExpression *binaryExpression)
 			{
 				switch (op->GetTokenType())
 				{
-					case Token::OP_AND:
+					case Token::OP_LOGICAL_AND:
 						if (!rhs.GetBoolValue())
 						{
 							tav.SetBoolValue(false);
 						}
 						break;
-					case Token::OP_OR:
+					case Token::OP_LOGICAL_OR:
 						if (rhs.GetBoolValue())
 						{
 							tav.SetBoolValue(true);
@@ -871,7 +871,7 @@ void ValueEvaluationPass::Visit(UnaryExpression *unaryExpression)
 					case Token::OP_MINUS:
 						tav.SetValue(UnaryMinus(rhs, resultType));
 						break;
-					case Token::OP_NOT:
+					case Token::OP_LOGICAL_NOT:
 						tav.SetBoolValue(!rhs.GetBoolValue());
 						break;
 					case Token::OP_BIT_NOT:
@@ -1077,7 +1077,7 @@ void ValueEvaluationPass::Visit(ThisExpression *thisExpression)
 
 void ValueEvaluationPass::Resolve(TypeAndValue &tav)
 {
-	tav.Resolve();
+	tav.SetResolved();
 	mHasResolvedItems = true;
 }
 

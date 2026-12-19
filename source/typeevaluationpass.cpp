@@ -18,10 +18,10 @@ void TypeEvaluationPass::Visit(Enumerator *enumerator)
 {
 	auto constExpressionElement = mEnforceConstExpressions.Push(true);
 	ParseNodeTraverser::Visit(enumerator);
-	const Expression *value = enumerator->GetValue();
+	const Expression *value = enumerator->GetValueExpression();
 	if (value != nullptr)
 	{
-		AssertMost32IntegerExpression(value, CompilerError::ENUMERATOR_VALUE_IS_NOT_CONST_INTEGER, enumerator->GetName());
+		CheckMost32IntegerExpression(value, CompilerError::ENUMERATOR_VALUE_IS_NOT_CONST_INTEGER, enumerator->GetName());
 	}
 }
 
@@ -86,7 +86,7 @@ void TypeEvaluationPass::Visit(TypeDescriptor *typeDescriptor)
 		}
 		else
 		{
-			AssertMost32IntegerExpression(expressionList, CompilerError::ARRAY_SIZE_IS_NOT_CONST_INTEGER);
+			CheckMost32IntegerExpression(expressionList, CompilerError::ARRAY_SIZE_IS_NOT_CONST_INTEGER);
 		}
 		expressionList = NextNode(expressionList);
 	}
@@ -150,7 +150,7 @@ void TypeEvaluationPass::Visit(IfStatement *ifStatement)
 {
 	ParseNodeTraverser::Visit(ifStatement);
 	const Expression *condition = ifStatement->GetCondition();
-	AssertBooleanExpression(condition, CompilerError::IF_CONDITION_IS_NOT_BOOLEAN);
+	CheckBooleanExpression(condition, CompilerError::IF_CONDITION_IS_NOT_BOOLEAN);
 }
 
 
@@ -158,7 +158,7 @@ void TypeEvaluationPass::Visit(SwitchStatement *switchStatement)
 {
 	ParseNodeTraverser::Visit(switchStatement);
 	const Expression *control = switchStatement->GetControl();
-	AssertMost32IntegerExpression(control, CompilerError::SWITCH_CONTROL_IS_NOT_INTEGER);
+	CheckMost32IntegerExpression(control, CompilerError::SWITCH_CONTROL_IS_NOT_INTEGER);
 }
 
 
@@ -169,7 +169,7 @@ void TypeEvaluationPass::Visit(SwitchLabel *switchLabel)
 	const Expression *expression = switchLabel->GetExpression();
 	if (expression != nullptr)
 	{
-		AssertMost32IntegerExpression(expression, CompilerError::SWITCH_LABEL_IS_NOT_CONST_INTEGER);
+		CheckMost32IntegerExpression(expression, CompilerError::SWITCH_LABEL_IS_NOT_CONST_INTEGER);
 	}
 }
 
@@ -178,7 +178,7 @@ void TypeEvaluationPass::Visit(WhileStatement *whileStatement)
 {
 	ParseNodeTraverser::Visit(whileStatement);
 	const Expression *condition = whileStatement->GetCondition();
-	AssertBooleanExpression(condition, CompilerError::WHILE_CONDITION_IS_NOT_BOOLEAN);
+	CheckBooleanExpression(condition, CompilerError::WHILE_CONDITION_IS_NOT_BOOLEAN);
 }
 
 
@@ -188,7 +188,7 @@ void TypeEvaluationPass::Visit(ForStatement *forStatement)
 	const Expression *condition = forStatement->GetCondition();
 	if (condition != nullptr)
 	{
-		AssertBooleanExpression(condition, CompilerError::FOR_CONDITION_IS_NOT_BOOLEAN);
+		CheckBooleanExpression(condition, CompilerError::FOR_CONDITION_IS_NOT_BOOLEAN);
 	}
 }
 
@@ -240,7 +240,7 @@ void TypeEvaluationPass::Visit(ExpressionStatement *expressionStatement)
 static TypeDescriptor GetPointerRValueType(const TypeDescriptor &typeDescriptor)
 {
 	TypeDescriptor result = typeDescriptor;
-	result.ConvertToPointerIntrinsic();
+	result.DecayToPointer();
 	result.ClearLValue();
 	return result;
 }
@@ -282,7 +282,7 @@ void TypeEvaluationPass::Visit(ConditionalExpression *conditionalExpression)
 	ParseNodeTraverser::Visit(conditionalExpression);
 
 	const Expression *condition = conditionalExpression->GetCondition();
-	AssertBooleanExpression(condition, CompilerError::TERNARY_CONDITION_IS_NOT_BOOLEAN);
+	CheckBooleanExpression(condition, CompilerError::TERNARY_CONDITION_IS_NOT_BOOLEAN);
 
 	const TypeAndValue &trueTav = conditionalExpression->GetTrueExpression()->GetTypeAndValue();
 	const TypeAndValue &falseTav = conditionalExpression->GetFalseExpression()->GetTypeAndValue();
@@ -292,7 +292,7 @@ void TypeEvaluationPass::Visit(ConditionalExpression *conditionalExpression)
 		const TypeDescriptor &trueDescriptor = trueTav.GetTypeDescriptor();
 		const TypeDescriptor &falseDescriptor = falseTav.GetTypeDescriptor();
 
-		const bool arePointers = trueDescriptor.IsPointerType() && falseDescriptor.IsPointerType();
+		const bool arePointers = trueDescriptor.IsPointerLikeType() && falseDescriptor.IsPointerLikeType();
 		const bool areCompatible = arePointers ?
 			AreCompatiblePointerTypes(trueDescriptor, falseDescriptor) :
 			AreConvertibleTypes(trueDescriptor, falseDescriptor);
@@ -333,60 +333,60 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 		switch (op->GetTokenType())
 		{
 			case Token::COMMA:
-				AssertNonConstExpression(op);
+				CheckNonConstExpression(op);
 				resultType = rhDescriptor;
 				break;
 
 			case Token::ASSIGN:
-				AssertAssignableType(lhDescriptor, op);
-				AssertConvertibleTypes(rhDescriptor, lhDescriptor, op, CompilerError::INVALID_TYPE_ASSIGNMENT) &&
-				AssertNonConstExpression(op);
+				CheckAssignableType(lhDescriptor, op);
+				CheckConvertibleTypes(rhDescriptor, lhDescriptor, op, CompilerError::INVALID_TYPE_ASSIGNMENT) &&
+				CheckNonConstExpression(op);
 				resultType = lhDescriptor;
 				break;
 
-			case Token::ASSIGN_LEFT:
-			case Token::ASSIGN_RIGHT:
+			case Token::ASSIGN_SHIFT_LEFT:
+			case Token::ASSIGN_SHIFT_RIGHT:
 			case Token::ASSIGN_MOD:
-			case Token::ASSIGN_AND:
-			case Token::ASSIGN_OR:
-			case Token::ASSIGN_XOR:
-				isResolvable = AssertIntegerOperand(lhDescriptor, op) && AssertIntegerOperand(rhDescriptor, op);
-				AssertAssignableType(lhDescriptor, op);
-				AssertNonConstExpression(op);
+			case Token::ASSIGN_BIT_AND:
+			case Token::ASSIGN_BIT_OR:
+			case Token::ASSIGN_BIT_XOR:
+				isResolvable = CheckIntegerOperand(lhDescriptor, op) && CheckIntegerOperand(rhDescriptor, op);
+				CheckAssignableType(lhDescriptor, op);
+				CheckNonConstExpression(op);
 				resultType = lhDescriptor;
 				break;
 
 			case Token::ASSIGN_PLUS:
 			case Token::ASSIGN_MINUS:
-				if (lhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType())
 				{
-					isResolvable = AssertIntegerOperand(rhDescriptor, op);
+					isResolvable = CheckIntegerOperand(rhDescriptor, op);
 				}
 				else
 				{
 					isResolvable =
-						AssertNumericOperand(lhDescriptor, op) &&
-						AssertNumericOperand(rhDescriptor, op);
+						CheckNumericOperand(lhDescriptor, op) &&
+						CheckNumericOperand(rhDescriptor, op);
 				}
 
-				AssertAssignableType(lhDescriptor, op);
-				AssertNonConstExpression(op);
+				CheckAssignableType(lhDescriptor, op);
+				CheckNonConstExpression(op);
 				resultType = lhDescriptor;
 				break;
 
 			case Token::ASSIGN_MULT:
 			case Token::ASSIGN_DIV:
-				isResolvable = AssertNumericOperand(lhDescriptor, op) && AssertNumericOperand(rhDescriptor, op);
-				AssertAssignableType(lhDescriptor, op);
-				AssertNonConstExpression(op);
+				isResolvable = CheckNumericOperand(lhDescriptor, op) && CheckNumericOperand(rhDescriptor, op);
+				CheckAssignableType(lhDescriptor, op);
+				CheckNonConstExpression(op);
 				resultType = lhDescriptor;
 				break;
 
-			case Token::OP_AND:
-			case Token::OP_OR:
+			case Token::OP_LOGICAL_AND:
+			case Token::OP_LOGICAL_OR:
 				isResolvable =
-					AssertBooleanOperand(lhDescriptor, op) &&
-					AssertBooleanOperand(rhDescriptor, op);
+					CheckBooleanOperand(lhDescriptor, op) &&
+					CheckBooleanOperand(rhDescriptor, op);
 				resultType = lhDescriptor;
 				break;
 
@@ -395,16 +395,16 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 			case Token::OP_BIT_XOR:
 			case Token::OP_MOD:
 				isResolvable =
-					AssertIntegerOperand(lhDescriptor, op) &&
-					AssertIntegerOperand(rhDescriptor, op);
+					CheckIntegerOperand(lhDescriptor, op) &&
+					CheckIntegerOperand(rhDescriptor, op);
 				resultType = CombineOperandTypes(lhDescriptor, rhDescriptor);
 				break;
 
-			case Token::OP_LEFT:
-			case Token::OP_RIGHT:
+			case Token::OP_SHIFT_LEFT:
+			case Token::OP_SHIFT_RIGHT:
 				isResolvable =
-					AssertIntegerOperand(lhDescriptor, op) &&
-					AssertIntegerOperand(rhDescriptor, op);
+					CheckIntegerOperand(lhDescriptor, op) &&
+					CheckIntegerOperand(rhDescriptor, op);
 				resultType = PromoteType(lhDescriptor);
 				break;
 
@@ -414,30 +414,30 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 			case Token::OP_GTE:
 			case Token::OP_EQUAL:
 			case Token::OP_NOT_EQUAL:
-				AssertComparableTypes(lhDescriptor, rhDescriptor, op);
+				CheckComparableTypes(lhDescriptor, rhDescriptor, op);
 				resultType = TypeDescriptor::GetBoolType();
 				break;
 
 			case Token::OP_PLUS:
-				if (lhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType())
 				{
-					isResolvable = AssertIntegerOperand(rhDescriptor, op);
+					isResolvable = CheckIntegerOperand(rhDescriptor, op);
 				}
-				else if (rhDescriptor.IsPointerType())
+				else if (rhDescriptor.IsPointerLikeType())
 				{
-					isResolvable = AssertIntegerOperand(lhDescriptor, op);
+					isResolvable = CheckIntegerOperand(lhDescriptor, op);
 				}
 				else
 				{
 					isResolvable =
-						AssertNumericOperand(lhDescriptor, op) &&
-						AssertNumericOperand(rhDescriptor, op);
+						CheckNumericOperand(lhDescriptor, op) &&
+						CheckNumericOperand(rhDescriptor, op);
 				}
 				resultType = CombineOperandTypes(lhDescriptor, rhDescriptor);
 				break;
 
 			case Token::OP_MINUS:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					// Both pointers must point to the same type, ignoring const. Two void pointers
 					// are let through here, since the validation pass reports that void has no size.
@@ -459,19 +459,19 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 				}
 				else
 				{
-					if (lhDescriptor.IsPointerType())
+					if (lhDescriptor.IsPointerLikeType())
 					{
-						isResolvable = AssertIntegerOperand(rhDescriptor, op);
+						isResolvable = CheckIntegerOperand(rhDescriptor, op);
 					}
-					else if (rhDescriptor.IsPointerType())
+					else if (rhDescriptor.IsPointerLikeType())
 					{
-						isResolvable = AssertIntegerOperand(lhDescriptor, op);
+						isResolvable = CheckIntegerOperand(lhDescriptor, op);
 					}
 					else
 					{
 						isResolvable =
-							AssertNumericOperand(lhDescriptor, op) &&
-							AssertNumericOperand(rhDescriptor, op);
+							CheckNumericOperand(lhDescriptor, op) &&
+							CheckNumericOperand(rhDescriptor, op);
 					}
 					resultType = CombineOperandTypes(lhDescriptor, rhDescriptor);
 				}
@@ -479,8 +479,8 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 
 			case Token::OP_STAR:
 			case Token::OP_DIV:
-				isResolvable = AssertNumericOperand(lhDescriptor, op) &&
-					AssertNumericOperand(rhDescriptor, op);
+				isResolvable = CheckNumericOperand(lhDescriptor, op) &&
+					CheckNumericOperand(rhDescriptor, op);
 				resultType = CombineOperandTypes(lhDescriptor, rhDescriptor);
 				break;
 
@@ -516,36 +516,36 @@ void TypeEvaluationPass::Visit(UnaryExpression *unaryExpression)
 		{
 			case Token::OP_PLUS:
 			case Token::OP_MINUS:
-				isResolvable = AssertNumericOperand(rhDescriptor, op);
+				isResolvable = CheckNumericOperand(rhDescriptor, op);
 				resultType = PromoteType(rhDescriptor);
 				break;
 
 			case Token::OP_INC:
 			case Token::OP_DEC:
 				isResolvable =
-					(rhDescriptor.IsPointerType() || AssertNumericOperand(rhDescriptor, op)) &&
-					AssertAssignableType(rhDescriptor, op);
-				AssertNonConstExpression(op);
+					(rhDescriptor.IsPointerLikeType() || CheckNumericOperand(rhDescriptor, op)) &&
+					CheckAssignableType(rhDescriptor, op);
+				CheckNonConstExpression(op);
 				break;
 
-			case Token::OP_NOT:
-				isResolvable = AssertBooleanOperand(rhDescriptor, op);
+			case Token::OP_LOGICAL_NOT:
+				isResolvable = CheckBooleanOperand(rhDescriptor, op);
 				resultType = PromoteType(rhDescriptor);
 				break;
 
 			case Token::OP_AMP:
-				AssertAddressableType(rhDescriptor, op);
+				CheckAddressableType(rhDescriptor, op);
 				resultType = TypeDescriptor(&rhDescriptor, false);
 				break;
 
 			case Token::OP_BIT_NOT:
-				isResolvable = AssertIntegerOperand(rhDescriptor, op);
+				isResolvable = CheckIntegerOperand(rhDescriptor, op);
 				resultType = PromoteType(rhDescriptor);
 				break;
 
 			case Token::OP_STAR:
-				isResolvable = AssertPointerOperand(rhDescriptor, op);
-				if (rhDescriptor.IsPointerType())
+				isResolvable = CheckPointerOperand(rhDescriptor, op);
+				if (rhDescriptor.IsPointerLikeType())
 				{
 					resultType = rhDescriptor.GetDereferencedType();
 					if (resultType.IsVoidType())
@@ -583,10 +583,10 @@ void TypeEvaluationPass::Visit(PostfixExpression *postfixExpression)
 	{
 		const TypeDescriptor &lhDescriptor = lhTav.GetTypeDescriptor();
 		const Token *op = postfixExpression->GetOperator();
-		if (lhDescriptor.IsPointerType() || AssertNumericOperand(lhDescriptor, op))
+		if (lhDescriptor.IsPointerLikeType() || CheckNumericOperand(lhDescriptor, op))
 		{
-			AssertAssignableType(lhDescriptor, op);
-			AssertNonConstExpression(op);
+			CheckAssignableType(lhDescriptor, op);
+			CheckNonConstExpression(op);
 			TypeDescriptor resultType = lhDescriptor;
 			resultType.ClearLValue();
 			postfixExpression->SetTypeDescriptor(resultType);
@@ -610,8 +610,8 @@ void TypeEvaluationPass::Visit(MemberExpression *memberExpression)
 
 		if (op->GetTokenType() == Token::OP_ARROW)
 		{
-			AssertPointerOperand(lhDescriptor, op);
-			if (lhDescriptor.IsPointerType())
+			CheckPointerOperand(lhDescriptor, op);
+			if (lhDescriptor.IsPointerLikeType())
 			{
 				structDescriptor = lhDescriptor.GetDereferencedType();
 			}
@@ -683,8 +683,8 @@ void TypeEvaluationPass::Visit(ArraySubscriptExpression *arraySubscriptExpressio
 	{
 		const TypeDescriptor &lhDescriptor = lhTav.GetTypeDescriptor();
 
-		AssertPointerOperand(lhDescriptor, op);
-		if (lhDescriptor.IsPointerType())
+		CheckPointerOperand(lhDescriptor, op);
+		if (lhDescriptor.IsPointerLikeType())
 		{
 			arraySubscriptExpression->SetTypeDescriptor(lhDescriptor.GetDereferencedType());
 		}
@@ -721,8 +721,8 @@ void TypeEvaluationPass::Visit(FunctionCallExpression *functionCallExpression)
 			const FunctionPrototype *prototype = function->GetPrototype();
 			const Parameter *paramList = prototype->GetParameterList();
 			const Expression *argList = functionCallExpression->GetArgumentList();
-			const uint32_t numParams = GetLength(paramList);
-			const uint32_t numArgs = GetLength(argList);
+			const uint32_t numParams = GetListLength(paramList);
+			const uint32_t numArgs = GetListLength(argList);
 
 			if (numParams == numArgs)
 			{
@@ -733,7 +733,7 @@ void TypeEvaluationPass::Visit(FunctionCallExpression *functionCallExpression)
 					{
 						const TypeDescriptor *paramDescriptor = paramList->GetTypeDescriptor();
 						const TypeDescriptor &argDescriptor = argTav.GetTypeDescriptor();
-						AssertConvertibleTypes(
+						CheckConvertibleTypes(
 							argDescriptor,
 							*paramDescriptor,
 							argList->GetContextToken(),
@@ -766,7 +766,7 @@ void TypeEvaluationPass::Visit(CastExpression *castExpression)
 	{
 		const TypeDescriptor &rhDescriptor = rhTav.GetTypeDescriptor();
 
-		AssertConvertibleTypes(
+		CheckConvertibleTypes(
 			rhDescriptor,
 			*lhDescriptor,
 			lhDescriptor->GetContextToken(),
@@ -896,7 +896,7 @@ void TypeEvaluationPass::Visit(ThisExpression *thisExpression)
 }
 
 
-bool TypeEvaluationPass::AssertBooleanExpression(const Expression *expression, CompilerError::Type errorType) const
+bool TypeEvaluationPass::CheckBooleanExpression(const Expression *expression, CompilerError::Type errorType) const
 {
 	const TypeAndValue &tav = expression->GetTypeAndValue();
 	if (tav.IsTypeDefined())
@@ -912,7 +912,7 @@ bool TypeEvaluationPass::AssertBooleanExpression(const Expression *expression, C
 }
 
 
-bool TypeEvaluationPass::AssertMost32IntegerExpression(
+bool TypeEvaluationPass::CheckMost32IntegerExpression(
 	const Expression *expression,
 	CompilerError::Type errorType,
 	const void *arg) const
@@ -931,7 +931,7 @@ bool TypeEvaluationPass::AssertMost32IntegerExpression(
 }
 
 
-bool TypeEvaluationPass::AssertNonConstExpression(const Token *op)
+bool TypeEvaluationPass::CheckNonConstExpression(const Token *op)
 {
 	if (mEnforceConstExpressions.GetTop())
 	{
@@ -942,7 +942,7 @@ bool TypeEvaluationPass::AssertNonConstExpression(const Token *op)
 }
 
 
-bool TypeEvaluationPass::AssertBooleanOperand(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckBooleanOperand(const TypeDescriptor &typeDescriptor, const Token *op)
 {
 	if (!typeDescriptor.IsBooleanType())
 	{
@@ -953,7 +953,7 @@ bool TypeEvaluationPass::AssertBooleanOperand(const TypeDescriptor &typeDescript
 }
 
 
-bool TypeEvaluationPass::AssertIntegerOperand(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckIntegerOperand(const TypeDescriptor &typeDescriptor, const Token *op)
 {
 	if (!typeDescriptor.IsIntegerType())
 	{
@@ -964,7 +964,7 @@ bool TypeEvaluationPass::AssertIntegerOperand(const TypeDescriptor &typeDescript
 }
 
 
-bool TypeEvaluationPass::AssertNumericOperand(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckNumericOperand(const TypeDescriptor &typeDescriptor, const Token *op)
 {
 	if (!typeDescriptor.IsNumericType())
 	{
@@ -975,9 +975,9 @@ bool TypeEvaluationPass::AssertNumericOperand(const TypeDescriptor &typeDescript
 }
 
 
-bool TypeEvaluationPass::AssertPointerOperand(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckPointerOperand(const TypeDescriptor &typeDescriptor, const Token *op)
 {
-	if (!typeDescriptor.IsPointerType())
+	if (!typeDescriptor.IsPointerLikeType())
 	{
 		mErrorBuffer.PushError(CompilerError::INVALID_TYPE_FOR_POINTER_OPERATOR, op, &typeDescriptor);
 		return false;
@@ -986,7 +986,7 @@ bool TypeEvaluationPass::AssertPointerOperand(const TypeDescriptor &typeDescript
 }
 
 
-bool TypeEvaluationPass::AssertAddressableType(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckAddressableType(const TypeDescriptor &typeDescriptor, const Token *op)
 {
 	if (!typeDescriptor.IsAddressable())
 	{
@@ -997,7 +997,7 @@ bool TypeEvaluationPass::AssertAddressableType(const TypeDescriptor &typeDescrip
 }
 
 
-bool TypeEvaluationPass::AssertAssignableType(const TypeDescriptor &typeDescriptor, const Token *op)
+bool TypeEvaluationPass::CheckAssignableType(const TypeDescriptor &typeDescriptor, const Token *op)
 {
 	if (!typeDescriptor.IsLValue())
 	{
@@ -1013,7 +1013,7 @@ bool TypeEvaluationPass::AssertAssignableType(const TypeDescriptor &typeDescript
 }
 
 
-bool TypeEvaluationPass::AssertConvertibleTypes(
+bool TypeEvaluationPass::CheckConvertibleTypes(
 	const TypeDescriptor &fromType,
 	const TypeDescriptor &toType,
 	const Token *context,
@@ -1028,7 +1028,7 @@ bool TypeEvaluationPass::AssertConvertibleTypes(
 }
 
 
-bool TypeEvaluationPass::AssertComparableTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB, const Token *op)
+bool TypeEvaluationPass::CheckComparableTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB, const Token *op)
 {
 	if (!AreComparableTypes(typeA, typeB))
 	{
@@ -1079,7 +1079,7 @@ void TypeEvaluationPass::ValidateInitializer(Initializer *initializer, const Typ
 		const TypeAndValue &tav = expression->GetTypeAndValue();
 		if (tav.IsTypeDefined())
 		{
-			AssertConvertibleTypes(
+			CheckConvertibleTypes(
 				expression->GetTypeAndValue().GetTypeDescriptor(),
 				descriptor,
 				expression->GetContextToken(),
@@ -1178,7 +1178,7 @@ void TypeEvaluationPass::RecursiveStructAnalyzer::Visit(const TypeDescriptor *ty
 		elementType = elementType.GetArrayElementType();
 	}
 
-	if (elementType.IsPointerIntrinsicType())
+	if (elementType.IsPointerType())
 	{
 		elementType = *typeDescriptor;
 		while (elementType.IsArrayType())

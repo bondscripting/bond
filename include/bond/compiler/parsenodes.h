@@ -252,17 +252,20 @@ public:
 	/// \brief Returns the symbol that lookups through this symbol should ultimately resolve to.
 	virtual const Symbol *Resolve() const { return this; }
 
-	/// \brief Returns the list of namespaces opened in this scope via using-directives.
-	/// \returns The head of the list, or null if this symbol does not establish local scope.
-	virtual UsingDirective *GetUsingNamespaceList() { return nullptr; }
+	/// \brief Returns the list of using-directives that open namespaces in this scope.
+	/// \returns The head of the list, or null if there are none or this symbol does not establish
+	///        local scope.
+	virtual UsingDirective *GetUsingDirectiveList() { return nullptr; }
 
-	/// \brief Returns the list of namespaces opened in this scope via using-directives.
-	/// \returns The head of the list, or null if this symbol does not establish local scope.
-	virtual const UsingDirective *GetUsingNamespaceList() const { return nullptr; }
+	/// \brief Returns the list of using-directives that open namespaces in this scope.
+	/// \returns The head of the list, or null if there are none or this symbol does not establish
+	///        local scope.
+	virtual const UsingDirective *GetUsingDirectiveList() const { return nullptr; }
 
-	/// \brief Opens a namespace into this scope, making its members visible to unqualified lookup.
-	/// \param usingDirective Using-directive node to link into this scope's opened-namespace list.
-	virtual void AddUsingNamespace(UsingDirective *usingDirective) {}
+	/// \brief Adds a using-directive to this scope, making the members of the namespace it opens
+	/// visible to unqualified lookup.
+	/// \param usingDirective Using-directive node to link into this scope's using-directive list.
+	virtual void AddUsingDirective(UsingDirective *usingDirective) {}
 
 protected:
 	Symbol():
@@ -290,7 +293,7 @@ public:
 	/// \brief Constructs an undefined type descriptor.
 	TypeDescriptor():
 		mTypeSpecifier(nullptr),
-		mParent(nullptr),
+		mInnerType(nullptr),
 		mLengthExpressionList(nullptr),
 		mFlags(0)
 	{}
@@ -300,17 +303,17 @@ public:
 	/// \param isConst True to mark the descriptor as const-qualified.
 	TypeDescriptor(const TypeSpecifier *specifier, bool isConst):
 		mTypeSpecifier(specifier),
-		mParent(nullptr),
+		mInnerType(nullptr),
 		mLengthExpressionList(nullptr),
 		mFlags(FLAG_VALUE | (isConst ? FLAG_CONST : 0))
 	{}
 
-	/// \brief Constructs a pointer type descriptor from a parent type.
-	/// \param parent Pointee type descriptor.
+	/// \brief Constructs a pointer type descriptor from its pointee type.
+	/// \param pointeeType Pointee type descriptor.
 	/// \param isConst True to mark the pointer as const-qualified.
-	TypeDescriptor(TypeDescriptor *parent, bool isConst):
+	TypeDescriptor(TypeDescriptor *pointeeType, bool isConst):
 		mTypeSpecifier(nullptr),
-		mParent(parent),
+		mInnerType(pointeeType),
 		mLengthExpressionList(nullptr),
 		mFlags(FLAG_POINTER | (isConst ? FLAG_CONST : 0))
 	{}
@@ -329,15 +332,17 @@ public:
 	/// \brief Returns the base type specifier for value types.
 	const TypeSpecifier *GetTypeSpecifier() const { return mTypeSpecifier; }
 
-	/// \brief Returns the parent type for pointers and arrays.
-	TypeDescriptor *GetParent() { return mParent; }
+	/// \brief Returns the pointee type of a pointer or the element type of an array, unless it is
+	/// stored in this descriptor's flags.
+	TypeDescriptor *GetInnerType() { return mInnerType; }
 
-	/// \brief Returns the parent type for pointers and arrays.
-	const TypeDescriptor *GetParent() const { return mParent; }
+	/// \brief Returns the pointee type of a pointer or the element type of an array, unless it is
+	/// stored in this descriptor's flags.
+	const TypeDescriptor *GetInnerType() const { return mInnerType; }
 
-	/// \brief Sets the parent type for pointers and arrays.
-	/// \param parent Parent type descriptor.
-	void SetParent(TypeDescriptor *parent) { mParent = parent; }
+	/// \brief Sets the pointee type of a pointer or the element type of an array.
+	/// \param innerType Pointee or element type descriptor.
+	void SetInnerType(TypeDescriptor *innerType) { mInnerType = innerType; }
 
 	/// \brief Returns array length expressions for array types.
 	Expression *GetLengthExpressionList() { return mLengthExpressionList; }
@@ -349,8 +354,9 @@ public:
 	/// \param expressionList List of array length expressions.
 	void ConvertToArray(Expression *expressionList);
 
-	/// \brief Converts this descriptor to the intrinsic pointer type.
-	void ConvertToPointerIntrinsic();
+	/// \brief Converts an array type to a const pointer to its element type, as the parser does
+	/// for array parameters. Has no effect on other types.
+	void DecayToPointer();
 
 	/// \brief Returns a descriptor for the dereferenced type.
 	TypeDescriptor GetDereferencedType() const;
@@ -358,9 +364,9 @@ public:
 	/// \brief Returns a descriptor for one array element.
 	TypeDescriptor GetArrayElementType() const;
 
-	/// \brief Returns true if this descriptor is an array type that was converted to the intrinsic
-	/// pointer type, as the parser does for array parameters.
-	bool IsDecayedArrayType() const { return IsPointerIntrinsicType() && (((mFlags >> PARENT_SHIFT) & FLAG_ARRAY) != 0); }
+	/// \brief Returns true if this descriptor is an array type that was converted to a pointer type
+	/// by DecayToPointer().
+	bool IsDecayedArrayType() const { return IsPointerType() && (((mFlags >> INNER_TYPE_SHIFT) & FLAG_ARRAY) != 0); }
 
 	/// \brief Returns the array type from which a decayed array type was converted, including all
 	/// of its length expressions. Valid only if IsDecayedArrayType() returns true.
@@ -412,7 +418,7 @@ public:
 	bool IsAssignable() const { return IsLValue() && !IsConst() && !IsArrayType(); }
 
 	/// \brief Returns the stack storage size of this type, which is its size rounded up to a
-	/// multiple of BOND_SLOT_SIZE, or BOND_SLOT_SIZE for pointer types.
+	/// multiple of BOND_SLOT_SIZE, or BOND_SLOT_SIZE for pointer, array and null types.
 	/// \param pointerSize Target pointer size.
 	uint32_t GetStackSize(PointerSize pointerSize) const;
 
@@ -460,11 +466,12 @@ public:
 	/// \brief Returns true if this descriptor is the null type.
 	bool IsNullType() const { return (mFlags & FLAG_NULL) != 0; }
 
-	/// \brief Returns true if this descriptor is the intrinsic pointer type.
-	bool IsPointerIntrinsicType() const { return (mFlags & FLAG_POINTER) != 0; }
+	/// \brief Returns true if this descriptor is a pointer type. Arrays and the null type are not
+	/// pointer types; see IsPointerLikeType().
+	bool IsPointerType() const { return (mFlags & FLAG_POINTER) != 0; }
 
-	/// \brief Returns true if this descriptor is any pointer-like type.
-	bool IsPointerType() const { return  (mFlags & FLAG_ANY_POINTER) != 0; }
+	/// \brief Returns true if this descriptor is a pointer, array or null type.
+	bool IsPointerLikeType() const { return (mFlags & FLAG_ANY_POINTER) != 0; }
 
 	/// \brief Returns true if this pointer type can be implicitly converted.
 	bool IsImplicitlyConvertiblePointerType() const { return IsNullType() || IsVoidPointerType(); }
@@ -522,7 +529,7 @@ public:
 	/// \brief Returns a descriptor for a pointer to the const-qualified given type. The pointer
 	/// itself is not const-qualified.
 	/// \param specifier Type specifier for the pointee type.
-	static TypeDescriptor GetConstPointerType(const TypeSpecifier *specifier);
+	static TypeDescriptor GetPointerToConstType(const TypeSpecifier *specifier);
 
 	/// \brief Returns a descriptor for the null type.
 	static TypeDescriptor GetNullType();
@@ -530,12 +537,12 @@ public:
 private:
 	TypeDescriptor(const TypeSpecifier *specifier, uint32_t flags):
 		mTypeSpecifier(specifier),
-		mParent(nullptr),
+		mInnerType(nullptr),
 		mLengthExpressionList(nullptr),
 		mFlags(flags)
 	{}
 
-	bool HasFlattenedParent() const { return ((mFlags >> PARENT_SHIFT) & STORAGE_MASK) != 0; }
+	bool HasFlattenedInnerType() const { return ((mFlags >> INNER_TYPE_SHIFT) & STORAGE_MASK) != 0; }
 
 	static const uint32_t FLAG_VALUE = 1 << 0;
 	static const uint32_t FLAG_POINTER = 1 << 1;
@@ -546,12 +553,12 @@ private:
 	static const uint32_t FLAG_UNADDRESSABLE_LVALUE = 1 << 6;
 	static const uint32_t FLAG_ANY_POINTER = FLAG_POINTER | FLAG_ARRAY | FLAG_NULL;
 	static const uint32_t FLAG_ANY_LVALUE = FLAG_ADDRESSABLE | FLAG_UNADDRESSABLE_LVALUE;
-	static const uint32_t PARENT_SHIFT = 8;
+	static const uint32_t INNER_TYPE_SHIFT = 8;
 	static const uint32_t STORAGE_MASK = FLAG_VALUE | FLAG_ANY_POINTER;
-	static const uint32_t FLAG_MASK = (1 << PARENT_SHIFT) - 1;
+	static const uint32_t FLAG_MASK = (1 << INNER_TYPE_SHIFT) - 1;
 
 	const TypeSpecifier *mTypeSpecifier;
-	TypeDescriptor *mParent;
+	TypeDescriptor *mInnerType;
 	Expression *mLengthExpressionList;
 	uint32_t mFlags;
 };
@@ -893,11 +900,11 @@ public:
 	/// \brief Constructs an enumerator.
 	/// \param name Enumerator name token.
 	/// \param typeDescriptor Type descriptor associated with the enumerator.
-	/// \param value Optional explicit value expression.
-	Enumerator(const Token *name, TypeDescriptor &typeDescriptor, Expression *value):
+	/// \param valueExpression Optional explicit value expression.
+	Enumerator(const Token *name, TypeDescriptor &typeDescriptor, Expression *valueExpression):
 		mTypeAndValue(typeDescriptor),
 		mName(name),
-		mValue(value) {}
+		mValueExpression(valueExpression) {}
 	/// \brief Destroys an Enumerator object.
 	virtual ~Enumerator() {}
 
@@ -910,16 +917,18 @@ public:
 	virtual TypeAndValue *GetTypeAndValue() override { return &mTypeAndValue; }
 	virtual const TypeAndValue *GetTypeAndValue() const override { return &mTypeAndValue; }
 
-	/// \brief Returns the enumerator value expression.
-	Expression *GetValue() { return mValue; }
+	/// \brief Returns the explicit value expression, or null if there is none. The evaluated value
+	/// is held by GetTypeAndValue().
+	Expression *GetValueExpression() { return mValueExpression; }
 
-	/// \brief Returns the enumerator value expression.
-	const Expression *GetValue() const { return mValue; }
+	/// \brief Returns the explicit value expression, or null if there is none. The evaluated value
+	/// is held by GetTypeAndValue().
+	const Expression *GetValueExpression() const { return mValueExpression; }
 
 private:
 	TypeAndValue mTypeAndValue;
 	const Token *mName;
-	Expression *mValue;
+	Expression *mValueExpression;
 };
 
 
@@ -936,7 +945,8 @@ public:
 		/// \brief Struct mapped to a native type.
 		VARIANT_NATIVE,
 
-		/// \brief Stub for a native struct declaration.
+		/// \brief Stub that declares only the size and alignment of a native struct, e.g.
+		/// `struct S<8, 4>;`.
 		VARIANT_NATIVE_STUB
 	};
 
@@ -957,15 +967,15 @@ public:
 		mIdentifier(name),
 		mTypeSpecifier(nullptr, &mIdentifier, this),
 		mThisTypeDescriptor(TypeDescriptor::GetPointerType(&mTypeSpecifier)),
-		mConstThisTypeDescriptor(TypeDescriptor::GetConstPointerType(&mTypeSpecifier)),
+		mConstThisTypeDescriptor(TypeDescriptor::GetPointerToConstType(&mTypeSpecifier)),
 		mSizeToken(size),
 		mAlignmentToken(alignment),
 		mMemberFunctionList(memberFunctionList),
 		mMemberVariableList(memberVariableList),
-		mSizeSpecifier((size != nullptr) ? this : nullptr),
+		mSizeDeclaration((size != nullptr) ? this : nullptr),
 		mVariant(variant),
 		mSize(0),
-		mAlignment(BOND_DEFAULT_STRUCT_ALIGN)
+		mAlignment(BOND_MIN_STRUCT_ALIGN)
 	{}
 
 	/// \brief Destroys a StructDeclaration object.
@@ -1018,12 +1028,14 @@ public:
 	/// \param memberVariableList Head of member variable list.
 	void SetMemberVariableList(DeclarativeStatement *memberVariableList) { mMemberVariableList = memberVariableList; }
 
-	/// \brief Returns the struct used to determine this struct's size.
-	const StructDeclaration *GetSizeSpecifier() const { return mSizeSpecifier; }
+	/// \brief Returns the declaration that specifies this struct's size and alignment, which is
+	/// either this declaration or a native struct stub.
+	/// \returns The declaration, or null if neither this declaration nor a stub specifies a size.
+	const StructDeclaration *GetSizeDeclaration() const { return mSizeDeclaration; }
 
-	/// \brief Sets the struct used to determine this struct's size.
-	/// \param sizeSpecifier Struct whose size metadata should be used.
-	void SetSizeSpecifier(const StructDeclaration *sizeSpecifier) { mSizeSpecifier = sizeSpecifier; }
+	/// \brief Sets the declaration that specifies this struct's size and alignment.
+	/// \param sizeDeclaration A native struct stub whose size and alignment apply to this struct.
+	void SetSizeDeclaration(const StructDeclaration *sizeDeclaration) { mSizeDeclaration = sizeDeclaration; }
 
 	/// \brief Returns this struct declaration's variant.
 	Variant GetVariant() const { return mVariant; }
@@ -1046,7 +1058,7 @@ public:
 	void SetAlignment(uint32_t alignment) { mAlignment = alignment; }
 
 	/// \brief Returns true if instances of this struct can be created.
-	bool IsInstantiable() const { return (mVariant == VARIANT_BOND) || (mSizeSpecifier != nullptr); }
+	bool IsInstantiable() const { return (mVariant == VARIANT_BOND) || (mSizeDeclaration != nullptr); }
 
 private:
 	QualifiedIdentifier mIdentifier;
@@ -1057,7 +1069,7 @@ private:
 	const Token *mAlignmentToken;
 	FunctionDefinition *mMemberFunctionList;
 	DeclarativeStatement *mMemberVariableList;
-	const StructDeclaration *mSizeSpecifier;
+	const StructDeclaration *mSizeDeclaration;
 	Variant mVariant;
 	uint32_t mSize;
 	uint32_t mAlignment;
@@ -1281,7 +1293,7 @@ public:
 		mInitializer(initializer),
 		mScope(scope),
 		mOffset(isNative ? -1 : 0),
-		mIsElidable(false)
+		mIsStorageElidable(false)
 	{}
 
 	/// \brief Destroys a NamedInitializer object.
@@ -1315,12 +1327,13 @@ public:
 	/// \brief Returns true if this initializer represents a native struct member.
 	bool IsNativeStructMember() const { return (mScope == SCOPE_STRUCT_MEMBER) && (mOffset < 0); }
 
-	/// \brief Returns true if this initializer can be elided by code generation.
-	bool IsElidable() const { return mIsElidable; }
+	/// \brief Returns true if the code generator need not allocate storage for this variable, since
+	/// it is a local constant whose address is never taken, so its uses are replaced by its value.
+	bool IsStorageElidable() const { return mIsStorageElidable; }
 
-	/// \brief Sets whether this initializer can be elided by code generation.
-	/// \param isElidable True to mark this initializer as elidable.
-	void SetElidable(bool isElidable) { mIsElidable = isElidable; }
+	/// \brief Sets whether the code generator need not allocate storage for this variable.
+	/// \param isStorageElidable True if the variable's storage can be elided.
+	void SetStorageElidable(bool isStorageElidable) { mIsStorageElidable = isStorageElidable; }
 
 private:
 	TypeAndValue mTypeAndValue;
@@ -1329,7 +1342,7 @@ private:
 	Scope mScope;
 	// Ew. Became mutable after population of this field was moved to the code generator.
 	mutable int32_t mOffset;
-	bool mIsElidable;
+	bool mIsStorageElidable;
 };
 
 
@@ -1400,7 +1413,7 @@ public:
 	/// \param statementList List of statements in the block.
 	explicit CompoundStatement(ListParseNode *statementList):
 		mStatementList(statementList),
-		mUsingNamespaceList(nullptr)
+		mUsingDirectiveList(nullptr)
 	{}
 	/// \brief Destroys a CompoundStatement object.
 	virtual ~CompoundStatement() {}
@@ -1416,14 +1429,14 @@ public:
 	/// \brief Returns the statement list in this block.
 	const ListParseNode *GetStatementList() const { return mStatementList; }
 
-	virtual UsingDirective *GetUsingNamespaceList() override { return mUsingNamespaceList; }
-	virtual const UsingDirective *GetUsingNamespaceList() const override { return mUsingNamespaceList; }
+	virtual UsingDirective *GetUsingDirectiveList() override { return mUsingDirectiveList; }
+	virtual const UsingDirective *GetUsingDirectiveList() const override { return mUsingDirectiveList; }
 
-	virtual void AddUsingNamespace(UsingDirective *usingDirective) override;
+	virtual void AddUsingDirective(UsingDirective *usingDirective) override;
 
 private:
 	ListParseNode *mStatementList;
-	UsingDirective *mUsingNamespaceList;
+	UsingDirective *mUsingDirectiveList;
 };
 
 
@@ -1579,7 +1592,7 @@ public:
 	SwitchSection(SwitchLabel *labelList, ListParseNode* statementList):
 		mLabelList(labelList),
 		mStatementList(statementList),
-		mUsingNamespaceList(nullptr),
+		mUsingDirectiveList(nullptr),
 		mJumpTargetId(0)
 	{}
 
@@ -1610,15 +1623,15 @@ public:
 	/// \param id Jump target identifier.
 	void SetJumpTargetId(size_t id) { mJumpTargetId = id; }
 
-	virtual UsingDirective *GetUsingNamespaceList() override { return mUsingNamespaceList; }
-	virtual const UsingDirective *GetUsingNamespaceList() const override { return mUsingNamespaceList; }
+	virtual UsingDirective *GetUsingDirectiveList() override { return mUsingDirectiveList; }
+	virtual const UsingDirective *GetUsingDirectiveList() const override { return mUsingDirectiveList; }
 
-	virtual void AddUsingNamespace(UsingDirective *usingDirective) override;
+	virtual void AddUsingDirective(UsingDirective *usingDirective) override;
 
 private:
 	SwitchLabel *mLabelList;
 	ListParseNode *mStatementList;
-	UsingDirective *mUsingNamespaceList;
+	UsingDirective *mUsingDirectiveList;
 	size_t mJumpTargetId;
 };
 
@@ -1653,7 +1666,7 @@ public:
 
 	/// \brief Sets whether this is the default label.
 	/// \param isDefault True to mark this label as default.
-	void SetIsDefault(bool isDefault) { mIsDefault = isDefault; }
+	void SetDefault(bool isDefault) { mIsDefault = isDefault; }
 
 	/// \brief Compares two resolved labels by default flag and match value.
 	/// \param other Label to compare against.
@@ -1774,20 +1787,20 @@ public:
 	/// \param keyword For keyword token.
 	/// \param initializer Optional initializer statement.
 	/// \param condition Optional condition expression.
-	/// \param countingExpression Optional counting expression.
+	/// \param iterationExpression Optional expression evaluated after each iteration.
 	/// \param body Loop body.
 	ForStatement(
 			const Token *keyword,
 			ParseNode *initializer,
 			Expression *condition,
-			Expression *countingExpression,
+			Expression *iterationExpression,
 			ParseNode *body):
 		mKeyword(keyword),
 		mInitializer(initializer),
 		mCondition(condition),
-		mCountingExpression(countingExpression),
+		mIterationExpression(iterationExpression),
 		mBody(body),
-		mUsingNamespaceList(nullptr)
+		mUsingDirectiveList(nullptr)
 	{}
 
 	/// \brief Destroys a ForStatement object.
@@ -1815,11 +1828,11 @@ public:
 	/// \brief Returns the loop condition expression.
 	const Expression *GetCondition() const { return mCondition; }
 
-	/// \brief Returns the loop counting expression.
-	Expression *GetCountingExpression() { return mCountingExpression; }
+	/// \brief Returns the expression evaluated after each iteration, or null if there is none.
+	Expression *GetIterationExpression() { return mIterationExpression; }
 
-	/// \brief Returns the loop counting expression.
-	const Expression *GetCountingExpression() const { return mCountingExpression; }
+	/// \brief Returns the expression evaluated after each iteration, or null if there is none.
+	const Expression *GetIterationExpression() const { return mIterationExpression; }
 
 	/// \brief Returns the loop body.
 	ParseNode *GetBody() { return mBody; }
@@ -1827,18 +1840,18 @@ public:
 	/// \brief Returns the loop body.
 	const ParseNode *GetBody() const { return mBody; }
 
-	virtual UsingDirective *GetUsingNamespaceList() override { return mUsingNamespaceList; }
-	virtual const UsingDirective *GetUsingNamespaceList() const override { return mUsingNamespaceList; }
+	virtual UsingDirective *GetUsingDirectiveList() override { return mUsingDirectiveList; }
+	virtual const UsingDirective *GetUsingDirectiveList() const override { return mUsingDirectiveList; }
 
-	virtual void AddUsingNamespace(UsingDirective *usingDirective) override;
+	virtual void AddUsingDirective(UsingDirective *usingDirective) override;
 
 private:
 	const Token *mKeyword;
 	ParseNode *mInitializer;
 	Expression *mCondition;
-	Expression *mCountingExpression;
+	Expression *mIterationExpression;
 	ParseNode *mBody;
-	UsingDirective *mUsingNamespaceList;
+	UsingDirective *mUsingDirectiveList;
 };
 
 

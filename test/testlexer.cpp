@@ -20,7 +20,7 @@ static void AssertToken(
 	int expectedColumn)
 {
 	TestFramework::Assert(token->GetTokenType() == expectedType, assertFile, assertLine,
-		"Expected %s, but was %s.", Bond::Token::GetTokenName(expectedType), token->GetTokenName());
+		"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(expectedType), token->GetTokenTypeName());
 
 	if (expectedText != nullptr)
 	{
@@ -32,7 +32,7 @@ static void AssertToken(
 	const Bond::StreamPos pos = token->GetStartPos();
 	TestFramework::Assert((int(pos.line) == expectedLine) && (int(pos.column) == expectedColumn),
 		assertFile, assertLine, "Expected %s at line %d column %d, but was at line %d column %d.",
-		token->GetTokenName(), expectedLine, expectedColumn, int(pos.line), int(pos.column));
+		token->GetTokenTypeName(), expectedLine, expectedColumn, int(pos.line), int(pos.column));
 }
 
 
@@ -87,13 +87,13 @@ DEFINE_LEXER_TEST(KeywordAndPunctuationTokens, "scripts/lexer_KeywordAndPunctuat
 		Bond::Token::OP_LTE,
 		Bond::Token::OP_GT,
 		Bond::Token::OP_GTE,
-		Bond::Token::OP_LEFT,
-		Bond::Token::OP_RIGHT,
+		Bond::Token::OP_SHIFT_LEFT,
+		Bond::Token::OP_SHIFT_RIGHT,
 		Bond::Token::OP_EQUAL,
 		Bond::Token::OP_NOT_EQUAL,
-		Bond::Token::OP_NOT,
-		Bond::Token::OP_AND,
-		Bond::Token::OP_OR,
+		Bond::Token::OP_LOGICAL_NOT,
+		Bond::Token::OP_LOGICAL_AND,
+		Bond::Token::OP_LOGICAL_OR,
 		Bond::Token::OP_AMP,
 		Bond::Token::OP_BIT_OR,
 		Bond::Token::OP_BIT_XOR,
@@ -101,16 +101,16 @@ DEFINE_LEXER_TEST(KeywordAndPunctuationTokens, "scripts/lexer_KeywordAndPunctuat
 		Bond::Token::OP_TERNARY,
 		Bond::Token::OP_ARROW,
 		Bond::Token::ASSIGN,
-		Bond::Token::ASSIGN_RIGHT,
-		Bond::Token::ASSIGN_LEFT,
+		Bond::Token::ASSIGN_SHIFT_RIGHT,
+		Bond::Token::ASSIGN_SHIFT_LEFT,
 		Bond::Token::ASSIGN_PLUS,
 		Bond::Token::ASSIGN_MINUS,
 		Bond::Token::ASSIGN_MULT,
 		Bond::Token::ASSIGN_DIV,
 		Bond::Token::ASSIGN_MOD,
-		Bond::Token::ASSIGN_AND,
-		Bond::Token::ASSIGN_OR,
-		Bond::Token::ASSIGN_XOR,
+		Bond::Token::ASSIGN_BIT_AND,
+		Bond::Token::ASSIGN_BIT_OR,
+		Bond::Token::ASSIGN_BIT_XOR,
 		Bond::Token::OPAREN,
 		Bond::Token::CPAREN,
 		Bond::Token::OBRACE,
@@ -132,7 +132,7 @@ DEFINE_LEXER_TEST(KeywordAndPunctuationTokens, "scripts/lexer_KeywordAndPunctuat
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(EXPECTED_TYPES[i] == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(EXPECTED_TYPES[i]), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(EXPECTED_TYPES[i]), token->GetTokenTypeName());
 	}
 
 	ASSERT_MESSAGE(stream.Next()->GetTokenType() == Bond::Token::END, "Expected end of stream.");
@@ -185,7 +185,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_BOOL == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_BOOL), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_BOOL), token->GetTokenTypeName());
 
 		const bool expected = EXPECTED_BOOLS[i];
 		const bool actual = token->GetBoolValue();
@@ -194,13 +194,13 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 
 	const Bond::Token *nullToken = stream.Next();
 	ASSERT_FORMAT(Bond::Token::CONST_NULL == nullToken->GetTokenType(),
-		"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_NULL), nullToken->GetTokenName());
+		"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_NULL), nullToken->GetTokenTypeName());
 
 	for (int i = 0; i < NUM_INTS; ++i)
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_INT == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_INT), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_INT), token->GetTokenTypeName());
 
 		const int32_t expected = EXPECTED_INTS[i];
 		const int32_t actual = token->GetIntValue();
@@ -211,7 +211,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_UINT == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_UINT), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_UINT), token->GetTokenTypeName());
 
 		const uint32_t expected = EXPECTED_UINTS[i];
 		const uint32_t actual = token->GetUIntValue();
@@ -222,7 +222,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_LONG == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_LONG), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_LONG), token->GetTokenTypeName());
 
 		const int64_t expected = EXPECTED_LONGS[i];
 		const int64_t actual = token->GetLongValue();
@@ -233,7 +233,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_ULONG == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_ULONG), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_ULONG), token->GetTokenTypeName());
 
 		const uint64_t expected = EXPECTED_ULONGS[i];
 		const uint64_t actual = token->GetULongValue();
@@ -244,7 +244,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_FLOAT == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_FLOAT), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_FLOAT), token->GetTokenTypeName());
 
 		const float expected = EXPECTED_FLOATS[i];
 		const float actual = token->GetFloatValue();
@@ -256,7 +256,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_DOUBLE == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_DOUBLE), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_DOUBLE), token->GetTokenTypeName());
 
 		const double expected = EXPECTED_DOUBLES[i];
 		const double actual = token->GetDoubleValue();
@@ -267,7 +267,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_CHAR == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_CHAR), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_CHAR), token->GetTokenTypeName());
 
 		const int32_t expected = EXPECTED_CHARS[i];
 		const int32_t actual = token->GetIntValue();
@@ -278,7 +278,7 @@ DEFINE_LEXER_TEST(LiteralTokens, "scripts/lexer_LiteralTokens.bond")
 	{
 		const Bond::Token *token = stream.Next();
 		ASSERT_FORMAT(Bond::Token::CONST_STRING == token->GetTokenType(),
-			"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::CONST_STRING), token->GetTokenName());
+			"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::CONST_STRING), token->GetTokenTypeName());
 
 		const Bond::StringView &expected = EXPECTED_STRINGS[i];
 		const Bond::StringView actual = token->GetStringValue();
@@ -384,12 +384,12 @@ DEFINE_LEXER_TEST(EndOfStream1, "scripts/lexer_EndOfStream1.bond")
 
 	const Bond::Token *token = stream.Next();
 	ASSERT_FORMAT(Bond::Token::KEY_BREAK == token->GetTokenType(),
-		"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::KEY_BREAK), token->GetTokenName());
+		"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::KEY_BREAK), token->GetTokenTypeName());
 
 	stream.SetPosition(1);
 	token = stream.Next();
 	ASSERT_FORMAT(Bond::Token::END == token->GetTokenType(),
-		"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::END), token->GetTokenName());
+		"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::END), token->GetTokenTypeName());
 
 	Bond::StreamPos pos = token->GetStartPos();
 	ASSERT_FORMAT((pos.line == 3) && (pos.column == 2),
@@ -407,7 +407,7 @@ DEFINE_LEXER_TEST(EndOfStream2, "scripts/lexer_EndOfStream2.bond")
 
 	const Bond::Token *token = stream.Next();
 	ASSERT_FORMAT(Bond::Token::END == token->GetTokenType(),
-		"Expected %s, but was %s.", Bond::Token::GetTokenName(Bond::Token::END), token->GetTokenName());
+		"Expected %s, but was %s.", Bond::Token::GetTokenTypeName(Bond::Token::END), token->GetTokenTypeName());
 
 	Bond::StreamPos pos = token->GetStartPos();
 	ASSERT_FORMAT((pos.line == 1) && (pos.column == 2),

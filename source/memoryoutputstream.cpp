@@ -54,9 +54,9 @@ void MemoryOutputStream::Write(const uint8_t *bytes, size_t numBytes)
 }
 
 
-void MemoryOutputStream::SetPosition(off_t offset)
+void MemoryOutputStream::SetPosition(pos_t position)
 {
-	const pos_t current = min(max(pos_t(offset), pos_t(0)), mSize);
+	const pos_t current = min(max(position, pos_t(0)), mSize);
 	mCurrent = current;
 	mEnd = max(current, mEnd);
 }
@@ -64,13 +64,13 @@ void MemoryOutputStream::SetPosition(off_t offset)
 
 void MemoryOutputStream::SetPositionFromEnd(off_t offset)
 {
-	SetPosition(off_t(mEnd + offset));
+	SetPosition(pos_t(mEnd + offset));
 }
 
 
 void MemoryOutputStream::AddOffset(off_t offset)
 {
-	SetPosition(off_t(mCurrent + offset));
+	SetPosition(pos_t(mCurrent + offset));
 }
 
 }

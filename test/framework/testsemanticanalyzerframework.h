@@ -5,36 +5,36 @@
 #include "bond/compiler/semanticanalyzer.h"
 
 #define DEFINE_SEMANTICANALYZER_TEST(testName, scriptName)                    \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::SemanticAnalyzer &analyzer);                                        \
                                                                               \
-  void __Test ## testName ## __()                                            \
+  void Test_ ## testName()                                                   \
   {                                                                           \
     TestFramework::RunSemanticAnalyzerTest(                                   \
-      __FILE__, __LINE__, scriptName, &__Validate ## testName ## __);         \
+      __FILE__, __LINE__, scriptName, &Validate_ ## testName);                \
   }                                                                           \
                                                                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::SemanticAnalyzer &analyzer)                                         \
 
 
 // Analyzes all of the scripts named by the remaining arguments together.
 #define DEFINE_SEMANTICANALYZER_MULTI_TEST(testName, ...)                     \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::SemanticAnalyzer &analyzer);                                        \
                                                                               \
-  void __Test ## testName ## __()                                            \
+  void Test_ ## testName()                                                   \
   {                                                                           \
     const char *const scriptNames[] = {__VA_ARGS__};                          \
     TestFramework::RunSemanticAnalyzerTest(                                   \
       __FILE__, __LINE__, scriptNames, sizeof(scriptNames) / sizeof(*scriptNames), \
-      &__Validate ## testName ## __);                                         \
+      &Validate_ ## testName);                                                \
   }                                                                           \
                                                                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::SemanticAnalyzer &analyzer)                                         \
 

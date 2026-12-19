@@ -19,7 +19,7 @@ class BOND_API DefaultAllocator: public Allocator
 {
 public:
 	/// \brief Constructs a DefaultAllocator object with no outstanding allocations.
-	DefaultAllocator(): mNumAllocations(0) {}
+	DefaultAllocator(): mNumOutstandingAllocations(0) {}
 
 	/// \brief Destroys the DefaultAllocator. Outstanding allocations are not freed.
 	virtual ~DefaultAllocator() {}
@@ -30,7 +30,7 @@ public:
 	{
 		// Count the allocation only once it has succeeded, since new throws on failure.
 		void *buffer = static_cast<void *>(new char[size]);
-		++mNumAllocations;
+		++mNumOutstandingAllocations;
 		return buffer;
 	}
 
@@ -45,17 +45,17 @@ public:
 
 	/// \brief Frees memory allocated by Allocate with the delete operator.
 	/// \param buffer Pointer to the memory to be freed, or null.
-	virtual void Free(void *buffer) override { mNumAllocations -= (buffer == nullptr) ? 0 : 1; delete [] static_cast<char *>(buffer); }
+	virtual void Free(void *buffer) override { mNumOutstandingAllocations -= (buffer == nullptr) ? 0 : 1; delete [] static_cast<char *>(buffer); }
 
 	/// \brief Frees memory allocated by AllocateAligned with the delete operator.
 	/// \param buffer Pointer to the memory to be freed, or null.
 	virtual void FreeAligned(void *buffer) override;
 
 	/// \brief Returns the number of outstanding allocations.
-	int GetNumAllocations() const { return mNumAllocations; };
+	int GetNumOutstandingAllocations() const { return mNumOutstandingAllocations; };
 
 private:
-	int mNumAllocations;
+	int mNumOutstandingAllocations;
 };
 
 }

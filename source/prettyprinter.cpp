@@ -254,12 +254,12 @@ void PrettyPrinterCore::Visit(const Enumerator *enumerator)
 		Print(mSpace);
 		PrintInt(enumerator->GetTypeAndValue()->GetIntValue());
 	}
-	else if (enumerator->GetValue() != nullptr)
+	else if (enumerator->GetValueExpression() != nullptr)
 	{
 		Print(mSpace);
 		Print("=");
 		Print(mSpace);
-		PrintExpression(enumerator->GetValue(), PRECEDENCE_CONDITIONAL);
+		PrintExpression(enumerator->GetValueExpression(), PRECEDENCE_CONDITIONAL);
 	}
 	Print(",\n");
 }
@@ -355,10 +355,10 @@ void PrettyPrinterCore::Visit(const Parameter *parameter)
 
 void PrettyPrinterCore::Visit(const TypeDescriptor *typeDescriptor)
 {
-	if (typeDescriptor->IsPointerIntrinsicType())
+	if (typeDescriptor->IsPointerType())
 	{
-		const TypeDescriptor parent = typeDescriptor->GetDereferencedType();
-		Visit(&parent);
+		const TypeDescriptor innerType = typeDescriptor->GetDereferencedType();
+		Visit(&innerType);
 		Print(" *");
 		if (typeDescriptor->IsConst())
 		{
@@ -550,7 +550,7 @@ void PrettyPrinterCore::Visit(const ForStatement *forStatement)
 	Print(" ");
 	PrintExpression(forStatement->GetCondition(), PRECEDENCE_COMMA);
 	Print("; ");
-	PrintExpression(forStatement->GetCountingExpression(), PRECEDENCE_COMMA);
+	PrintExpression(forStatement->GetIterationExpression(), PRECEDENCE_COMMA);
 	Print(")\n");
 	PrintBlockOrStatement(forStatement->GetBody());
 }
@@ -1084,8 +1084,8 @@ PrettyPrinterCore::Precedence PrettyPrinterCore::GetBinaryPrecedence(const Token
 
 	switch (type)
 	{
-		case Token::OP_OR: return PRECEDENCE_LOGICAL_OR;
-		case Token::OP_AND: return PRECEDENCE_LOGICAL_AND;
+		case Token::OP_LOGICAL_OR: return PRECEDENCE_LOGICAL_OR;
+		case Token::OP_LOGICAL_AND: return PRECEDENCE_LOGICAL_AND;
 		case Token::OP_BIT_OR: return PRECEDENCE_INCLUSIVE_OR;
 		case Token::OP_BIT_XOR: return PRECEDENCE_EXCLUSIVE_OR;
 		case Token::OP_AMP: return PRECEDENCE_AND;

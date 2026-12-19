@@ -10,13 +10,13 @@ void Token::SetStringValue(const StringView &str)
 }
 
 
-const char *Token::GetTokenName() const
+const char *Token::GetTokenTypeName() const
 {
-	return GetTokenName(mTokenType);
+	return GetTokenTypeName(mTokenType);
 }
 
 
-const char *Token::GetTokenName(TokenType type)
+const char *Token::GetTokenTypeName(TokenType type)
 {
 	static const char *const TOKEN_NAMES[] =
 	{
@@ -30,7 +30,7 @@ const char *Token::GetTokenName(TokenType type)
 
 
 TokenTypeSet::TokenTypeSet(
-		const char *const typeName,
+		const char *const name,
 		Token::TokenType t0,
 		Token::TokenType t1,
 		Token::TokenType t2,
@@ -47,7 +47,7 @@ TokenTypeSet::TokenTypeSet(
 		Token::TokenType t13,
 		Token::TokenType t14,
 		Token::TokenType t15):
-	mTypeName(typeName)
+	mName(name)
 {
 	for (auto &element: mBitField)
 	{
@@ -194,8 +194,8 @@ const TokenTypeSet VOID_TYPE_SPECIFIERS_TYPESET(
 );
 
 
-const TokenTypeSet TYPE_DESCRIPTORS_TYPESET(
-	"TYPE_DESCRIPTOR",
+const TokenTypeSet INDIRECTION_TYPESET(
+	"INDIRECTION",
 	Token::OP_STAR,
 	Token::OBRACKET
 );
@@ -235,16 +235,16 @@ const TokenTypeSet SWITCH_LABELS_TYPESET(
 const TokenTypeSet ASSIGNMENT_OPERATORS_TYPESET(
 	"ASSIGNMENT_OPERATOR",
 	Token::ASSIGN,
-	Token::ASSIGN_LEFT,
-	Token::ASSIGN_RIGHT,
+	Token::ASSIGN_SHIFT_LEFT,
+	Token::ASSIGN_SHIFT_RIGHT,
 	Token::ASSIGN_PLUS,
 	Token::ASSIGN_MINUS,
 	Token::ASSIGN_MULT,
 	Token::ASSIGN_DIV,
 	Token::ASSIGN_MOD,
-	Token::ASSIGN_AND,
-	Token::ASSIGN_OR,
-	Token::ASSIGN_XOR
+	Token::ASSIGN_BIT_AND,
+	Token::ASSIGN_BIT_OR,
+	Token::ASSIGN_BIT_XOR
 );
 
 
@@ -266,8 +266,8 @@ const TokenTypeSet RELATIONAL_OPERATORS_TYPESET(
 
 const TokenTypeSet SHIFT_OPERATORS_TYPESET(
 	"SHIFT_OPERATOR",
-	Token::OP_LEFT,
-	Token::OP_RIGHT
+	Token::OP_SHIFT_LEFT,
+	Token::OP_SHIFT_RIGHT
 );
 
 
@@ -293,7 +293,7 @@ const TokenTypeSet UNARY_OPERATORS_TYPESET(
 	Token::OP_STAR,
 	Token::OP_INC,
 	Token::OP_DEC,
-	Token::OP_NOT,
+	Token::OP_LOGICAL_NOT,
 	Token::OP_AMP,
 	Token::OP_BIT_NOT
 );
@@ -339,8 +339,8 @@ const TokenTypeSet BLOCK_DELIMITERS_TYPESET(
 );
 
 
-const TokenTypeSet DECLARATION_DELIMITERS_TYPESET(
-	"DECLARATION_DELIMITER",
+const TokenTypeSet DECLARATION_RECOVERY_TYPESET(
+	"DECLARATION_RECOVERY",
 	Token::KEY_ENUM,
 	Token::KEY_NAMESPACE,
 	Token::KEY_NATIVE,
@@ -351,8 +351,8 @@ const TokenTypeSet DECLARATION_DELIMITERS_TYPESET(
 );
 
 
-const TokenTypeSet INCLUDE_AND_DECLARATION_DELIMITERS_TYPESET(
-	"INCLUDE_AND_DECLARATION_DELIMITER",
+const TokenTypeSet INCLUDE_AND_DECLARATION_RECOVERY_TYPESET(
+	"INCLUDE_AND_DECLARATION_RECOVERY",
 	Token::KEY_ENUM,
 	Token::KEY_INCLUDE,
 	Token::KEY_NAMESPACE,
@@ -372,23 +372,23 @@ const TokenTypeSet ENUM_DELIMITERS_TYPESET(
 );
 
 
-const TokenTypeSet ENUMERATOR_DELIMITERS_TYPESET(
-	"ENUMERATOR_DELIMITER",
+const TokenTypeSet ENUMERATOR_RECOVERY_TYPESET(
+	"ENUMERATOR_RECOVERY",
 	Token::CBRACE,
 	Token::SEMICOLON,
 	Token::COMMA
 );
 
 
-const TokenTypeSet STRUCT_MEMBER_DELIMITERS_TYPESET(
-	"STRUCT_MEMBER_DELIMITER",
+const TokenTypeSet STRUCT_MEMBER_RECOVERY_TYPESET(
+	"STRUCT_MEMBER_RECOVERY",
 	Token::CBRACE,
 	Token::SEMICOLON
 );
 
 
-const TokenTypeSet INITIALIZER_DELIMITERS_TYPESET(
-	"INITIALIZER_DELIMITER",
+const TokenTypeSet INITIALIZER_RECOVERY_TYPESET(
+	"INITIALIZER_RECOVERY",
 	Token::OBRACE,
 	Token::CBRACE,
 	Token::COMMA
@@ -404,8 +404,8 @@ const TokenTypeSet SWITCH_SECTION_DELIMITERS_TYPESET(
 );
 
 
-const TokenTypeSet STATEMENT_DELIMITERS_TYPESET(
-	"STATEMENT_DELIMITER",
+const TokenTypeSet STATEMENT_RECOVERY_TYPESET(
+	"STATEMENT_RECOVERY",
 	Token::KEY_BREAK,
 	Token::KEY_CASE,
 	Token::KEY_CONTINUE,
@@ -423,8 +423,8 @@ const TokenTypeSet STATEMENT_DELIMITERS_TYPESET(
 );
 
 
-const TokenTypeSet LABEL_DELIMITERS_TYPESET(
-	"LABEL_DELIMITER",
+const TokenTypeSet LABEL_RECOVERY_TYPESET(
+	"LABEL_RECOVERY",
 	Token::KEY_BREAK,
 	Token::KEY_CASE,
 	Token::KEY_CONTINUE,

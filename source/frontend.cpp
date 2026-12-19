@@ -24,7 +24,7 @@ void FrontEnd::AddInputFile(const StringView &inputFileName)
 bool FrontEnd::ContainsInputFile(const StringView &inputFileName)
 {
 	PathBuffer normalized((PathBuffer::allocator_type(&mAllocator)));
-	NormalizePath(StringView(), inputFileName, normalized);
+	JoinAndNormalizePath(StringView(), inputFileName, normalized);
 	const StringView name(normalized.data(), normalized.size() - 1);
 
 	if (IsLoaded(name))
@@ -37,7 +37,7 @@ bool FrontEnd::ContainsInputFile(const StringView &inputFileName)
 	{
 		if (inputFile.mIncludePath == nullptr)
 		{
-			NormalizePath(StringView(), inputFile.mPath, other);
+			JoinAndNormalizePath(StringView(), inputFile.mPath, other);
 			if (StringView(other.data(), other.size() - 1) == name)
 			{
 				return true;
@@ -124,10 +124,10 @@ FrontEnd::OpenResult FrontEnd::OpenInputFile(const InputFile &inputFile, InputSt
 	// Like a quoted include in C, first try the path relative to the including file's directory.
 	if ((inputFile.mIncluderName != nullptr) && !IsAbsolutePath(inputFile.mPath))
 	{
-		const StringView directory = GetDirectory(inputFile.mIncluderName);
+		const StringView directory = GetPathDirectory(inputFile.mIncluderName);
 		if (!directory.empty())
 		{
-			NormalizePath(directory, inputFile.mPath, candidate);
+			JoinAndNormalizePath(directory, inputFile.mPath, candidate);
 			const OpenResult result = TryOpen(candidate, true, streamHandle, resolvedName);
 			if (result != OPEN_RESULT_NOT_FOUND)
 			{
@@ -136,7 +136,7 @@ FrontEnd::OpenResult FrontEnd::OpenInputFile(const InputFile &inputFile, InputSt
 		}
 	}
 
-	NormalizePath(StringView(), inputFile.mPath, candidate);
+	JoinAndNormalizePath(StringView(), inputFile.mPath, candidate);
 	const OpenResult result = TryOpen(candidate, false, streamHandle, resolvedName);
 	if (result == OPEN_RESULT_NOT_FOUND)
 	{

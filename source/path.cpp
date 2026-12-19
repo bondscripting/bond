@@ -110,14 +110,14 @@ bool IsAbsolutePath(const StringView &path)
 }
 
 
-StringView GetDirectory(const StringView &path)
+StringView GetPathDirectory(const StringView &path)
 {
 	const size_t pos = path.find_last_of("/\\");
 	return (pos == StringView::npos) ? StringView() : path.substr(0, pos + 1);
 }
 
 
-void NormalizePath(const StringView &directory, const StringView &path, Vector<char> &result)
+void JoinAndNormalizePath(const StringView &directory, const StringView &path, Vector<char> &result)
 {
 	result.clear();
 

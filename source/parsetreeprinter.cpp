@@ -178,7 +178,7 @@ void ParseTreePrinterCore::Visit(const Enumerator *enumerator)
 	Print(enumerator->GetName());
 	Newline();
 	IncrementTab();
-	Print(enumerator->GetValue());
+	Print(enumerator->GetValueExpression());
 	DecrementTab();
 }
 
@@ -279,12 +279,12 @@ void ParseTreePrinterCore::Visit(const TypeDescriptor *typeDescriptor)
 		Visit(&arrayType);
 		DecrementTab();
 	}
-	else if (typeDescriptor->IsPointerIntrinsicType())
+	else if (typeDescriptor->IsPointerType())
 	{
 		mStream.Print("pointer%s\n", typeDescriptor->IsConst() ? " const" : "");
 		IncrementTab();
-		const TypeDescriptor parent = typeDescriptor->GetDereferencedType();
-		Visit(&parent);
+		const TypeDescriptor innerType = typeDescriptor->GetDereferencedType();
+		Visit(&innerType);
 		DecrementTab();
 	}
 	else if (typeDescriptor->IsArrayType())
@@ -468,10 +468,10 @@ void ParseTreePrinterCore::Visit(const ForStatement *forStatement)
 		PrintLabel("(condition)");
 		Print(forStatement->GetCondition());
 	}
-	if (forStatement->GetCountingExpression() != nullptr)
+	if (forStatement->GetIterationExpression() != nullptr)
 	{
 		PrintLabel("(counting)");
-		Print(forStatement->GetCountingExpression());
+		Print(forStatement->GetIterationExpression());
 	}
 	PrintLabel("(body)");
 	Print(forStatement->GetBody());

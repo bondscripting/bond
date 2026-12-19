@@ -7,7 +7,7 @@ namespace Bond
 
 Value CastValue(const Value &value, Token::TokenType fromType, Token::TokenType toType);
 
-uint32_t GetLength(const ListParseNode *list)
+uint32_t GetListLength(const ListParseNode *list)
 {
 	uint32_t length = 0;
 	const ListParseNode *current = list;
@@ -50,7 +50,7 @@ Token::TokenType GetPrimitiveType(const Token &token)
 
 bool AreCompatiblePointerTypes(const TypeDescriptor &typeA, const TypeDescriptor &typeB)
 {
-	if (!typeA.IsPointerType() || !typeB.IsPointerType())
+	if (!typeA.IsPointerLikeType() || !typeB.IsPointerLikeType())
 	{
 		return false;
 	}
@@ -60,12 +60,13 @@ bool AreCompatiblePointerTypes(const TypeDescriptor &typeA, const TypeDescriptor
 	}
 
 	// Only the const of the pointees themselves is ignored. Deeper levels must match exactly, so
-	// compare in both directions, since AreSameTypes lets the destination add const.
+	// compare in both directions, since IsSameTypeAllowingAddedConst lets the destination add
+	// const.
 	TypeDescriptor pointeeA = typeA.GetDereferencedType();
 	TypeDescriptor pointeeB = typeB.GetDereferencedType();
 	pointeeA.ClearConst();
 	pointeeB.ClearConst();
-	return AreSameTypes(pointeeA, pointeeB) && AreSameTypes(pointeeB, pointeeA);
+	return IsSameTypeAllowingAddedConst(pointeeA, pointeeB) && IsSameTypeAllowingAddedConst(pointeeB, pointeeA);
 }
 
 
@@ -82,7 +83,7 @@ bool AreConvertibleTypes(const TypeDescriptor &fromType, const TypeDescriptor &t
 {
 	// Unlike a comparison, an explicit conversion may change the type that a pointer points to.
 	return
-		(fromType.IsPointerType() && toType.IsPointerType()) ||
+		(fromType.IsPointerLikeType() && toType.IsPointerLikeType()) ||
 		AreComparableTypes(fromType, toType) ||
 		(fromType.IsValueType() &&
 		 toType.IsValueType() &&
@@ -92,13 +93,13 @@ bool AreConvertibleTypes(const TypeDescriptor &fromType, const TypeDescriptor &t
 }
 
 
-bool AreSameTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType)
+bool IsSameTypeAllowingAddedConst(const TypeDescriptor &fromType, const TypeDescriptor &toType)
 {
 	if (fromType.IsConst() && !toType.IsConst())
 	{
 		return false;
 	}
-	else if (fromType.IsPointerType() && toType.IsPointerType())
+	else if (fromType.IsPointerLikeType() && toType.IsPointerLikeType())
 	{
 		if (fromType.IsArrayType() && toType.IsArrayType())
 		{
@@ -109,9 +110,9 @@ bool AreSameTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType)
 				return false;
 			}
 		}
-		const TypeDescriptor fromParent = fromType.GetDereferencedType();
-		const TypeDescriptor toParent = toType.GetDereferencedType();
-		return AreSameTypes(fromParent, toParent);
+		const TypeDescriptor fromInnerType = fromType.GetDereferencedType();
+		const TypeDescriptor toInnerType = toType.GetDereferencedType();
+		return IsSameTypeAllowingAddedConst(fromInnerType, toInnerType);
 	}
 	else if (fromType.IsValueType() && toType.IsValueType())
 	{
@@ -129,7 +130,7 @@ bool AreAssignableTypes(const TypeDescriptor &fromType, const TypeDescriptor &to
 	{
 		return false;
 	}
-	if (fromType.IsPointerType() && toType.IsPointerType())
+	if (fromType.IsPointerLikeType() && toType.IsPointerLikeType())
 	{
 		if (fromType.IsNullType())
 		{
@@ -142,9 +143,9 @@ bool AreAssignableTypes(const TypeDescriptor &fromType, const TypeDescriptor &to
 		}
 		else
 		{
-			const TypeDescriptor fromParent = fromType.GetDereferencedType();
-			const TypeDescriptor toParent = toType.GetDereferencedType();
-			return AreSameTypes(fromParent, toParent);
+			const TypeDescriptor fromInnerType = fromType.GetDereferencedType();
+			const TypeDescriptor toInnerType = toType.GetDereferencedType();
+			return IsSameTypeAllowingAddedConst(fromInnerType, toInnerType);
 		}
 	}
 	else if (fromType.IsValueType() && toType.IsValueType())
@@ -296,19 +297,19 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<int8_t>(value.mInt);
+					return !IsExactlyRepresentable<int8_t>(value.mInt);
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<int8_t>(value.mUInt);
+					return !IsExactlyRepresentable<int8_t>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<int8_t>(value.mLong);
+					return !IsExactlyRepresentable<int8_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<int8_t>(value.mULong);
+					return !IsExactlyRepresentable<int8_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<int8_t>(value.mFloat);
+					return !IsExactlyRepresentable<int8_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<int8_t>(value.mDouble);
+					return !IsExactlyRepresentable<int8_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -320,19 +321,19 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<uint8_t>(value.mInt);
+					return !IsExactlyRepresentable<uint8_t>(value.mInt);
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<uint8_t>(value.mUInt);
+					return !IsExactlyRepresentable<uint8_t>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<uint8_t>(value.mLong);
+					return !IsExactlyRepresentable<uint8_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<uint8_t>(value.mULong);
+					return !IsExactlyRepresentable<uint8_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<uint8_t>(value.mFloat);
+					return !IsExactlyRepresentable<uint8_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<uint8_t>(value.mDouble);
+					return !IsExactlyRepresentable<uint8_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -344,19 +345,19 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<int16_t>(value.mInt);
+					return !IsExactlyRepresentable<int16_t>(value.mInt);
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<int16_t>(value.mUInt);
+					return !IsExactlyRepresentable<int16_t>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<int16_t>(value.mLong);
+					return !IsExactlyRepresentable<int16_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<int16_t>(value.mULong);
+					return !IsExactlyRepresentable<int16_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<int16_t>(value.mFloat);
+					return !IsExactlyRepresentable<int16_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<int16_t>(value.mDouble);
+					return !IsExactlyRepresentable<int16_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -368,19 +369,19 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<uint16_t>(value.mInt);
+					return !IsExactlyRepresentable<uint16_t>(value.mInt);
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<uint16_t>(value.mUInt);
+					return !IsExactlyRepresentable<uint16_t>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<uint16_t>(value.mLong);
+					return !IsExactlyRepresentable<uint16_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<uint16_t>(value.mULong);
+					return !IsExactlyRepresentable<uint16_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<uint16_t>(value.mFloat);
+					return !IsExactlyRepresentable<uint16_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<uint16_t>(value.mDouble);
+					return !IsExactlyRepresentable<uint16_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -392,15 +393,15 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<int32_t>(value.mUInt);
+					return !IsExactlyRepresentable<int32_t>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<int32_t>(value.mLong);
+					return !IsExactlyRepresentable<int32_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<int32_t>(value.mULong);
+					return !IsExactlyRepresentable<int32_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<int32_t>(value.mFloat);
+					return !IsExactlyRepresentable<int32_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<int32_t>(value.mDouble);
+					return !IsExactlyRepresentable<int32_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -412,15 +413,15 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<uint32_t>(value.mInt);
+					return !IsExactlyRepresentable<uint32_t>(value.mInt);
 				case Token::KEY_LONG:
-					return !IsInRange<uint32_t>(value.mLong);
+					return !IsExactlyRepresentable<uint32_t>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<uint32_t>(value.mULong);
+					return !IsExactlyRepresentable<uint32_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<uint32_t>(value.mFloat);
+					return !IsExactlyRepresentable<uint32_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<uint32_t>(value.mDouble);
+					return !IsExactlyRepresentable<uint32_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -430,11 +431,11 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 			switch (fromType)
 			{
 				case Token::KEY_ULONG:
-					return !IsInRange<int64_t>(value.mULong);
+					return !IsExactlyRepresentable<int64_t>(value.mULong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<int64_t>(value.mFloat);
+					return !IsExactlyRepresentable<int64_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<int64_t>(value.mDouble);
+					return !IsExactlyRepresentable<int64_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -446,13 +447,13 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<uint64_t>(value.mInt);
+					return !IsExactlyRepresentable<uint64_t>(value.mInt);
 				case Token::KEY_LONG:
-					return !IsInRange<uint64_t>(value.mLong);
+					return !IsExactlyRepresentable<uint64_t>(value.mLong);
 				case Token::KEY_FLOAT:
-					return !IsInRange<uint64_t>(value.mFloat);
+					return !IsExactlyRepresentable<uint64_t>(value.mFloat);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<uint64_t>(value.mDouble);
+					return !IsExactlyRepresentable<uint64_t>(value.mDouble);
 				default:
 					break;
 			}
@@ -464,17 +465,17 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 				case Token::KEY_CHAR:
 				case Token::KEY_SHORT:
 				case Token::KEY_INT:
-					return !IsInRange<float>(value.mInt);
+					return !IsExactlyRepresentable<float>(value.mInt);
 				case Token::KEY_UCHAR:
 				case Token::KEY_USHORT:
 				case Token::KEY_UINT:
-					return !IsInRange<float>(value.mUInt);
+					return !IsExactlyRepresentable<float>(value.mUInt);
 				case Token::KEY_LONG:
-					return !IsInRange<float>(value.mLong);
+					return !IsExactlyRepresentable<float>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<float>(value.mULong);
+					return !IsExactlyRepresentable<float>(value.mULong);
 				case Token::KEY_DOUBLE:
-					return !IsInRange<float>(value.mDouble);
+					return !IsExactlyRepresentable<float>(value.mDouble);
 				default:
 					break;
 			}
@@ -484,9 +485,9 @@ bool IsLossyConversion(const Value &value, Token::TokenType fromType, Token::Tok
 			switch (fromType)
 			{
 				case Token::KEY_LONG:
-					return !IsInRange<double>(value.mLong);
+					return !IsExactlyRepresentable<double>(value.mLong);
 				case Token::KEY_ULONG:
-					return !IsInRange<double>(value.mULong);
+					return !IsExactlyRepresentable<double>(value.mULong);
 				default:
 					break;
 			}
@@ -525,10 +526,10 @@ TypeDescriptor PromoteType(const TypeDescriptor &type)
 	const Token::TokenType t = type.GetPrimitiveType();
 	TypeDescriptor result = TypeDescriptor::GetIntType();
 
-	if (type.IsPointerType())
+	if (type.IsPointerLikeType())
 	{
 		result = type;
-		result.ConvertToPointerIntrinsic();
+		result.DecayToPointer();
 		result.ClearLValue();
 	}
 	else if (t == Token::KEY_FLOAT)
@@ -570,16 +571,16 @@ TypeDescriptor CombineOperandTypes(const TypeDescriptor &typeA, const TypeDescri
 	const Token::TokenType b = typeB.GetPrimitiveType();
 	TypeDescriptor result = TypeDescriptor::GetIntType();
 
-	if (typeA.IsPointerType())
+	if (typeA.IsPointerLikeType())
 	{
 		result = typeA;
-		result.ConvertToPointerIntrinsic();
+		result.DecayToPointer();
 		result.ClearLValue();
 	}
-	else if (typeB.IsPointerType())
+	else if (typeB.IsPointerLikeType())
 	{
 		result = typeB;
-		result.ConvertToPointerIntrinsic();
+		result.DecayToPointer();
 		result.ClearLValue();
 	}
 	else if ((a == Token::KEY_DOUBLE) || (b == Token::KEY_DOUBLE))
@@ -633,9 +634,9 @@ bool MayConvertNegativeToUnsigned(const TypeAndValue &operandTav, const TypeDesc
 	const TypeDescriptor &operandType = operandTav.GetTypeDescriptor();
 	const Token::TokenType operationPrimitiveType = operationType.GetPrimitiveType();
 	return
-		!operationType.IsPointerType() &&
+		!operationType.IsPointerLikeType() &&
 		((operationPrimitiveType == Token::KEY_UINT) || (operationPrimitiveType == Token::KEY_ULONG)) &&
-		!operandType.IsPointerType() &&
+		!operandType.IsPointerLikeType() &&
 		SIGNED_INTEGER_TYPE_SPECIFIERS_TYPESET.Contains(operandType.GetPrimitiveType()) &&
 		!(operandTav.IsValueDefined() && (operandTav.AsLongValue() >= 0));
 }

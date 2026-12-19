@@ -13,14 +13,14 @@ void TypeSpecifierResolutionPass::Visit(StructDeclaration *structDeclaration)
 		StructDeclaration *declaration = CastNode<StructDeclaration>(GetSymbol(structDeclaration->GetName()));
 		if (declaration != nullptr)
 		{
-			if (declaration->GetSizeSpecifier() == nullptr)
+			if (declaration->GetSizeDeclaration() == nullptr)
 			{
-				declaration->SetSizeSpecifier(structDeclaration);
+				declaration->SetSizeDeclaration(structDeclaration);
 			}
 			else
 			{
 				mErrorBuffer.PushError(CompilerError::DUPLICATE_NATIVE_STRUCT_STUB,
-					structDeclaration->GetName(), declaration->GetSizeSpecifier()->GetName());
+					structDeclaration->GetName(), declaration->GetSizeDeclaration()->GetName());
 			}
 		}
 		else

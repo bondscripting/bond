@@ -113,7 +113,7 @@ private:
 	void SyncToStatementTerminator();
 	void ExpectLabelTerminator();
 
-	void Recover(const TokenTypeSet &delimiters);
+	void Recover(const TokenTypeSet &recoveryTypes);
 
 	const Token *ExpectToken(Token::TokenType expectedType);
 	const Token *ExpectToken(const TokenTypeSet &expectedTypes);
@@ -651,7 +651,7 @@ Parameter *ParserCore::ParseParameter()
 	{
 		if (descriptor->IsArrayType())
 		{
-			descriptor->ConvertToPointerIntrinsic();
+			descriptor->DecayToPointer();
 		}
 		ExpectNonVoidType(descriptor);
 		descriptor->SetAddressable();
@@ -691,7 +691,7 @@ TypeDescriptor *ParserCore::ParseTypeDescriptor(bool isRelaxedTypeDescriptor)
 		descriptor = CreateNode<TypeDescriptor>(specifier, isConst1 || isConst2);
 		Expression *lengthTail = nullptr;
 
-		const Token *token = mStream.NextIf(TYPE_DESCRIPTORS_TYPESET);
+		const Token *token = mStream.NextIf(INDIRECTION_TYPESET);
 		while (token != nullptr)
 		{
 			// This loop gets tricky. Suppose we have the following type descriptor:
@@ -736,13 +736,13 @@ TypeDescriptor *ParserCore::ParseTypeDescriptor(bool isRelaxedTypeDescriptor)
 				{
 					if (lengthAbsent)
 					{
-						PushError(CompilerError::MULTIDIMENTIONAL_ARRAY_BOUNDS, token);
+						PushError(CompilerError::MULTIDIMENSIONAL_ARRAY_BOUNDS, token);
 					}
 					lengthTail->SetNextNode(length);
 				}
 				lengthTail = length;
 			}
-			token = mStream.NextIf(TYPE_DESCRIPTORS_TYPESET);
+			token = mStream.NextIf(INDIRECTION_TYPESET);
 		}
 	}
 	else
@@ -1201,11 +1201,11 @@ ForStatement *ParserCore::ParseForStatement()
 		ExpectNode(initializer);
 		Expression *condition = ParseExpression();
 		ExpectToken(Token::SEMICOLON);
-		Expression *countingExpression = ParseExpression();
+		Expression *iterationExpression = ParseExpression();
 		ExpectToken(Token::CPAREN);
 		ParseNode *body = ParseStatement();
 		ExpectNode(body);
-		forStatement = CreateNode<ForStatement>(keyword, initializer, condition, countingExpression, body);
+		forStatement = CreateNode<ForStatement>(keyword, initializer, condition, iterationExpression, body);
 	}
 
 	return forStatement;
@@ -1269,7 +1269,7 @@ ListParseNode *ParserCore::ParseUsingStatement()
 // be followed by an identifier in an expression.
 static bool IsAmbiguousDeclarationShape(const TypeDescriptor *descriptor)
 {
-	if (!descriptor->IsPointerIntrinsicType() && !descriptor->IsArrayType())
+	if (!descriptor->IsPointerType() && !descriptor->IsArrayType())
 	{
 		return false;
 	}
@@ -1285,7 +1285,7 @@ static bool IsAmbiguousDeclarationShape(const TypeDescriptor *descriptor)
 		{
 			return specifier->GetPrimitiveTypeToken() == nullptr;
 		}
-		descriptor = descriptor->GetParent();
+		descriptor = descriptor->GetInnerType();
 	}
 
 	return false;
@@ -1502,13 +1502,13 @@ Expression *ParserCore::ParseLogicalOrExpression()
 
 	if (expression != nullptr)
 	{
-		const Token *token = mStream.NextIf(Token::OP_OR);
+		const Token *token = mStream.NextIf(Token::OP_LOGICAL_OR);
 		while (token != nullptr)
 		{
 			Expression *rhs = ParseLogicalAndExpression();
 			ExpectNode(rhs);
 			expression = CreateNode<BinaryExpression>(token, expression, rhs);
-			token = mStream.NextIf(Token::OP_OR);
+			token = mStream.NextIf(Token::OP_LOGICAL_OR);
 		}
 	}
 
@@ -1525,13 +1525,13 @@ Expression *ParserCore::ParseLogicalAndExpression()
 
 	if (expression != nullptr)
 	{
-		const Token *token = mStream.NextIf(Token::OP_AND);
+		const Token *token = mStream.NextIf(Token::OP_LOGICAL_AND);
 		while (token != nullptr)
 		{
 			Expression *rhs = ParseInclusiveOrExpression();
 			ExpectNode(rhs);
 			expression = CreateNode<BinaryExpression>(token, expression, rhs);
-			token = mStream.NextIf(Token::OP_AND);
+			token = mStream.NextIf(Token::OP_LOGICAL_AND);
 		}
 	}
 
@@ -1947,7 +1947,7 @@ void ParserCore::SyncToIncludeAndDeclarationTerminator()
 {
 	if (mHasUnrecoveredError)
 	{
-		Recover(INCLUDE_AND_DECLARATION_DELIMITERS_TYPESET);
+		Recover(INCLUDE_AND_DECLARATION_RECOVERY_TYPESET);
 		mStream.NextIf(Token::SEMICOLON);
 	}
 }
@@ -1955,9 +1955,9 @@ void ParserCore::SyncToIncludeAndDeclarationTerminator()
 
 void ParserCore::ExpectDeclarationTerminator()
 {
-	Recover(DECLARATION_DELIMITERS_TYPESET);
+	Recover(DECLARATION_RECOVERY_TYPESET);
 	ExpectToken(Token::SEMICOLON);
-	Recover(DECLARATION_DELIMITERS_TYPESET);
+	Recover(DECLARATION_RECOVERY_TYPESET);
 }
 
 
@@ -1965,7 +1965,7 @@ void ParserCore::SyncToDeclarationTerminator()
 {
 	if (mHasUnrecoveredError)
 	{
-		Recover(DECLARATION_DELIMITERS_TYPESET);
+		Recover(DECLARATION_RECOVERY_TYPESET);
 		mStream.NextIf(Token::SEMICOLON);
 	}
 }
@@ -1973,7 +1973,7 @@ void ParserCore::SyncToDeclarationTerminator()
 
 void ParserCore::SyncToEnumeratorDelimiter()
 {
-	Recover(ENUMERATOR_DELIMITERS_TYPESET);
+	Recover(ENUMERATOR_RECOVERY_TYPESET);
 }
 
 
@@ -1981,7 +1981,7 @@ void ParserCore::SyncToStructMemberTerminator()
 {
 	if (mHasUnrecoveredError)
 	{
-		Recover(STRUCT_MEMBER_DELIMITERS_TYPESET);
+		Recover(STRUCT_MEMBER_RECOVERY_TYPESET);
 		mStream.NextIf(Token::SEMICOLON);
 	}
 }
@@ -1989,15 +1989,15 @@ void ParserCore::SyncToStructMemberTerminator()
 
 void ParserCore::SyncToInitializerDelimiter()
 {
-	Recover(INITIALIZER_DELIMITERS_TYPESET);
+	Recover(INITIALIZER_RECOVERY_TYPESET);
 }
 
 
 void ParserCore::ExpectStatementTerminator()
 {
-	Recover(STATEMENT_DELIMITERS_TYPESET);
+	Recover(STATEMENT_RECOVERY_TYPESET);
 	ExpectToken(Token::SEMICOLON);
-	Recover(STATEMENT_DELIMITERS_TYPESET);
+	Recover(STATEMENT_RECOVERY_TYPESET);
 }
 
 
@@ -2005,7 +2005,7 @@ void ParserCore::SyncToStatementTerminator()
 {
 	if (mHasUnrecoveredError)
 	{
-		Recover(STATEMENT_DELIMITERS_TYPESET);
+		Recover(STATEMENT_RECOVERY_TYPESET);
 		mStream.NextIf(Token::SEMICOLON);
 	}
 }
@@ -2013,17 +2013,17 @@ void ParserCore::SyncToStatementTerminator()
 
 void ParserCore::ExpectLabelTerminator()
 {
-	Recover(LABEL_DELIMITERS_TYPESET);
+	Recover(LABEL_RECOVERY_TYPESET);
 	ExpectToken(Token::COLON);
-	Recover(LABEL_DELIMITERS_TYPESET);
+	Recover(LABEL_RECOVERY_TYPESET);
 }
 
 
-void ParserCore::Recover(const TokenTypeSet &delimiters)
+void ParserCore::Recover(const TokenTypeSet &recoveryTypes)
 {
 	if (mHasUnrecoveredError)
 	{
-		mStream.SkipTo(delimiters);
+		mStream.SkipTo(recoveryTypes);
 		mHasUnrecoveredError = false;
 	}
 }
@@ -2034,7 +2034,7 @@ const Token *ParserCore::ExpectToken(Token::TokenType expectedType)
 	const Token *token = mStream.NextIf(expectedType);
 	if (token == nullptr)
 	{
-		PushUnrecoveredError(CompilerError::UNEXPECTED_TOKEN, mStream.Peek(), Token::GetTokenName(expectedType));
+		PushUnrecoveredError(CompilerError::UNEXPECTED_TOKEN, mStream.Peek(), Token::GetTokenTypeName(expectedType));
 	}
 	return token;
 }
@@ -2045,7 +2045,7 @@ const Token *ParserCore::ExpectToken(const TokenTypeSet &expectedTypes)
 	const Token *token = mStream.NextIf(expectedTypes);
 	if (token == nullptr)
 	{
-		PushUnrecoveredError(CompilerError::UNEXPECTED_TOKEN, mStream.Peek(), expectedTypes.GetTypeName());
+		PushUnrecoveredError(CompilerError::UNEXPECTED_TOKEN, mStream.Peek(), expectedTypes.GetName());
 	}
 	return token;
 }

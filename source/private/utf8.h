@@ -18,7 +18,7 @@ inline bool IsUtf8ContinuationByte(char c)
 // Validates and decodes a UTF-8 sequence one byte at a time. The rules follow table 3-7 of the Unicode
 // standard: by restricting the range of the second byte, overlong encodings, UTF-16 surrogates and
 // values beyond U+10FFFF are all rejected.
-class Utf8Validator
+class Utf8Decoder
 {
 public:
 	enum Result
@@ -28,7 +28,7 @@ public:
 		INVALID
 	};
 
-	Utf8Validator(): mCodePoint(0), mRemaining(0), mLow(0x80), mHigh(0xBF) {}
+	Utf8Decoder(): mCodePoint(0), mRemaining(0), mLow(0x80), mHigh(0xBF) {}
 
 	// Starts a new sequence with its first byte.
 	Result Start(char c)
@@ -114,28 +114,28 @@ struct Utf8Decoded
 inline Utf8Decoded DecodeUtf8(const char *str, size_t available)
 {
 	const uint32_t REPLACEMENT_CHARACTER = 0xFFFD;
-	Utf8Validator validator;
-	Utf8Validator::Result result = validator.Start(str[0]);
+	Utf8Decoder decoder;
+	Utf8Decoder::Result result = decoder.Start(str[0]);
 	size_t length = 1;
 
-	while (result == Utf8Validator::NEED_MORE)
+	while (result == Utf8Decoder::NEED_MORE)
 	{
 		if (length >= available)
 		{
-			result = Utf8Validator::INVALID;
+			result = Utf8Decoder::INVALID;
 			break;
 		}
 
-		result = validator.Feed(str[length]);
-		if (result != Utf8Validator::INVALID)
+		result = decoder.Feed(str[length]);
+		if (result != Utf8Decoder::INVALID)
 		{
 			++length;
 		}
 	}
 
 	Utf8Decoded decoded;
-	decoded.valid = result == Utf8Validator::COMPLETE;
-	decoded.codePoint = decoded.valid ? validator.GetCodePoint() : REPLACEMENT_CHARACTER;
+	decoded.valid = result == Utf8Decoder::COMPLETE;
+	decoded.codePoint = decoded.valid ? decoder.GetCodePoint() : REPLACEMENT_CHARACTER;
 	decoded.length = length;
 	return decoded;
 }

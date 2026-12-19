@@ -1,5 +1,5 @@
-#ifndef PRIVATE_BOND_VALIDATIONPASS_H
-#define PRIVATE_BOND_VALIDATIONPASS_H
+#ifndef BOND_PRIVATE_VALIDATIONPASS_H
+#define BOND_PRIVATE_VALIDATIONPASS_H
 
 #include "private/semanticanalysispass.h"
 
@@ -44,19 +44,19 @@ private:
 	typedef AutoStack<const FunctionDefinition *> FunctionStack;
 	typedef AutoStack<ResolvedSwitchLabel *> SwitchLabelStack;
 
-	void ValidateInitializer(Initializer *initializer, const TypeDescriptor &typeDescrioptor);
-	void AssertReachableCode(const ParseNode *node);
+	void ValidateInitializer(Initializer *initializer, const TypeDescriptor &typeDescriptor);
+	void CheckReachableCode(const ParseNode *node);
 	size_t GetJumpTargetId();
 
-	bool AssertAssignableTypes(
+	bool CheckAssignableTypes(
 		const TypeAndValue &fromTav,
 		const TypeDescriptor &toType,
 		const Token *context,
 		CompilerError::Type errorType,
 		bool ignoreConst = false);
 
-	void AssertPointerArithmeticIsDefined(const TypeDescriptor &typeDescriptor, const Token *context);
-	void AssertNoNegativeToUnsignedConversion(const Expression *lhs, const Expression *rhs, const Token *context);
+	void CheckPointerArithmeticIsDefined(const TypeDescriptor &typeDescriptor, const Token *context);
+	void CheckNoNegativeToUnsignedConversion(const Expression *lhs, const Expression *rhs, const Token *context);
 
 	BoolStack mHasDefaultLabel;
 	BoolStack mEndsWithJump;

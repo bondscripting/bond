@@ -73,7 +73,7 @@ void ValidationPass::Visit(NamedInitializer *namedInitializer)
 	if ((namedInitializer->GetScope() == SCOPE_LOCAL) && tav.IsValueDefined() &&
 	    tav.GetTypeDescriptor().IsPrimitiveType())
 	{
-		namedInitializer->SetElidable(true);
+		namedInitializer->SetStorageElidable(true);
 	}
 
 	Initializer *initializer = namedInitializer->GetInitializer();
@@ -90,7 +90,7 @@ void ValidationPass::Visit(NamedInitializer *namedInitializer)
 
 void ValidationPass::Visit(IfStatement *ifStatement)
 {
-	AssertReachableCode(ifStatement);
+	CheckReachableCode(ifStatement);
 	mEndsWithJump.SetTop(false);
 	Traverse(ifStatement->GetCondition());
 
@@ -119,7 +119,7 @@ void ValidationPass::Visit(IfStatement *ifStatement)
 
 void ValidationPass::Visit(SwitchStatement *switchStatement)
 {
-	AssertReachableCode(switchStatement);
+	CheckReachableCode(switchStatement);
 	auto isInSwitchElement = mIsInSwitch.Push(true);
 	auto switchLabelListElement = mSwitchLabelList.Push(nullptr);
 	mEndsWithJump.SetTop(false);
@@ -215,7 +215,7 @@ void ValidationPass::Visit(SwitchLabel *switchLabel)
 
 	if (switchLabel->IsDefaultLabel())
 	{
-		resolvedLabel.SetIsDefault(true);
+		resolvedLabel.SetDefault(true);
 		mHasDefaultLabel.SetTop(true);
 	}
 	else
@@ -232,13 +232,13 @@ void ValidationPass::Visit(SwitchLabel *switchLabel)
 			return a.GetMatch() < b.GetMatch();
 		};
 
-	mSwitchLabelList.SetTop(InsertNode(mSwitchLabelList.GetTop(), &resolvedLabel, switchLabelComparator));
+	mSwitchLabelList.SetTop(InsertNodeSorted(mSwitchLabelList.GetTop(), &resolvedLabel, switchLabelComparator));
 }
 
 
 void ValidationPass::Visit(WhileStatement *whileStatement)
 {
-	AssertReachableCode(whileStatement);
+	CheckReachableCode(whileStatement);
 	auto isInLoopElement = mIsInLoop.Push(true);
 	mEndsWithJump.SetTop(false);
 
@@ -276,7 +276,7 @@ void ValidationPass::Visit(WhileStatement *whileStatement)
 
 void ValidationPass::Visit(ForStatement *forStatement)
 {
-	AssertReachableCode(forStatement);
+	CheckReachableCode(forStatement);
 	auto isInLoopElement = mIsInLoop.Push(true);
 	mEndsWithJump.SetTop(false);
 	auto endsWithJumpElement = mEndsWithJump.Push(false);
@@ -291,7 +291,7 @@ void ValidationPass::Visit(ForStatement *forStatement)
 
 void ValidationPass::Visit(JumpStatement *jumpStatement)
 {
-	AssertReachableCode(jumpStatement);
+	CheckReachableCode(jumpStatement);
 	ParseNodeTraverser::Visit(jumpStatement);
 
 	bool endsWithJump = true;
@@ -333,7 +333,7 @@ void ValidationPass::Visit(JumpStatement *jumpStatement)
 		}
 		else
 		{
-			AssertAssignableTypes(
+			CheckAssignableTypes(
 				rhs->GetTypeAndValue(),
 				*returnType,
 				jumpStatement->GetContextToken(),
@@ -355,7 +355,7 @@ void ValidationPass::Visit(DeclarativeStatement *declarativeStatement)
 			declarativeStatement->GetNamedInitializerList()->GetName(),
 			typeDescriptor);
 	}
-	AssertReachableCode(declarativeStatement);
+	CheckReachableCode(declarativeStatement);
 	mEndsWithJump.SetTop(false);
 	ParseNodeTraverser::Visit(declarativeStatement);
 }
@@ -365,7 +365,7 @@ void ValidationPass::Visit(ExpressionStatement *expressionStatement)
 {
 	if (expressionStatement->GetExpression() != nullptr)
 	{
-		AssertReachableCode(expressionStatement);
+		CheckReachableCode(expressionStatement);
 	}
 	mEndsWithJump.SetTop(false);
 	ParseNodeTraverser::Visit(expressionStatement);
@@ -389,7 +389,7 @@ void ValidationPass::Visit(BinaryExpression *binaryExpression)
 					&typeDescriptor);
 			}
 			const TypeAndValue &rhTav = binaryExpression->GetRhs()->GetTypeAndValue();
-			AssertAssignableTypes(rhTav, lhDescriptor, op, CompilerError::INVALID_TYPE_ASSIGNMENT);
+			CheckAssignableTypes(rhTav, lhDescriptor, op, CompilerError::INVALID_TYPE_ASSIGNMENT);
 		}
 		break;
 		case Token::ASSIGN_PLUS:
@@ -397,11 +397,11 @@ void ValidationPass::Visit(BinaryExpression *binaryExpression)
 		case Token::OP_PLUS:
 		case Token::OP_MINUS:
 		{
-			AssertPointerArithmeticIsDefined(lhDescriptor, binaryExpression->GetContextToken());
-			if ((op->GetTokenType() == Token::OP_PLUS) && !lhDescriptor.IsPointerType())
+			CheckPointerArithmeticIsDefined(lhDescriptor, binaryExpression->GetContextToken());
+			if ((op->GetTokenType() == Token::OP_PLUS) && !lhDescriptor.IsPointerLikeType())
 			{
 				// The pointer can also be on the right, as in 'n + p'.
-				AssertPointerArithmeticIsDefined(binaryExpression->GetRhs()->GetTypeDescriptor(), binaryExpression->GetContextToken());
+				CheckPointerArithmeticIsDefined(binaryExpression->GetRhs()->GetTypeDescriptor(), binaryExpression->GetContextToken());
 			}
 		}
 		break;
@@ -416,9 +416,9 @@ void ValidationPass::Visit(BinaryExpression *binaryExpression)
 		case Token::ASSIGN_MULT:
 		case Token::ASSIGN_DIV:
 		case Token::ASSIGN_MOD:
-		case Token::ASSIGN_AND:
-		case Token::ASSIGN_OR:
-		case Token::ASSIGN_XOR:
+		case Token::ASSIGN_BIT_AND:
+		case Token::ASSIGN_BIT_OR:
+		case Token::ASSIGN_BIT_XOR:
 		case Token::OP_PLUS:
 		case Token::OP_MINUS:
 		case Token::OP_STAR:
@@ -433,7 +433,7 @@ void ValidationPass::Visit(BinaryExpression *binaryExpression)
 		case Token::OP_GTE:
 		case Token::OP_EQUAL:
 		case Token::OP_NOT_EQUAL:
-			AssertNoNegativeToUnsignedConversion(binaryExpression->GetLhs(), binaryExpression->GetRhs(), op);
+			CheckNoNegativeToUnsignedConversion(binaryExpression->GetLhs(), binaryExpression->GetRhs(), op);
 			break;
 		default:
 			break;
@@ -445,7 +445,7 @@ void ValidationPass::Visit(BinaryExpression *binaryExpression)
 
 void ValidationPass::Visit(ConditionalExpression *conditionalExpression)
 {
-	AssertNoNegativeToUnsignedConversion(
+	CheckNoNegativeToUnsignedConversion(
 		conditionalExpression->GetTrueExpression(),
 		conditionalExpression->GetFalseExpression(),
 		conditionalExpression->GetContextToken());
@@ -458,7 +458,7 @@ void ValidationPass::Visit(UnaryExpression *unaryExpression)
 	const Token *op = unaryExpression->GetOperator();
 	if ((op->GetTokenType() == Token::OP_INC) || (op->GetTokenType() == Token::OP_DEC))
 	{
-		AssertPointerArithmeticIsDefined(unaryExpression->GetRhs()->GetTypeDescriptor(), op);
+		CheckPointerArithmeticIsDefined(unaryExpression->GetRhs()->GetTypeDescriptor(), op);
 	}
 	else if (op->GetTokenType() == Token::OP_AMP)
 	{
@@ -468,7 +468,7 @@ void ValidationPass::Visit(UnaryExpression *unaryExpression)
 			NamedInitializer *namedInitializer = CastNode<NamedInitializer>(identifierExpression->GetDefinition());
 			if (namedInitializer != nullptr)
 			{
-				namedInitializer->SetElidable(false);
+				namedInitializer->SetStorageElidable(false);
 			}
 		}
 	}
@@ -479,7 +479,7 @@ void ValidationPass::Visit(UnaryExpression *unaryExpression)
 void ValidationPass::Visit(PostfixExpression *postfixExpression)
 {
 	// Postfix expressions are only '++' and '--'.
-	AssertPointerArithmeticIsDefined(postfixExpression->GetLhs()->GetTypeDescriptor(), postfixExpression->GetOperator());
+	CheckPointerArithmeticIsDefined(postfixExpression->GetLhs()->GetTypeDescriptor(), postfixExpression->GetOperator());
 	ParseNodeTraverser::Visit(postfixExpression);
 }
 
@@ -513,7 +513,7 @@ void ValidationPass::Visit(FunctionCallExpression *functionCallExpression)
 	{
 		const TypeDescriptor &paramDescriptor = *paramList->GetTypeDescriptor();
 		const TypeAndValue &argTav = argList->GetTypeAndValue();
-		AssertAssignableTypes(
+		CheckAssignableTypes(
 			argTav,
 			paramDescriptor,
 			argList->GetContextToken(),
@@ -575,7 +575,7 @@ void ValidationPass::ValidateInitializer(Initializer *initializer, const TypeDes
 	}
 	else if (expression != nullptr)
 	{
-		AssertAssignableTypes(
+		CheckAssignableTypes(
 			expression->GetTypeAndValue(),
 			descriptor,
 			expression->GetContextToken(),
@@ -607,7 +607,7 @@ void ValidationPass::ValidateInitializer(Initializer *initializer, const TypeDes
 }
 
 
-void ValidationPass::AssertReachableCode(const ParseNode *node)
+void ValidationPass::CheckReachableCode(const ParseNode *node)
 {
 	if (mEndsWithJump.GetTop())
 	{
@@ -624,7 +624,7 @@ size_t ValidationPass::GetJumpTargetId()
 }
 
 
-bool ValidationPass::AssertAssignableTypes(
+bool ValidationPass::CheckAssignableTypes(
 	const TypeAndValue &fromTav,
 	const TypeDescriptor &toType,
 	const Token *context,
@@ -660,13 +660,13 @@ bool ValidationPass::AssertAssignableTypes(
 }
 
 
-void ValidationPass::AssertPointerArithmeticIsDefined(const TypeDescriptor &typeDescriptor, const Token *context)
+void ValidationPass::CheckPointerArithmeticIsDefined(const TypeDescriptor &typeDescriptor, const Token *context)
 {
-	if (typeDescriptor.IsPointerType())
+	if (typeDescriptor.IsPointerLikeType())
 	{
 		// void counts as instantiable so that functions may return it, but it has no size to step by.
-		const TypeDescriptor parentType = typeDescriptor.GetDereferencedType();
-		if (!parentType.IsInstantiable() || parentType.IsVoidType())
+		const TypeDescriptor pointeeType = typeDescriptor.GetDereferencedType();
+		if (!pointeeType.IsInstantiable() || pointeeType.IsVoidType())
 		{
 			mErrorBuffer.PushError(CompilerError::POINTER_ARITHMETIC_OF_UNDEFINED_SIZE, context, &typeDescriptor);
 		}
@@ -674,7 +674,7 @@ void ValidationPass::AssertPointerArithmeticIsDefined(const TypeDescriptor &type
 }
 
 
-void ValidationPass::AssertNoNegativeToUnsignedConversion(const Expression *lhs, const Expression *rhs, const Token *context)
+void ValidationPass::CheckNoNegativeToUnsignedConversion(const Expression *lhs, const Expression *rhs, const Token *context)
 {
 	// Compiler errors hold pointers to their arguments, so the reported operation type needs static storage.
 	static const TypeDescriptor UINT_TYPE = TypeDescriptor::GetUIntType();

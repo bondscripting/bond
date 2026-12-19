@@ -76,12 +76,12 @@
   BOND_COMPILER_ERROR(PARSE_ERROR,                                                         \
     "Parse error near '%c'.")                                                              \
   BOND_COMPILER_ERROR(SIZE_AND_ALIGNMENT_NOT_ALLOWED,                                      \
-    "Size and allignment specification only allowed on native structs.")                   \
+    "Size and alignment specification only allowed on native structs.")                    \
   BOND_COMPILER_ERROR(VOID_NOT_ALLOWED,                                                    \
     "Invalid use of 'void'.")                                                              \
   BOND_COMPILER_ERROR(ARRAY_OF_VOID,                                                       \
     "Cannot specify an array of void.")                                                    \
-  BOND_COMPILER_ERROR(MULTIDIMENTIONAL_ARRAY_BOUNDS,                                       \
+  BOND_COMPILER_ERROR(MULTIDIMENSIONAL_ARRAY_BOUNDS,                                       \
     "Multidimensional array must have bounds for all dimensions except the first.")        \
   BOND_COMPILER_ERROR(INITIALIZER_NOT_ALLOWED,                                             \
     "Initializer not allowed near '%c'.")                                                  \
@@ -122,7 +122,7 @@
   BOND_COMPILER_ERROR(NATIVE_STRUCT_IS_NOT_DEFINED,                                        \
     "Native struct '%c' is not defined.")                                                  \
   BOND_COMPILER_ERROR(DUPLICATE_NATIVE_STRUCT_STUB,                                        \
-    "Duplicate native struct size specifier '%c' previously defined on line %l of '%f'.")  \
+    "Duplicate native struct stub '%c' previously defined on line %l of '%f'.")            \
   BOND_COMPILER_ERROR(SYMBOL_IS_NOT_A_TYPE,                                                \
     "Symbol '%n' is not a type.")                                                          \
   BOND_COMPILER_ERROR(INVALID_SYMBOL_IN_EXPRESSION,                                        \
@@ -216,7 +216,7 @@
   BOND_COMPILER_ERROR(ASSIGNMENT_OF_UNDEFINED_SIZE,                                        \
     "Cannot assign type '%n' of undefined size.")                                          \
   BOND_COMPILER_ERROR(POINTER_ARITHMETIC_OF_UNDEFINED_SIZE,                                \
-    "Cannot do pointer artithmetic on type '%n' of undefined size.")                       \
+    "Cannot do pointer arithmetic on type '%n' of undefined size.")                        \
   BOND_COMPILER_ERROR(NOT_ALL_PATHS_RETURN_A_VALUE,                                        \
     "Not all paths return a value in function '%c'.")                                      \
   BOND_COMPILER_ERROR(MISSING_RETURN_VALUE,                                                \
@@ -387,7 +387,7 @@ public:
 	/// \brief Appends the contents of the given CompilerErrorBuffer to this one. Errors that do not
 	/// fit are dropped.
 	/// \param other The CompilerErrorBuffer whose contents are appended.
-	void CopyFrom(const CompilerErrorBuffer &other);
+	void Append(const CompilerErrorBuffer &other);
 
 	/// \brief Prints a formatted error message for each error, each followed by a newline, to the
 	/// given OutputStream.

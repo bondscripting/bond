@@ -77,7 +77,7 @@ public:
 
 	virtual pos_t GetPosition() const override { return ftell(mFile); }
 	virtual pos_t GetEndPosition() const override;
-	virtual void SetPosition(off_t offset) override { fseek(mFile, offset, SEEK_SET); }
+	virtual void SetPosition(pos_t position) override { fseek(mFile, position, SEEK_SET); }
 	virtual void SetPositionFromEnd(off_t offset) override { fseek(mFile, offset, SEEK_END); }
 	virtual void AddOffset(off_t offset) override { fseek(mFile, offset, SEEK_CUR); }
 

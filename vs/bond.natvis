@@ -69,7 +69,7 @@
       <Item Name="local size">mLocalSize</Item>
       <Item Name="frame extent">mFrameExtent</Item>
       <Item Name="frame pointer alignment">mFramePointerAlignment</Item>
-      <Item Name="constant table">mConstantTable</Item>
+      <Item Name="constant tables">mConstantTables</Item>
     </Expand>
   </Type>
 

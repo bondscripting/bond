@@ -302,11 +302,11 @@ void LoadCbo(Bond::Allocator &allocator, const Cbo &cbo, const LoadOptions &opti
 	Bond::CboLoader cboLoader(allocator);
 	if (options.mLoadLibs)
 	{
-		Bond::LoadAllLibs(cboLoader);
+		Bond::AddAllLibs(cboLoader);
 	}
 	if (options.mBinding != nullptr)
 	{
-		cboLoader.AddNativeBinding(*options.mBinding);
+		cboLoader.AddNativeBindingCollection(*options.mBinding);
 	}
 	for (size_t i = 0; i < options.mNumCopies; ++i)
 	{
@@ -673,7 +673,7 @@ DEFINE_TEST(ExtInvalidOpCode)
 		uint32_t(Bond::OPCODE_LEA_FP + 1),
 		uint32_t(Bond::OPCODE_EXT),
 		uint32_t(Bond::OPCODE_LOOKUPSWITCH),
-		uint32_t(Bond::OPCODE_MAX),
+		uint32_t(Bond::NUM_OPCODES),
 	};
 	for (const uint32_t opCode: invalidOpCodes)
 	{
@@ -757,7 +757,7 @@ DEFINE_TEST(InvalidOpCode)
 	Cbo cbo;
 	COMPILE_CBO(EXT_SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
-	cbo.mBytes[blob.mCodeOffset] = uint8_t(Bond::OPCODE_MAX);
+	cbo.mBytes[blob.mCodeOffset] = uint8_t(Bond::NUM_OPCODES);
 	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 }
 

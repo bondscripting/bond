@@ -85,9 +85,9 @@ inline T Abs(T value) { return (value < T(0)) ? -value : value; }
 /// \brief Returns whether value is exactly representable by RangeType, i.e. whether converting it to
 /// RangeType and back is lossless. NaN and infinity are never representable.
 template <typename RangeType, typename ValueType>
-bool IsInRange(ValueType value)
+bool IsExactlyRepresentable(ValueType value)
 {
-	static_assert(is_arithmetic<RangeType>::value && is_arithmetic<ValueType>::value, "IsInRange requires arithmetic types");
+	static_assert(is_arithmetic<RangeType>::value && is_arithmetic<ValueType>::value, "IsExactlyRepresentable requires arithmetic types");
 	using RangeLimits = std::numeric_limits<RangeType>;
 	using ValueLimits = std::numeric_limits<ValueType>;
 

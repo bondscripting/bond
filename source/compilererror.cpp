@@ -209,7 +209,7 @@ void CompilerErrorBuffer::PushErrorInt(CompilerError::Type type, const Token *co
 }
 
 
-void CompilerErrorBuffer::CopyFrom(const CompilerErrorBuffer &other)
+void CompilerErrorBuffer::Append(const CompilerErrorBuffer &other)
 {
 	for (size_t i = 0; i < other.mNumErrors; ++i)
 	{

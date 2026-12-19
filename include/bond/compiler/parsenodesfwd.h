@@ -42,7 +42,6 @@ namespace Bond
 	class UsingDirective;
 	class ExpressionStatement;
 	class Expression;
-	class TemporaryExpression;
 	class ConditionalExpression;
 	class BinaryExpression;
 	class UnaryExpression;

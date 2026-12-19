@@ -6,17 +6,17 @@
 #include "bond/compiler/lexer.h"
 
 #define DEFINE_LEXER_TEST(testName, scriptName)                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     const Bond::TokenCollection &tokenCollection);                            \
                                                                               \
-  void __Test ## testName ## __()                                            \
+  void Test_ ## testName()                                                   \
   {                                                                           \
     TestFramework::RunLexerTest(                                              \
-      __FILE__, __LINE__, scriptName, &__Validate ## testName ## __);         \
+      __FILE__, __LINE__, scriptName, &Validate_ ## testName);                \
   }                                                                           \
                                                                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     const Bond::TokenCollection &tokenCollection)                             \
 
@@ -24,18 +24,18 @@
 /// Use it for input that can't be reliably checked in, such as CRLF line endings or a file with
 /// no trailing newline.
 #define DEFINE_LEXER_BUFFER_TEST(testName, bufferLiteral)                     \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     const Bond::TokenCollection &tokenCollection);                            \
                                                                               \
-  void __Test ## testName ## __()                                            \
+  void Test_ ## testName()                                                   \
   {                                                                           \
     TestFramework::RunLexerTest(                                              \
       __FILE__, __LINE__, #testName, bufferLiteral,                           \
-      sizeof(bufferLiteral) - 1, &__Validate ## testName ## __);              \
+      sizeof(bufferLiteral) - 1, &Validate_ ## testName);                     \
   }                                                                           \
                                                                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     const Bond::TokenCollection &tokenCollection)                             \
 

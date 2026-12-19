@@ -350,7 +350,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 	LexState state = resumeState;
 	resumeState = STATE_SPACE;
 
-	Private::Utf8Validator utf8Validator;
+	Private::Utf8Decoder utf8Decoder;
 	StreamPos utf8SequenceStart;
 	int unicodeDigitsRemaining = 0;
 
@@ -637,13 +637,13 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_LEFT:
 				if (c == '=')
 				{
-					token.SetTokenType(Token::ASSIGN_LEFT);
+					token.SetTokenType(Token::ASSIGN_SHIFT_LEFT);
 					state = STATE_DONE;
 				}
 				else
 				{
 					stream.Reset(pos);
-					token.SetTokenType(Token::OP_LEFT);
+					token.SetTokenType(Token::OP_SHIFT_LEFT);
 					state = STATE_DONE;
 				}
 				break;
@@ -651,13 +651,13 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_RIGHT:
 				if (c == '=')
 				{
-					token.SetTokenType(Token::ASSIGN_RIGHT);
+					token.SetTokenType(Token::ASSIGN_SHIFT_RIGHT);
 					state = STATE_DONE;
 				}
 				else
 				{
 					stream.Reset(pos);
-					token.SetTokenType(Token::OP_RIGHT);
+					token.SetTokenType(Token::OP_SHIFT_RIGHT);
 					state = STATE_DONE;
 				}
 				break;
@@ -685,7 +685,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				else
 				{
 					stream.Reset(pos);
-					token.SetTokenType(Token::OP_NOT);
+					token.SetTokenType(Token::OP_LOGICAL_NOT);
 					state = STATE_DONE;
 				}
 				break;
@@ -693,12 +693,12 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_AND:
 				if (c == '&')
 				{
-					token.SetTokenType(Token::OP_AND);
+					token.SetTokenType(Token::OP_LOGICAL_AND);
 					state = STATE_DONE;
 				}
 				else if (c == '=')
 				{
-					token.SetTokenType(Token::ASSIGN_AND);
+					token.SetTokenType(Token::ASSIGN_BIT_AND);
 					state = STATE_DONE;
 				}
 				else
@@ -712,12 +712,12 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_OR:
 				if (c == '|')
 				{
-					token.SetTokenType(Token::OP_OR);
+					token.SetTokenType(Token::OP_LOGICAL_OR);
 					state = STATE_DONE;
 				}
 				else if (c == '=')
 				{
-					token.SetTokenType(Token::ASSIGN_OR);
+					token.SetTokenType(Token::ASSIGN_BIT_OR);
 					state = STATE_DONE;
 				}
 				else
@@ -731,7 +731,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_XOR:
 				if (c == '=')
 				{
-					token.SetTokenType(Token::ASSIGN_XOR);
+					token.SetTokenType(Token::ASSIGN_BIT_XOR);
 					state = STATE_DONE;
 				}
 				else
@@ -1103,7 +1103,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				}
 				else if (uint8_t(c) >= 0x80)
 				{
-					if (utf8Validator.Start(c) == Private::Utf8Validator::INVALID)
+					if (utf8Decoder.Start(c) == Private::Utf8Decoder::INVALID)
 					{
 						error = CompilerError::INVALID_UTF8;
 						state = STATE_CHAR_END;
@@ -1121,14 +1121,14 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 
 			case STATE_CHAR_UTF8:
 			{
-				const Private::Utf8Validator::Result result = utf8Validator.Feed(c);
-				if (result == Private::Utf8Validator::COMPLETE)
+				const Private::Utf8Decoder::Result result = utf8Decoder.Feed(c);
+				if (result == Private::Utf8Decoder::COMPLETE)
 				{
 					// A char holds a single byte, so it cannot hold a multi-byte character.
 					error = CompilerError::NON_ASCII_CHARACTER_CONSTANT;
 					state = STATE_CHAR_END;
 				}
-				else if (result == Private::Utf8Validator::INVALID)
+				else if (result == Private::Utf8Decoder::INVALID)
 				{
 					stream.Reset(pos);
 					error = CompilerError::INVALID_UTF8;
@@ -1233,7 +1233,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				}
 				else if (uint8_t(c) >= 0x80)
 				{
-					if (utf8Validator.Start(c) == Private::Utf8Validator::INVALID)
+					if (utf8Decoder.Start(c) == Private::Utf8Decoder::INVALID)
 					{
 						error = CompilerError::INVALID_UTF8;
 					}
@@ -1246,12 +1246,12 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 
 			case STATE_STRING_UTF8:
 			{
-				const Private::Utf8Validator::Result result = utf8Validator.Feed(c);
-				if (result == Private::Utf8Validator::COMPLETE)
+				const Private::Utf8Decoder::Result result = utf8Decoder.Feed(c);
+				if (result == Private::Utf8Decoder::COMPLETE)
 				{
 					state = STATE_STRING;
 				}
-				else if (result == Private::Utf8Validator::INVALID)
+				else if (result == Private::Utf8Decoder::INVALID)
 				{
 					// The byte that ended the sequence is not part of it, so scan it again.
 					stream.Reset(pos);
@@ -1341,7 +1341,7 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 				else if (uint8_t(c) >= 0x80)
 				{
 					utf8SequenceStart = pos;
-					if (utf8Validator.Start(c) == Private::Utf8Validator::INVALID)
+					if (utf8Decoder.Start(c) == Private::Utf8Decoder::INVALID)
 					{
 						// Comments aren't tokens, so return the invalid byte as a token of its own to
 						// report it, and resume the comment when scanning the next token.
@@ -1361,12 +1361,12 @@ CompilerError::Type LexerCore::ScanToken(CharStream &stream, Token &token, LexSt
 			case STATE_LINE_COMMENT_UTF8:
 			{
 				const LexState commentState = (state == STATE_C_COMMENT_UTF8) ? STATE_C_COMMENT : STATE_LINE_COMMENT;
-				const Private::Utf8Validator::Result result = utf8Validator.Feed(c);
-				if (result == Private::Utf8Validator::COMPLETE)
+				const Private::Utf8Decoder::Result result = utf8Decoder.Feed(c);
+				if (result == Private::Utf8Decoder::COMPLETE)
 				{
 					state = commentState;
 				}
-				else if (result == Private::Utf8Validator::INVALID)
+				else if (result == Private::Utf8Decoder::INVALID)
 				{
 					// The byte that ended the sequence is not part of it, so scan it again.
 					stream.Reset(pos);
@@ -1721,7 +1721,7 @@ LexerCore::CharResult LexerCore::EvaluateChar(const char *text) const
 					if (!outOfRange)
 					{
 						hexValue = (hexValue << 4) | GetHexValue(*digits);
-						outOfRange = !IsInRange<uint8_t>(hexValue);
+						outOfRange = !IsExactlyRepresentable<uint8_t>(hexValue);
 					}
 					++digits;
 				}
@@ -1764,7 +1764,7 @@ LexerCore::CharResult LexerCore::EvaluateChar(const char *text) const
 					const uint64_t octalValue = ParseUInt64(text + 1, &end, 8, nullptr);
 					value = char(octalValue);
 					result.end = end;
-					if (!IsInRange<uint8_t>(octalValue))
+					if (!IsExactlyRepresentable<uint8_t>(octalValue))
 					{
 						result.error = CompilerError::OCTAL_ESCAPE_RANGE;
 					}

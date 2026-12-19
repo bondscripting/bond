@@ -19,7 +19,7 @@ class VM;
 
 /// \brief The constant tables of a single CBO, which are referenced by index from the bytecode of
 /// its functions.
-struct ConstantTable
+struct ConstantTables
 {
 	/// \brief The table of 32-bit constants.
 	const Value32 *mValue32Table;
@@ -158,7 +158,7 @@ struct Function
 	};
 
 	/// \brief The constant tables of the CBO in which the function is defined.
-	const ConstantTable *mConstantTable;
+	const ConstantTables *mConstantTables;
 
 	/// \brief The fully qualified name of the function.
 	QualifiedName mName;
@@ -232,13 +232,13 @@ public:
 	/// \brief Finds a function by qualified name.
 	/// \param qualifiedName Fully qualified function name.
 	/// \returns Pointer to the function, or \c nullptr if it is not found.
-	const Function *GetFunction(const QualifiedName &qualifiedName) const;
+	const Function *FindFunction(const QualifiedName &qualifiedName) const;
 
 	/// \brief Finds a function by qualified name string.
 	/// \param qualifiedName Fully qualified function name with its elements separated by the '.'
 	///        character, e.g. "Namespace.Function".
 	/// \returns Pointer to the function, or \c nullptr if it is not found.
-	const Function *GetFunction(const char *qualifiedName) const;
+	const Function *FindFunction(const char *qualifiedName) const;
 
 	/// \brief Gets the index of a function by qualified name.
 	/// \param qualifiedName Fully qualified function name.
@@ -276,13 +276,13 @@ public:
 	/// \brief Finds a data entry by qualified name.
 	/// \param qualifiedName Fully qualified data entry name.
 	/// \returns Pointer to the data entry, or \c nullptr if it is not found.
-	const DataEntry *GetDataEntry(const QualifiedName &qualifiedName) const;
+	const DataEntry *FindDataEntry(const QualifiedName &qualifiedName) const;
 
 	/// \brief Finds a data entry by qualified name string.
 	/// \param qualifiedName Fully qualified data entry name with its elements separated by the '.'
 	///        character.
 	/// \returns Pointer to the data entry, or \c nullptr if it is not found.
-	const DataEntry *GetDataEntry(const char *qualifiedName) const;
+	const DataEntry *FindDataEntry(const char *qualifiedName) const;
 
 	/// \brief Gets the index of a data entry by qualified name.
 	/// \param qualifiedName Fully qualified data entry name.
@@ -302,7 +302,7 @@ public:
 
 	/// \brief Returns the number of data entries in the data table.
 	/// \returns Data table size.
-	size_t GetDataCount() const { return mDataCount; }
+	size_t GetDataEntryCount() const { return mDataCount; }
 
 	/// \brief Calls all static initializer functions in this code segment.
 	///

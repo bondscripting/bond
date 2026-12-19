@@ -101,7 +101,7 @@ static void AssertDisassemblyTexts(
 			}
 		}
 	}
-	TestFramework::Assert(allocator.GetNumAllocations() == 0, assertFile, assertLine, "Memory leak.");
+	TestFramework::Assert(allocator.GetNumOutstandingAllocations() == 0, assertFile, assertLine, "Memory leak.");
 }
 
 
@@ -296,8 +296,8 @@ DEFINE_TEST(TailBreakLoops)
 		"ifnzl       -",
 		Bond::POINTER_64BIT);
 
-	// Loops that keep their goto: a counting expression, a tail continue, an if with an else, and a
-	// break that is not last.
+	// Loops that keep their goto: an iteration expression, a tail continue, an if with an else, and
+	// a break that is not last.
 	ASSERT_DISASSEMBLY_CONTAINS(
 		"int F(int n) { int i = 0; for (;; ++i) { if (i >= n) break; } return i; }",
 		"goto");

@@ -56,9 +56,9 @@ public:
 	CboLoader &operator=(const CboLoader &other) = delete;
 
 	/// \brief Adds a collection of native function bindings used to resolve native declarations.
-	/// \param nativeBinding Native binding collection to search when binding native functions.
+	/// \param collection Native binding collection to search when binding native functions.
 	///        The collection is not copied and must remain valid until Load() returns.
-	void AddNativeBinding(const NativeBindingCollection &nativeBinding) { mNativeBindingList.push_back(&nativeBinding); }
+	void AddNativeBindingCollection(const NativeBindingCollection &collection) { mNativeBindingList.push_back(&collection); }
 
 	/// \brief Adds an in-memory CBO file.
 	/// \param byteCode Pointer to the CBO byte stream. The bytes are not copied and must remain
@@ -97,12 +97,12 @@ private:
 	void BindNativeFunction(const NativeFunctionBinding &binding, const CodeSegment &codeSegment);
 	void ProcessFunction(Function &function, const CodeSegment &codeSegment);
 
-	void FunctionIsNotNative(const Function &function) const;
-	void FunctionIsNotBound(const Function &function) const;
-	void FunctionIsDefinedMultipleTimes(const QualifiedName &name) const;
-	void DataIsDefinedMultipleTimes(const QualifiedName &name) const;
-	void UnresolvedQualifiedName(const QualifiedName &name) const;
-	void UnresolvedQualifiedName(const char *name) const;
+	void ThrowFunctionNotNative(const Function &function) const;
+	void ThrowFunctionNotBound(const Function &function) const;
+	void ThrowFunctionDefinedMultipleTimes(const QualifiedName &name) const;
+	void ThrowDataDefinedMultipleTimes(const QualifiedName &name) const;
+	void ThrowUnresolvedQualifiedName(const QualifiedName &name) const;
+	void ThrowUnresolvedQualifiedName(const char *name) const;
 
 	NativeBindingList mNativeBindingList;
 	OwnedInputStreamList mOwnedInputStreamList;

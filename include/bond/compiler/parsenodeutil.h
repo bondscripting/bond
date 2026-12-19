@@ -13,7 +13,7 @@ namespace Bond
 
 /// \brief Counts and returns the length of a list of ListParseNodes.
 /// \param list Pointer to the list of nodes to be counted, or null.
-BOND_API uint32_t GetLength(const ListParseNode *list);
+BOND_API uint32_t GetListLength(const ListParseNode *list);
 
 
 /// \brief Returns the node that follows the given one in a list of ListParseNodes, cast to the
@@ -80,7 +80,7 @@ const T *CastNode(const ParseNode *node)
 ///        second.
 /// \returns The first node of the resulting list.
 template <typename NodeType, typename Comparator>
-NodeType *InsertNode(NodeType *head, NodeType *node, Comparator compare)
+NodeType *InsertNodeSorted(NodeType *head, NodeType *node, Comparator compare)
 {
 	if (head == nullptr)
 	{
@@ -117,7 +117,7 @@ NodeType *SortNodes(NodeType *list, Comparator compare)
 	{
 		NodeType *current = node;
 		node = NextNode(node);
-		head = InsertNode<NodeType, Comparator>(head, current, compare);
+		head = InsertNodeSorted<NodeType, Comparator>(head, current, compare);
 	}
 	return head;
 }
@@ -140,7 +140,7 @@ BOND_API bool AreConvertibleTypes(const TypeDescriptor &fromType, const TypeDesc
 /// array lengths must also match. The comparison is not symmetric with respect to const: it
 /// fails if fromType is const and toType is not, at any level of indirection, but succeeds if
 /// only toType is const.
-BOND_API bool AreSameTypes(const TypeDescriptor &fromType, const TypeDescriptor &toType);
+BOND_API bool IsSameTypeAllowingAddedConst(const TypeDescriptor &fromType, const TypeDescriptor &toType);
 
 /// \brief Returns whether a value of one type can be assigned to an object of another type.
 ///

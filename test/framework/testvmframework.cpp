@@ -53,10 +53,10 @@ void RunVMTest(
 	try
 	{
 		Bond::CboLoader cboLoader(cboLoaderAllocator);
-		Bond::LoadAllLibs(cboLoader);
+		Bond::AddAllLibs(cboLoader);
 		if (nativeBinding != nullptr)
 		{
-			cboLoader.AddNativeBinding(*nativeBinding);
+			cboLoader.AddNativeBindingCollection(*nativeBinding);
 		}
 		cboLoader.AddCboFile(cboBuffer, cboSize);
 		Bond::CodeSegmentHandle codeSegmentHandle = cboLoader.Load();

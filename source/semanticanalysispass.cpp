@@ -216,7 +216,7 @@ void SemanticAnalysisPass::ResolveUsingDirective(UsingDirective *usingDirective)
 
 		usingDirective->SetNamespace(target);
 		usingDirective->SetEnclosingNamespace(enclosingNamespace);
-		GetCurrentScope()->AddUsingNamespace(usingDirective);
+		GetCurrentScope()->AddUsingDirective(usingDirective);
 	}
 }
 

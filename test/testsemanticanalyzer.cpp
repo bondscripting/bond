@@ -53,7 +53,7 @@ DEFINE_SEMANTICANALYZER_TEST(Enums, "scripts/parser_Enums.bond")
 	{
 		{"SEVENTH", 2},
 		// sizeof<int const *const[234]> is 234 pointers.
-		{"NINTH", int32_t(234 * Bond::GetPointerSize(Bond::BOND_NATIVE_POINTER_SIZE))},
+		{"NINTH", int32_t(234 * Bond::GetPointerSizeInBytes(Bond::BOND_NATIVE_POINTER_SIZE))},
 	};
 
 	for (const EnumeratorCase &c : CASES)
@@ -201,7 +201,7 @@ DEFINE_SEMANTICANALYZER_TEST(FunctionDeclarations, "scripts/parser_FunctionDecla
 	// const char *ComplexFunctionPrototype(const float [2] *arg1, Identifier * const * arg2)
 	const Bond::FunctionPrototype *prototype = function->GetPrototype();
 	const Bond::TypeDescriptor *returnType = prototype->GetReturnType();
-	ASSERT_MESSAGE(returnType->IsPointerType(), "Expected the return type to be a pointer.");
+	ASSERT_MESSAGE(returnType->IsPointerLikeType(), "Expected the return type to be a pointer.");
 	const Bond::TypeDescriptor returnPointee = returnType->GetDereferencedType();
 	ASSERT_MESSAGE(returnPointee.IsConst() && (returnPointee.GetPrimitiveType() == Bond::Token::KEY_CHAR),
 		"Expected the return type to point to a const char.");
@@ -209,7 +209,7 @@ DEFINE_SEMANTICANALYZER_TEST(FunctionDeclarations, "scripts/parser_FunctionDecla
 	param = prototype->GetParameterList();
 	ASSERT_MESSAGE((param != nullptr) && (param->GetName()->GetText() == "arg1"), "Expected the first parameter to be 'arg1'.");
 	const Bond::TypeDescriptor *arg1Type = param->GetTypeDescriptor();
-	ASSERT_MESSAGE(arg1Type->IsPointerType() && !arg1Type->IsArrayType(), "Expected 'arg1' to be a pointer.");
+	ASSERT_MESSAGE(arg1Type->IsPointerLikeType() && !arg1Type->IsArrayType(), "Expected 'arg1' to be a pointer.");
 	const Bond::TypeDescriptor arg1Pointee = arg1Type->GetDereferencedType();
 	ASSERT_MESSAGE(arg1Pointee.IsArrayType(), "Expected 'arg1' to point to an array.");
 	ASSERT_MESSAGE(arg1Pointee.GetLengthExpressionList()->GetTypeAndValue().GetUIntValue() == 2,
@@ -221,9 +221,9 @@ DEFINE_SEMANTICANALYZER_TEST(FunctionDeclarations, "scripts/parser_FunctionDecla
 	param = Bond::NextNode(param);
 	ASSERT_MESSAGE((param != nullptr) && (param->GetName()->GetText() == "arg2"), "Expected the second parameter to be 'arg2'.");
 	const Bond::TypeDescriptor *arg2Type = param->GetTypeDescriptor();
-	ASSERT_MESSAGE(arg2Type->IsPointerType() && !arg2Type->IsConst(), "Expected 'arg2' to be a non-const pointer.");
+	ASSERT_MESSAGE(arg2Type->IsPointerLikeType() && !arg2Type->IsConst(), "Expected 'arg2' to be a non-const pointer.");
 	const Bond::TypeDescriptor arg2Pointee = arg2Type->GetDereferencedType();
-	ASSERT_MESSAGE(arg2Pointee.IsPointerType() && arg2Pointee.IsConst(), "Expected 'arg2' to point to a const pointer.");
+	ASSERT_MESSAGE(arg2Pointee.IsPointerLikeType() && arg2Pointee.IsConst(), "Expected 'arg2' to point to a const pointer.");
 	const Bond::TypeDescriptor arg2Target = arg2Pointee.GetDereferencedType();
 	const Bond::Symbol *identifier = globalScope->FindSymbol("Identifier");
 	ASSERT_MESSAGE((identifier != nullptr) && (identifier->GetSymbolType() == Bond::Symbol::TYPE_ENUM),
@@ -385,16 +385,16 @@ DEFINE_SEMANTICANALYZER_TEST(TypeEvaluationErrors, "scripts/sanalyzer_TypeEvalua
 		{Bond::CompilerError::UNASSIGNABLE_TYPE, Bond::Token::ASSIGN, 38},
 		{Bond::CompilerError::UNASSIGNABLE_TYPE, Bond::Token::ASSIGN, 39},
 		{Bond::CompilerError::INVALID_TYPE_ASSIGNMENT, Bond::Token::ASSIGN, 40},
-		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::ASSIGN_LEFT, 41},
+		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::ASSIGN_SHIFT_LEFT, 41},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::ASSIGN_MOD, 42},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_PLUS, 43},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_PLUS, 44},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::ASSIGN_DIV, 45},
-		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_OR, 46},
+		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_LOGICAL_OR, 46},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_AMP, 47},
 		{Bond::CompilerError::INVALID_COMPARISON, Bond::Token::OP_LT, 48},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_MINUS, 49},
-		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_NOT, 50},
+		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_LOGICAL_NOT, 50},
 		{Bond::CompilerError::INVALID_TYPE_FOR_POINTER_OPERATOR, Bond::Token::OP_STAR, 51},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_BIT_NOT, 52},
 		{Bond::CompilerError::INVALID_TYPE_FOR_OPERATOR, Bond::Token::OP_INC, 53},
@@ -668,9 +668,9 @@ DEFINE_SEMANTICANALYZER_TEST(SignednessErrors,"scripts/sanalyzer_SignednessError
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_MULT, 26},
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_DIV, 27},
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_MOD, 28},
-		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_AND, 29},
-		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_OR, 30},
-		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_XOR, 31},
+		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_BIT_AND, 29},
+		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_BIT_OR, 30},
+		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_BIT_XOR, 31},
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_PLUS, 32},
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::ASSIGN_PLUS, 33},
 		{Bond::CompilerError::SIGNED_UNSIGNED_MISMATCH, Bond::Token::OP_TERNARY, 34},
@@ -992,13 +992,13 @@ DEFINE_SEMANTICANALYZER_TEST(StructLayout, "scripts/sanalyzer_StructLayout.bond"
 	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
 
 	const Bond::Symbol *globalScope = analyzer.GetSymbolTable().GetGlobalScope();
-	const uint32_t P = Bond::GetPointerSize(Bond::BOND_NATIVE_POINTER_SIZE);
+	const uint32_t P = Bond::GetPointerSizeInBytes(Bond::BOND_NATIVE_POINTER_SIZE);
 
 	struct MemberCase { const char *name; uint32_t offset; };
 	struct StructCase { const char *name; uint32_t size; uint32_t alignment; MemberCase members[3]; size_t numMembers; };
 	const StructCase CASES[] =
 	{
-		// Structs are at least BOND_DEFAULT_STRUCT_SIZE bytes and BOND_DEFAULT_STRUCT_ALIGN aligned.
+		// Structs are at least BOND_MIN_STRUCT_SIZE bytes and BOND_MIN_STRUCT_ALIGN aligned.
 		{"TwoChars", 4, 4, {{"a", 0}, {"b", 1}}, 2},
 		{"CharLongChar", 24, 8, {{"c", 0}, {"l", 8}, {"d", 16}}, 3},
 		{"CharPointerChar", 3 * P, P, {{"c", 0}, {"p", P}, {"d", 2 * P}}, 3},

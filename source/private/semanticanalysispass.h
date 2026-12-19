@@ -1,5 +1,5 @@
-#ifndef PRIVATE_BOND_SEMANTICANALYSISPASS_H
-#define PRIVATE_BOND_SEMANTICANALYSISPASS_H
+#ifndef BOND_PRIVATE_SEMANTICANALYSISPASS_H
+#define BOND_PRIVATE_SEMANTICANALYSISPASS_H
 
 #include "bond/compiler/parsenodetraverser.h"
 #include "bond/stl/autostack.h"

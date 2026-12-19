@@ -67,7 +67,7 @@ OpCodeParam GetOpCodeParamType(OpCode opCode)
 }
 
 
-int32_t GetStackDelta(OpCode opCode)
+int32_t GetOpCodeStackDelta(OpCode opCode)
 {
 	static const int32_t OPCODE_STACK_DELTAS[] =
 	{
@@ -81,7 +81,7 @@ int32_t GetStackDelta(OpCode opCode)
 
 bool IsExtOpCode(uint32_t opCode)
 {
-	if (opCode >= uint32_t(OPCODE_MAX))
+	if (opCode >= uint32_t(NUM_OPCODES))
 	{
 		return false;
 	}

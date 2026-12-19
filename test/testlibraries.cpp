@@ -29,7 +29,7 @@ public:
 // RunVMTest always gives the VM a DefaultAllocator.
 int32_t GetNumVMAllocations(Bond::VM &vm)
 {
-	return int32_t(static_cast<Bond::DefaultAllocator &>(vm.GetAllocator()).GetNumAllocations());
+	return int32_t(static_cast<Bond::DefaultAllocator &>(vm.GetAllocator()).GetNumOutstandingAllocations());
 }
 
 
@@ -737,7 +737,7 @@ DEFINE_TEST(VMWithoutStreams)
 	try
 	{
 		CboLoader cboLoader(cboLoaderAllocator);
-		LoadAllLibs(cboLoader);
+		AddAllLibs(cboLoader);
 		cboLoader.AddCboFile(cboBuffer, cboSize);
 		CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
 		VM vm(vmAllocator, *codeSegmentHandle.get(), 96 * 1024);

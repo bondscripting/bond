@@ -5,9 +5,9 @@
 #include <cstddef>
 #include <exception>
 
-#define DEFINE_TEST(testName) void __Test ## testName ## __()
+#define DEFINE_TEST(testName) void Test_ ## testName()
 
-#define TEST_ITEM(testName) {#testName, &__Test ## testName ## __ },
+#define TEST_ITEM(testName) {#testName, &Test_ ## testName },
 
 #define RUN_TESTS(groupName, TEST_ITEMS)                               \
   int main()                                                           \
@@ -102,8 +102,8 @@ public:
 	{
 		if (std::uncaught_exceptions() == mUncaughtExceptions)
 		{
-			Assert(mAllocator.GetNumAllocations() == 0, mFile, mLine,
-				"%s leaked %d chunks of memory.", mName, mAllocator.GetNumAllocations());
+			Assert(mAllocator.GetNumOutstandingAllocations() == 0, mFile, mLine,
+				"%s leaked %d chunks of memory.", mName, mAllocator.GetNumOutstandingAllocations());
 		}
 	}
 

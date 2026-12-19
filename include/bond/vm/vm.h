@@ -237,9 +237,6 @@ private:
 	uint32_t mNextArg;
 };
 
-/// \brief Deprecated name of Invocation, kept for source compatibility.
-using InvocationStackFrame = Invocation;
-
 
 /// \brief A virtual machine that executes the Bond bytecode in a CodeSegment.
 ///
@@ -290,11 +287,11 @@ public:
 
 	/// \brief Returns a pointer to the StackFrame at the top of the call stack, which is that of
 	/// the function currently being executed.
-	StackFrame *GetStackFrame() { return &mStackFrames.GetTop(); }
+	StackFrame *GetCurrentStackFrame() { return &mStackFrames.GetTop(); }
 
 	/// \brief Returns the StackFrame at the top of the call stack, which is that of the function
 	/// currently being executed.
-	const StackFrame &GetStackFrame() const { return mStackFrames.GetTop(); }
+	const StackFrame &GetCurrentStackFrame() const { return mStackFrames.GetTop(); }
 
 	/// \brief Returns the StackFrame immediately below the top of the call stack, which is that of
 	/// the caller of the function currently being executed.

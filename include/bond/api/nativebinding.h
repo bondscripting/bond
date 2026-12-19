@@ -33,7 +33,7 @@ struct NativeFunctionBinding
 
 
 /// \brief A collection of NativeFunctionBindings, typically one per library, passed to
-/// CboLoader::AddNativeBinding.
+/// CboLoader::AddNativeBindingCollection.
 ///
 /// Collections for Bond source files that declare native functions can be generated with a
 /// NativeBindingGenerator.

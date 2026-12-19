@@ -128,7 +128,7 @@ int main(int argc, const char *argv[])
 			InputStreamList cboStreamList((InputStreamList::allocator_type(&allocator)));
 			cboStreamList.reserve(cboFileNameList.size());
 
-			Bond::LoadAllLibs(cboLoader);
+			Bond::AddAllLibs(cboLoader);
 
 			for (const auto &cboFileName: cboFileNameList)
 			{
@@ -148,7 +148,7 @@ int main(int argc, const char *argv[])
 		Bond::VM vm(allocator, *codeSegmentHandle.get(), stackSize * 1024, &inStream, &outStream, &errStream, &streamFactory);
 		codeSegmentHandle->CallStaticInitializers(vm);
 
-		const Bond::Function *entryFunction = codeSegmentHandle->GetFunction(entryPoint);
+		const Bond::Function *entryFunction = codeSegmentHandle->FindFunction(entryPoint);
 		if (entryFunction != nullptr)
 		{
 			if (entryFunction->mParamListSignature.mParamCount == 0)

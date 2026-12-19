@@ -35,7 +35,7 @@ struct CboLoaderResources
 			size_t extTableStart,
 			size_t dataTableStart,
 			size_t dataStart):
-		mConstantTables(reinterpret_cast<ConstantTable *>(memory + constantTablesStart)),
+		mConstantTables(reinterpret_cast<ConstantTables *>(memory + constantTablesStart)),
 		mValue32Table(reinterpret_cast<Value32 *>(memory + value32TableStart)),
 		mValue64Table(reinterpret_cast<Value64 *>(memory + value64TableStart)),
 		mStringTable(reinterpret_cast<StringView *>(memory + stringTableStart)),
@@ -50,7 +50,7 @@ struct CboLoaderResources
 		mDataTable(reinterpret_cast<DataEntry *>(memory + dataTableStart)),
 		mData(reinterpret_cast<uint8_t *>(memory + dataStart))
 	{}
-	ConstantTable *mConstantTables;
+	ConstantTables *mConstantTables;
 	Value32 *mValue32Table;
 	Value64 *mValue64Table;
 	StringView *mStringTable;
@@ -76,7 +76,7 @@ public:
 			InputStream &stream):
 		mValidationResult(validationResult),
 		mResources(resources),
-		mConstantTable(nullptr),
+		mConstantTables(nullptr),
 		mStream(stream)
 	{}
 
@@ -103,7 +103,7 @@ private:
 
 	CboValidator::Result mValidationResult;
 	CboLoaderResources &mResources;
-	ConstantTable *mConstantTable;
+	ConstantTables *mConstantTables;
 	InputStream &mStream;
 };
 
@@ -137,7 +137,7 @@ CodeSegmentHandle CboLoader::Load()
 		CboValidator::Result &result = resultList[i];
 		result = validator.Validate(stream);
 		stream.SetPosition(pos);
-		BOND_CHECK_FORMAT(result.mPointerSize == BOND_NATIVE_POINTER_SIZE, "CBO compiled with incompatible pointer size. CBO pointer size %" BOND_PRIu32 ". Native pointer size %" BOND_PRIu32 ".", GetPointerSize(result.mPointerSize), GetPointerSize(BOND_NATIVE_POINTER_SIZE));
+		BOND_CHECK_FORMAT(result.mPointerSize == BOND_NATIVE_POINTER_SIZE, "CBO compiled with incompatible pointer size. CBO pointer size %" BOND_PRIu32 ". Native pointer size %" BOND_PRIu32 ".", GetPointerSizeInBytes(result.mPointerSize), GetPointerSizeInBytes(BOND_NATIVE_POINTER_SIZE));
 		value32Count += result.mValue32Count;
 		value64Count += result.mValue64Count;
 		stringCount += result.mStringCount;
@@ -157,7 +157,7 @@ CodeSegmentHandle CboLoader::Load()
 
 	size_t memSize = 0;
 	const size_t codeSegmentStart = TallyMemoryRequirements<CodeSegment>(memSize, 1);
-	const size_t constantTablesStart = TallyMemoryRequirements<ConstantTable>(memSize, mInputStreamList.size());
+	const size_t constantTablesStart = TallyMemoryRequirements<ConstantTables>(memSize, mInputStreamList.size());
 	const size_t value32TableStart = TallyMemoryRequirements<Value32>(memSize, value32Count);
 	const size_t value64TableStart = TallyMemoryRequirements<Value64>(memSize, value64Count);
 	const size_t stringTableStart = TallyMemoryRequirements<StringView>(memSize, stringCount);
@@ -219,7 +219,7 @@ CodeSegmentHandle CboLoader::Load()
 	{
 		if (functionTable[i - 1].mName == functionTable[i].mName)
 		{
-			FunctionIsDefinedMultipleTimes(functionTable[i].mName);
+			ThrowFunctionDefinedMultipleTimes(functionTable[i].mName);
 		}
 	}
 
@@ -229,7 +229,7 @@ CodeSegmentHandle CboLoader::Load()
 	{
 		if (dataTable[i - 1].mName == dataTable[i].mName)
 		{
-			DataIsDefinedMultipleTimes(dataTable[i].mName);
+			ThrowDataDefinedMultipleTimes(dataTable[i].mName);
 		}
 	}
 
@@ -257,7 +257,7 @@ CodeSegmentHandle CboLoader::Load()
 
 void CboLoader::BindNativeFunction(const NativeFunctionBinding &binding, const CodeSegment &codeSegment)
 {
-	Function *function = const_cast<Function *>(codeSegment.GetFunction(binding.mName));
+	Function *function = const_cast<Function *>(codeSegment.FindFunction(binding.mName));
 	if (function != nullptr)
 	{
 		if (function->IsNative())
@@ -266,12 +266,12 @@ void CboLoader::BindNativeFunction(const NativeFunctionBinding &binding, const C
 		}
 		else
 		{
-			FunctionIsNotNative(*function);
+			ThrowFunctionNotNative(*function);
 		}
 	}
 	else
 	{
-		UnresolvedQualifiedName(binding.mName);
+		ThrowUnresolvedQualifiedName(binding.mName);
 	}
 }
 
@@ -282,7 +282,7 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 	{
 		if (function.mNativeFunction == nullptr)
 		{
-			FunctionIsNotBound(function);
+			ThrowFunctionNotBound(function);
 		}
 	}
 	else
@@ -322,7 +322,7 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 					break;
 				case OC_PARAM_NAME:
 				{
-					const QualifiedName &name = function.mConstantTable->mQualifiedNameTable[Value16(code).mUShort];
+					const QualifiedName &name = function.mConstantTables->mQualifiedNameTable[Value16(code).mUShort];
 					int32_t resolvedIndex = -1;
 
 					switch (opCode)
@@ -361,7 +361,7 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 					}
 					else
 					{
-						UnresolvedQualifiedName(name);
+						ThrowUnresolvedQualifiedName(name);
 					}
 				}
 				break;
@@ -399,7 +399,7 @@ void CboLoader::ProcessFunction(Function &function, const CodeSegment &codeSegme
 }
 
 
-void CboLoader::FunctionIsNotNative(const Function &function) const
+void CboLoader::ThrowFunctionNotNative(const Function &function) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -408,7 +408,7 @@ void CboLoader::FunctionIsNotNative(const Function &function) const
 }
 
 
-void CboLoader::FunctionIsNotBound(const Function &function) const
+void CboLoader::ThrowFunctionNotBound(const Function &function) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -417,7 +417,7 @@ void CboLoader::FunctionIsNotBound(const Function &function) const
 }
 
 
-void CboLoader::FunctionIsDefinedMultipleTimes(const QualifiedName &name) const
+void CboLoader::ThrowFunctionDefinedMultipleTimes(const QualifiedName &name) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -426,7 +426,7 @@ void CboLoader::FunctionIsDefinedMultipleTimes(const QualifiedName &name) const
 }
 
 
-void CboLoader::DataIsDefinedMultipleTimes(const QualifiedName &name) const
+void CboLoader::ThrowDataDefinedMultipleTimes(const QualifiedName &name) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -435,7 +435,7 @@ void CboLoader::DataIsDefinedMultipleTimes(const QualifiedName &name) const
 }
 
 
-void CboLoader::UnresolvedQualifiedName(const QualifiedName &name) const
+void CboLoader::ThrowUnresolvedQualifiedName(const QualifiedName &name) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -444,7 +444,7 @@ void CboLoader::UnresolvedQualifiedName(const QualifiedName &name) const
 }
 
 
-void CboLoader::UnresolvedQualifiedName(const char *name) const
+void CboLoader::ThrowUnresolvedQualifiedName(const char *name) const
 {
 	BOND_ERROR_FORMAT("Unresolved qualified name '%s'.", name);
 }
@@ -452,11 +452,11 @@ void CboLoader::UnresolvedQualifiedName(const char *name) const
 
 void CboLoaderCore::Load()
 {
-	mConstantTable = mResources.mConstantTables++;
-	mConstantTable->mValue32Table = mResources.mValue32Table;
-	mConstantTable->mValue64Table = mResources.mValue64Table;
-	mConstantTable->mStringTable = mResources.mStringTable;
-	mConstantTable->mQualifiedNameTable = mResources.mQualifiedNameTable;
+	mConstantTables = mResources.mConstantTables++;
+	mConstantTables->mValue32Table = mResources.mValue32Table;
+	mConstantTables->mValue64Table = mResources.mValue64Table;
+	mConstantTables->mStringTable = mResources.mStringTable;
+	mConstantTables->mQualifiedNameTable = mResources.mQualifiedNameTable;
 
 	// Skip some header information that is already included in the validation result.
 	Skip((2 * sizeof(Value32)) + (7 * sizeof(Value16)));
@@ -496,7 +496,7 @@ void CboLoaderCore::Load()
 		for (size_t j = 0; j < numElements; ++j)
 		{
 			const size_t elementIndex = ReadValue16().mUShort;
-			*element++ = mConstantTable->mStringTable[elementIndex].data();
+			*element++ = mConstantTables->mStringTable[elementIndex].data();
 		}
 		*element++ = nullptr;
 	}
@@ -562,10 +562,10 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 
 	Function *function = isStaticInitializer ?
 		mResources.mStaticInitializerTable++ : mResources.mFunctionTable++;
-	function->mName = mConstantTable->mQualifiedNameTable[functionNameIndex];
+	function->mName = mConstantTables->mQualifiedNameTable[functionNameIndex];
 	function->mReturnSignature = LoadReturnSignature();
 	function->mParamListSignature = LoadParamListSignature();
-	function->mConstantTable = mConstantTable;
+	function->mConstantTables = mConstantTables;
 	function->mArgSize = ReadValue32().mUInt;
 	function->mPackedArgSize = ReadValue32().mUInt;
 	function->mLocalSize = ReadValue32().mUInt;
@@ -612,7 +612,7 @@ void CboLoaderCore::LoadDataBlob(size_t blobEnd)
 	DataEntry *dataEntry = mResources.mDataTable;
 
 	const size_t nameIndex = ReadValue16().mUShort;
-	dataEntry->mName = mConstantTable->mQualifiedNameTable[nameIndex];
+	dataEntry->mName = mConstantTables->mQualifiedNameTable[nameIndex];
 	const uint32_t sizeAndType = ReadValue32().mUInt;
 	uint32_t size;
 	SignatureType type;
@@ -654,7 +654,7 @@ void CboLoaderCore::LoadDataBlob(size_t blobEnd)
 		{
 			if (payload.mUInt != BOND_UINT_MAX)
 			{
-				*reinterpret_cast<Value64 *>(dataEntry->mData) = mConstantTable->mValue64Table[payload.mUInt];
+				*reinterpret_cast<Value64 *>(dataEntry->mData) = mConstantTables->mValue64Table[payload.mUInt];
 			}
 		}
 		break;

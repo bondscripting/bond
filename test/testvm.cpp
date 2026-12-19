@@ -1770,7 +1770,7 @@ public:
 
 	virtual void FreeAligned(void *buffer) override { mInner.FreeAligned(buffer); }
 
-	int GetNumAllocations() const { return mInner.GetNumAllocations(); }
+	int GetNumOutstandingAllocations() const { return mInner.GetNumOutstandingAllocations(); }
 
 private:
 	Bond::DefaultAllocator mInner;
@@ -1836,7 +1836,7 @@ void ValidateStackSize(
 				call(vm);
 			}
 		}
-		Assert(allocator.GetNumAllocations() == 0, assertFile, assertLine, "The VM leaked its stack.");
+		Assert(allocator.GetNumOutstandingAllocations() == 0, assertFile, assertLine, "The VM leaked its stack.");
 	}
 }
 
@@ -1858,8 +1858,8 @@ void ValidateStackBoundary(
 {
 	using namespace TestFramework;
 
-	const Bond::Function *outer = codeSegment.GetFunction(outerName);
-	const Bond::Function *inner = codeSegment.GetFunction(innerName);
+	const Bond::Function *outer = codeSegment.FindFunction(outerName);
+	const Bond::Function *inner = codeSegment.FindFunction(innerName);
 	Assert((outer != nullptr) && (inner != nullptr), assertFile, assertLine,
 		"Failed to look up '%s' or '%s'.", outerName, innerName);
 
@@ -1904,8 +1904,8 @@ DEFINE_TEST(StackBoundary)
 
 		// InnerAlign must be reached with invokealign, and Nothing must have no operand stack, which
 		// leaves a frame extent of one byte past its arguments and locals.
-		const Function *innerAlign = codeSegment.GetFunction("InnerAlign");
-		const Function *nothing = codeSegment.GetFunction("Nothing");
+		const Function *innerAlign = codeSegment.FindFunction("InnerAlign");
+		const Function *nothing = codeSegment.FindFunction("Nothing");
 		ASSERT_MESSAGE((innerAlign != nullptr) && (innerAlign->mFramePointerAlignment > uint32_t(BOND_SLOT_SIZE)),
 			"InnerAlign must have an over-aligned frame pointer.");
 		ASSERT_MESSAGE((nothing != nullptr) && (nothing->mFrameExtent == (nothing->mArgSize + nothing->mLocalSize + 1)),
@@ -1957,7 +1957,7 @@ DEFINE_TEST(MultiFileTwoCbos)
 	try
 	{
 		CboLoader cboLoader(cboLoaderAllocator);
-		LoadAllLibs(cboLoader);
+		AddAllLibs(cboLoader);
 		cboLoader.AddCboFile(cboBufferA, cboSizeA);
 		cboLoader.AddCboFile(cboBufferB, cboSizeB);
 		CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
@@ -1986,7 +1986,7 @@ DEFINE_TEST(IncludeOnlyDoesNotLink)
 	AllocationLeakGuard<DefaultAllocator> cboLoaderLeakGuard(cboLoaderAllocator, "CBO loader", __FILE__, __LINE__);
 
 	CboLoader cboLoader(cboLoaderAllocator);
-	LoadAllLibs(cboLoader);
+	AddAllLibs(cboLoader);
 	cboLoader.AddCboFile(cboBuffer, cboSize);
 	ASSERT_BOND_EXCEPTION("Unresolved qualified name", cboLoader.Load());
 }
@@ -2038,7 +2038,7 @@ void ValidateInitOrderTwoCbos(const char *assertFile, int assertLine, bool first
 	try
 	{
 		CboLoader cboLoader(cboLoaderAllocator);
-		LoadAllLibs(cboLoader);
+		AddAllLibs(cboLoader);
 		if (firstLoadedFirst)
 		{
 			cboLoader.AddCboFile(cboBufferFirst, cboSizeFirst);
@@ -2134,7 +2134,7 @@ int64_t GetCallSitePc(const char *line, const char *prefix)
 
 bool IsInvokeAt(const Bond::VM &vm, const char *functionName, int64_t pc)
 {
-	const Bond::Function *function = vm.GetCodeSegment().GetFunction(functionName);
+	const Bond::Function *function = vm.GetCodeSegment().FindFunction(functionName);
 	if ((function == nullptr) || (pc < 0) || (pc >= int64_t(function->mCodeSize)))
 	{
 		return false;

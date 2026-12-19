@@ -75,7 +75,7 @@ public:
 	virtual void Free(void *buffer) override { mInner.Free(buffer); }
 	virtual void FreeAligned(void *buffer) override { mInner.FreeAligned(buffer); }
 
-	int GetNumAllocations() const { return mInner.GetNumAllocations(); }
+	int GetNumOutstandingAllocations() const { return mInner.GetNumOutstandingAllocations(); }
 	int GetNumCalls() const { return mNumCalls; }
 
 private:
@@ -92,7 +92,7 @@ public:
 
 	virtual pos_t GetPosition() const override { return pos_t(mPosition); }
 	virtual pos_t GetEndPosition() const override { return pos_t(mBytes.size()); }
-	virtual void SetPosition(off_t offset) override { mPosition = size_t(offset); }
+	virtual void SetPosition(pos_t position) override { mPosition = size_t(position); }
 	virtual void SetPositionFromEnd(off_t offset) override { mPosition = size_t(off_t(mBytes.size()) + offset); }
 
 	virtual void AddOffset(off_t offset) override
@@ -270,7 +270,7 @@ PipelineResult CompileAndRun(Bond::Allocator &allocator, Func validate)
 	result.mCboSize = cboStream.GetSize();
 
 	Bond::CboLoader cboLoader(allocator);
-	cboLoader.AddNativeBinding(EXE_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(EXE_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cboStream.GetData(), cboStream.GetSize());
 	Bond::CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
 
@@ -349,7 +349,7 @@ DEFINE_TEST(ExportedData)
 	ASSERT_MESSAGE(Bond::INT_TOKEN.GetTokenType() == Bond::Token::KEY_INT, "INT_TOKEN has the wrong type.");
 	ASSERT_MESSAGE(Bond::PRIMITIVE_TYPE_SPECIFIERS_TYPESET.Contains(Bond::Token::KEY_INT), "KEY_INT is not a primitive type specifier.");
 	ASSERT_MESSAGE(!Bond::PRIMITIVE_TYPE_SPECIFIERS_TYPESET.Contains(Bond::Token::KEY_STRUCT), "KEY_STRUCT is a primitive type specifier.");
-	ASSERT_MESSAGE(Bond::Token::GetTokenName(Bond::Token::KEY_VOID) != nullptr, "KEY_VOID has no name.");
+	ASSERT_MESSAGE(Bond::Token::GetTokenTypeName(Bond::Token::KEY_VOID) != nullptr, "KEY_VOID has no name.");
 
 	ASSERT_MESSAGE(Bond::INCLUDE_FILE_INDEX.GetNumDataViews() > 0, "INCLUDE_FILE_INDEX is empty.");
 	ASSERT_MESSAGE(Bond::INCLUDE_FILE_INDEX.GetDataViewNames()[0] == "debug.bond","INCLUDE_FILE_INDEX has the wrong first name.");
@@ -390,7 +390,7 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 	ASSERT_MESSAGE(result.mCboSize > 0, "The executable's output stream received no bytecode.");
 	ASSERT_MESSAGE(callStackDump.GetText().find("AddViaNative") != std::string::npos, "The call stack dump does not mention AddViaNative.");
 	ASSERT_MESSAGE(allocator.GetNumCalls() > 0, "The library never used the executable's allocator.");
-	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations.", allocator.GetNumAllocations());
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
 }
 
 
@@ -414,7 +414,7 @@ DEFINE_TEST(ExceptionThrownByExecutableCrossesLibrary)
 	}
 
 	ASSERT_MESSAGE(caught, "The exception thrown through the library was not caught as Bond::Exception.");
-	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations while unwinding.", allocator.GetNumAllocations());
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations while unwinding.", allocator.GetNumOutstandingAllocations());
 }
 
 
@@ -436,7 +436,7 @@ DEFINE_TEST(ExceptionThrownByLibraryCaughtByExecutable)
 	}
 
 	ASSERT_MESSAGE(caught, "The library's exception was not caught as Bond::Exception.");
-	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations.", allocator.GetNumAllocations());
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
 }
 
 
@@ -448,11 +448,11 @@ DEFINE_TEST(AllocationsCrossModules)
 		// Constructed and destroyed in the executable, but its virtual methods live in the library.
 		const uint8_t data[] = {1, 2, 3};
 		Bond::InputStreamHandle stream = allocator.AllocOwnedObject<Bond::MemoryInputStream>(data, Bond::Stream::pos_t(sizeof(data)));
-		ASSERT_FORMAT(allocator.GetNumAllocations() == 1, "Expected 1 allocation, but was %d.", allocator.GetNumAllocations());
+		ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 1, "Expected 1 allocation, but was %d.", allocator.GetNumOutstandingAllocations());
 		ASSERT_MESSAGE(stream->Read() == 1, "Read the wrong first byte.");
 		ASSERT_MESSAGE(stream->Read() == 2, "Read the wrong second byte.");
 	}
-	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations.", allocator.GetNumAllocations());
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
 
 	// Out-of-line library code allocating and freeing through an executable-defined allocator.
 	void *aligned = allocator.AllocateAligned(100, 64);
@@ -464,7 +464,7 @@ DEFINE_TEST(AllocationsCrossModules)
 	void *libraryAligned = libraryAllocator.AllocateAligned(100, 32);
 	ASSERT_MESSAGE((reinterpret_cast<uintptr_t>(libraryAligned) % 32) == 0, "DefaultAllocator returned a misaligned pointer.");
 	libraryAllocator.FreeAligned(libraryAligned);
-	ASSERT_FORMAT(libraryAllocator.GetNumAllocations() == 0, "Leaked %d allocations.", libraryAllocator.GetNumAllocations());
+	ASSERT_FORMAT(libraryAllocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", libraryAllocator.GetNumOutstandingAllocations());
 }
 
 

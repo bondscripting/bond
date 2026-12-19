@@ -117,7 +117,7 @@ public:
 	bool IsResolved() const { return mResolved; }
 
 	/// \brief Marks the type and value as resolved.
-	void Resolve() { mResolved = true; }
+	void SetResolved() { mResolved = true; }
 
 private:
 	Value mValue;

@@ -108,61 +108,61 @@ typename Bond::enable_if<size == POINTER_64BIT, const DataView &>::type GetLibTy
 }
 
 
-void LoadAllLibs(CboLoader &cboLoader)
+void AddAllLibs(CboLoader &cboLoader)
 {
-	LoadLibDebug(cboLoader);
-	LoadLibIo(cboLoader);
-	LoadLibMath(cboLoader);
-	LoadLibMemory(cboLoader);
-	LoadLibString(cboLoader);
-	LoadLibType(cboLoader);
+	AddLibDebug(cboLoader);
+	AddLibIo(cboLoader);
+	AddLibMath(cboLoader);
+	AddLibMemory(cboLoader);
+	AddLibString(cboLoader);
+	AddLibType(cboLoader);
 }
 
 
-void LoadLibDebug(CboLoader &cboLoader)
+void AddLibDebug(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibDebugCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(DEBUG_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(DEBUG_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 
 
-void LoadLibIo(CboLoader &cboLoader)
+void AddLibIo(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibIoCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(IO_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(IO_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 
 
-void LoadLibMath(CboLoader &cboLoader)
+void AddLibMath(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibMathCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(MATH_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(MATH_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 
 
-void LoadLibMemory(CboLoader &cboLoader)
+void AddLibMemory(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibMemoryCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(MEMORY_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(MEMORY_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 
 
-void LoadLibString(CboLoader &cboLoader)
+void AddLibString(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibStringCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(STRING_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(STRING_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 
 
-void LoadLibType(CboLoader &cboLoader)
+void AddLibType(CboLoader &cboLoader)
 {
 	const auto &cbo = GetLibTypeCbo<BOND_NATIVE_POINTER_SIZE>();
-	cboLoader.AddNativeBinding(TYPE_BINDING_COLLECTION);
+	cboLoader.AddNativeBindingCollection(TYPE_BINDING_COLLECTION);
 	cboLoader.AddCboFile(cbo.GetData(), cbo.GetLength());
 }
 

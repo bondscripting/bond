@@ -75,7 +75,7 @@ inline uint16_t EncodePointerSize(uint16_t flags, PointerSize pointerSize)
 ///        version of a supported major version can be loaded.
 /// \returns True if the major version is in the range [CBO_MIN_SUPPORTED_MAJOR_VERSION,
 ///        CBO_MAX_SUPPORTED_MAJOR_VERSION].
-inline bool IsCBOFormatLoadable(uint32_t majorVersion, uint32_t minorVersion)
+inline bool IsCboFormatLoadable(uint32_t majorVersion, uint32_t minorVersion)
 {
 	return
 		(majorVersion >= CBO_MIN_SUPPORTED_MAJOR_VERSION) &&
@@ -89,7 +89,7 @@ inline bool IsCBOFormatLoadable(uint32_t majorVersion, uint32_t minorVersion)
 /// \returns True if the major/minor version pair is in the range from
 ///        CBO_MIN_SUPPORTED_MAJOR_VERSION.CBO_MIN_SUPPORTED_MINOR_VERSION to
 ///        CBO_MAX_SUPPORTED_MAJOR_VERSION.CBO_MAX_SUPPORTED_MINOR_VERSION inclusive.
-inline bool IsCBOFormatSupported(uint32_t majorVersion, uint32_t minorVersion)
+inline bool IsCboFormatSupported(uint32_t majorVersion, uint32_t minorVersion)
 {
 	return
 		((majorVersion > CBO_MIN_SUPPORTED_MAJOR_VERSION) ||

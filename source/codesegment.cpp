@@ -5,7 +5,7 @@
 namespace Bond
 {
 
-const Function *CodeSegment::GetFunction(const QualifiedName &qualifiedName) const
+const Function *CodeSegment::FindFunction(const QualifiedName &qualifiedName) const
 {
 	auto comparator = [](const Function &a, const QualifiedName &b) { return a.mName < b; };
 	const Function *first = mFunctionTable;
@@ -15,7 +15,7 @@ const Function *CodeSegment::GetFunction(const QualifiedName &qualifiedName) con
 }
 
 
-const Function *CodeSegment::GetFunction(const char *qualifiedName) const
+const Function *CodeSegment::FindFunction(const char *qualifiedName) const
 {
 	auto comparator = [](const Function &a, const char *b) { return a.mName < b; };
 	const Function *first = mFunctionTable;
@@ -45,7 +45,7 @@ int32_t CodeSegment::GetFunctionIndex(const char *qualifiedName) const
 }
 
 
-const DataEntry *CodeSegment::GetDataEntry(const QualifiedName &qualifiedName) const
+const DataEntry *CodeSegment::FindDataEntry(const QualifiedName &qualifiedName) const
 {
 	auto comparator = [](const DataEntry &a, const QualifiedName &b) { return a.mName < b; };
 	const DataEntry *first = mDataTable;
@@ -55,7 +55,7 @@ const DataEntry *CodeSegment::GetDataEntry(const QualifiedName &qualifiedName) c
 }
 
 
-const DataEntry *CodeSegment::GetDataEntry(const char *qualifiedName) const
+const DataEntry *CodeSegment::FindDataEntry(const char *qualifiedName) const
 {
 	auto comparator = [](const DataEntry &a, const char *b) { return a.mName < b; };
 	const DataEntry *first = mDataTable;

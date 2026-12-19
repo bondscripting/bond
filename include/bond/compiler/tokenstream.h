@@ -93,13 +93,13 @@ public:
 	/// \brief Sets the current position of the stream.
 	/// \param index The position that the stream is set to. It is clamped to the range
 	///        [0, GetLength() - 1].
-	void SetPosition(int index) { mIndex = ValidIndex(index); }
+	void SetPosition(int index) { mIndex = ClampIndex(index); }
 
 	/// \brief Returns the total number of tokens in the stream.
 	int GetLength() const { return mLength; }
 
 private:
-	int ValidIndex(int index) const { return (index < 0) ? 0 : (index >= mLength) ? (mLength - 1) : index; }
+	int ClampIndex(int index) const { return (index < 0) ? 0 : (index >= mLength) ? (mLength - 1) : index; }
 
 	const Token *mBuffer;
 	int mLength;

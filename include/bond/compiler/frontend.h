@@ -30,9 +30,9 @@ class TranslationUnit;
 /// for each Bond source file. Only the TranslationUnits for the files that were explicitly added
 /// to the input file list are flagged as requiring code generation, in the order they were added.
 ///
-/// File names are normalized lexically by NormalizePath (see bond/io/path.h): backslashes become
-/// forward slashes, "." segments and repeated separators are removed, and "dir/.." pairs are
-/// collapsed. A file is loaded at most once, so an include directive that resolves to the
+/// File names are normalized lexically by JoinAndNormalizePath (see bond/io/path.h): backslashes
+/// become forward slashes, "." segments and repeated separators are removed, and "dir/.." pairs
+/// are collapsed. A file is loaded at most once, so an include directive that resolves to the
 /// normalized name of a file that is already loaded has no effect. Symbolic links and case
 /// differences are not detected, so two names for the same file that differ in those respects
 /// load it twice.

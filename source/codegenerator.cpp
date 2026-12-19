@@ -133,7 +133,7 @@ static TypeDescriptor GetBinaryOperationType(const TypeDescriptor &lhDescriptor,
 
 
 // Returns the conditional branch that performs the given int comparison and branches if its result
-// is jumpIfTrue, or OPCODE_MAX if there is none. For ints, a relation is false exactly when its
+// is jumpIfTrue, or NUM_OPCODES if there is none. For ints, a relation is false exactly when its
 // inverse is true, e.g. !(a < b) is a >= b.
 static OpCode GetFusedBranchOpCode(OpCode compareOpCode, bool jumpIfTrue)
 {
@@ -145,7 +145,7 @@ static OpCode GetFusedBranchOpCode(OpCode compareOpCode, bool jumpIfTrue)
 		case OPCODE_CMPLEI: return jumpIfTrue ? OPCODE_IFLEI : OPCODE_IFGTI;
 		case OPCODE_CMPGTI: return jumpIfTrue ? OPCODE_IFGTI : OPCODE_IFLEI;
 		case OPCODE_CMPGEI: return jumpIfTrue ? OPCODE_IFGEI : OPCODE_IFLTI;
-		default: return OPCODE_MAX;
+		default: return NUM_OPCODES;
 	}
 }
 
@@ -167,7 +167,7 @@ static bool GetIncrementDelta(const Expression *expression, bool negate, int64_t
 		return false;
 	}
 	delta = negate ? -value : value;
-	return IsInRange<int8_t>(delta);
+	return IsExactlyRepresentable<int8_t>(delta);
 }
 
 
@@ -970,7 +970,7 @@ void GeneratorCore::Visit(const NamedInitializer *namedInitializer)
 
 		case SCOPE_LOCAL:
 		{
-			if (!namedInitializer->IsElidable())
+			if (!namedInitializer->IsStorageElidable())
 			{
 				const TypeDescriptor &lhDescriptor = namedInitializer->GetTypeAndValue()->GetTypeDescriptor();
 				const int32_t offset = AllocateLocal(lhDescriptor);
@@ -1257,10 +1257,10 @@ void GeneratorCore::Visit(const ForStatement *forStatement)
 	const size_t conditionLabel = CreateLabel();
 	const size_t loopEndLabel = CreateLabel();
 
-	// A constant true loop with no counting expression whose body ends in 'if (c) break;' uses that
+	// A constant true loop with no iteration expression whose body ends in 'if (c) break;' uses that
 	// test as its back-edge. Continue then jumps to the start, since nothing follows the body.
 	const IfStatement *tailBreak =
-		(isConstant && (forStatement->GetCountingExpression() == nullptr)) ?
+		(isConstant && (forStatement->GetIterationExpression() == nullptr)) ?
 		GetTailBreak(forStatement->GetBody()) : nullptr;
 
 	auto continueElement = mContinueLabel.Push((tailBreak != nullptr) ? loopStartLabel : countingLabel);
@@ -1278,7 +1278,7 @@ void GeneratorCore::Visit(const ForStatement *forStatement)
 
 	{
 		auto countingRef = mValueRef.Push();
-		TraverseOmitOptionalTemporaries(forStatement->GetCountingExpression());
+		TraverseOmitOptionalTemporaries(forStatement->GetIterationExpression());
 	}
 
 	SetLabelValue(conditionLabel, GetByteCode().size());
@@ -1321,7 +1321,7 @@ void GeneratorCore::Visit(const JumpStatement *jumpStatement)
 			auto rhRef = mValueRef.Push();
 			Traverse(rhs);
 
-			if (returnDescriptor->IsPointerType())
+			if (returnDescriptor->IsPointerLikeType())
 			{
 				EmitPushValueRefAs(rhRef, rhDescriptor, *returnDescriptor);
 				EmitOpCode(RETURN_OPCODES.GetPointerOpCode(mPointerSize));
@@ -1446,27 +1446,27 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			case Token::ASSIGN:
 				valueRef = EmitAssignmentOperator(binaryExpression);
 				break;
-			case Token::ASSIGN_LEFT:
+			case Token::ASSIGN_SHIFT_LEFT:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, LSH_OPCODES);
 				break;
-			case Token::ASSIGN_RIGHT:
+			case Token::ASSIGN_SHIFT_RIGHT:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, RSH_OPCODES);
 				break;
 			case Token::ASSIGN_MOD:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, REM_OPCODES);
 				break;
-			case Token::ASSIGN_AND:
+			case Token::ASSIGN_BIT_AND:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, AND_OPCODES);
 				break;
-			case Token::ASSIGN_OR:
+			case Token::ASSIGN_BIT_OR:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, OR_OPCODES);
 				break;
-			case Token::ASSIGN_XOR:
+			case Token::ASSIGN_BIT_XOR:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, XOR_OPCODES);
 				break;
 
 			case Token::ASSIGN_PLUS:
-				if (lhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerCompoundAssignmentOperator(lhs, rhs, 1);
 				}
@@ -1477,7 +1477,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				break;
 
 			case Token::ASSIGN_MINUS:
-				if (lhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerCompoundAssignmentOperator(lhs, rhs, -1);
 				}
@@ -1493,10 +1493,10 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			case Token::ASSIGN_DIV:
 				valueRef = EmitCompoundAssignmentOperator(binaryExpression, DIV_OPCODES);
 				break;
-			case Token::OP_AND:
+			case Token::OP_LOGICAL_AND:
 				EmitLogicalOperator(binaryExpression, OPCODE_BRZ, OPCODE_NBRZ, OPCODE_BRNZ, OPCODE_NBRNZ);
 				break;
-			case Token::OP_OR:
+			case Token::OP_LOGICAL_OR:
 				EmitLogicalOperator(binaryExpression, OPCODE_BRNZ, OPCODE_NBRNZ, OPCODE_BRZ, OPCODE_NBRZ);
 				break;
 			case Token::OP_AMP:
@@ -1511,14 +1511,14 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			case Token::OP_MOD:
 				valueRef = EmitSimpleBinaryOperator(binaryExpression, REM_OPCODES);
 				break;
-			case Token::OP_LEFT:
+			case Token::OP_SHIFT_LEFT:
 				valueRef = EmitSimpleBinaryOperator(binaryExpression, LSH_OPCODES);
 				break;
-			case Token::OP_RIGHT:
+			case Token::OP_SHIFT_RIGHT:
 				valueRef = EmitSimpleBinaryOperator(binaryExpression, RSH_OPCODES);
 				break;
 			case Token::OP_LT:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPLT_OPCODES);
 				}
@@ -1528,7 +1528,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				break;
 			case Token::OP_LTE:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPLE_OPCODES);
 				}
@@ -1538,7 +1538,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				break;
 			case Token::OP_GT:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPGT_OPCODES);
 				}
@@ -1548,7 +1548,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				break;
 			case Token::OP_GTE:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPGE_OPCODES);
 				}
@@ -1558,7 +1558,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				break;
 			case Token::OP_EQUAL:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPEQ_OPCODES);
 				}
@@ -1568,7 +1568,7 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				}
 				break;
 			case Token::OP_NOT_EQUAL:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerComparison(binaryExpression,CMPNE_OPCODES);
 				}
@@ -1580,11 +1580,11 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 
 			case Token::OP_PLUS:
 			{
-				if (lhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerArithmetic(lhs, rhs, 1, false);
 				}
-				else if (rhDescriptor.IsPointerType())
+				else if (rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerArithmetic(rhs, lhs, 1, false);
 				}
@@ -1596,15 +1596,15 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 			break;
 
 			case Token::OP_MINUS:
-				if (lhDescriptor.IsPointerType() && rhDescriptor.IsPointerType())
+				if (lhDescriptor.IsPointerLikeType() && rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerDifference(lhs, rhs);
 				}
-				else if (lhDescriptor.IsPointerType())
+				else if (lhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerArithmetic(lhs, rhs, -1, false);
 				}
-				else if (rhDescriptor.IsPointerType())
+				else if (rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerArithmetic(rhs, lhs, -1, false);
 				}
@@ -1647,7 +1647,7 @@ void GeneratorCore::Visit(const UnaryExpression *unaryExpression)
 				break;
 
 			case Token::OP_INC:
-				if (rhDescriptor.IsPointerType())
+				if (rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerIncrementOperator(unaryExpression, unaryExpression->GetRhs(), PREFIX, 1);
 				}
@@ -1658,7 +1658,7 @@ void GeneratorCore::Visit(const UnaryExpression *unaryExpression)
 				break;
 
 			case Token::OP_DEC:
-				if (rhDescriptor.IsPointerType())
+				if (rhDescriptor.IsPointerLikeType())
 				{
 					valueRef = EmitPointerIncrementOperator(unaryExpression, unaryExpression->GetRhs(), PREFIX, -1);
 				}
@@ -1668,7 +1668,7 @@ void GeneratorCore::Visit(const UnaryExpression *unaryExpression)
 				}
 				break;
 
-			case Token::OP_NOT:
+			case Token::OP_LOGICAL_NOT:
 				valueRef = EmitNotOperator(unaryExpression);
 				break;
 
@@ -1703,7 +1703,7 @@ void GeneratorCore::Visit(const PostfixExpression *postfixExpression)
 	switch (op->GetTokenType())
 	{
 		case Token::OP_INC:
-			if (lhDescriptor.IsPointerType())
+			if (lhDescriptor.IsPointerLikeType())
 			{
 				valueRef = EmitPointerIncrementOperator(postfixExpression, postfixExpression->GetLhs(), POSTFIX, 1);
 			}
@@ -1714,7 +1714,7 @@ void GeneratorCore::Visit(const PostfixExpression *postfixExpression)
 			break;
 
 		case Token::OP_DEC:
-			if (lhDescriptor.IsPointerType())
+			if (lhDescriptor.IsPointerLikeType())
 			{
 				valueRef = EmitPointerIncrementOperator(postfixExpression, postfixExpression->GetLhs(), POSTFIX, -1);
 			}
@@ -2301,7 +2301,7 @@ void GeneratorCore::EmitPushValueRef(const ValueRef &valueRef, const TypeDescrip
 
 void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset)
 {
-	if (!IsInRange<int16_t>(offset))
+	if (!IsExactlyRepresentable<int16_t>(offset))
 	{
 		// There are no push instructions with a wide frame offset. Load through the address instead.
 		EmitOpCodeWithOffset(OPCODE_LEA_FP, offset);
@@ -2340,7 +2340,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue(const TypeDescriptor &type
 				break;
 		}
 	}
-	else if (typeDescriptor.IsPointerType())
+	else if (typeDescriptor.IsPointerLikeType())
 	{
 		EmitPushFramePointerIndirectPointer(offset);
 	}
@@ -2394,7 +2394,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue32(int32_t offset)
 			EmitOpCode(OPCODE_PUSH32_L3);
 			break;
 		default:
-			if (IsInRange<int16_t>(offset))
+			if (IsExactlyRepresentable<int16_t>(offset))
 			{
 				EmitOpCodeWithOffset(OPCODE_PUSH32, offset);
 			}
@@ -2437,7 +2437,7 @@ void GeneratorCore::EmitPushFramePointerIndirectValue64(int32_t offset)
 			EmitOpCode(OPCODE_PUSH64_L3);
 			break;
 		default:
-			if (IsInRange<int16_t>(offset))
+			if (IsExactlyRepresentable<int16_t>(offset))
 			{
 				EmitOpCodeWithOffset(OPCODE_PUSH64, offset);
 			}
@@ -2466,7 +2466,7 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 	// or loadc_x, which also compute it. uchar and bool keep ptroffi and loaduc.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	const bool isChar = typeDescriptor.IsValueType() && (typeDescriptor.GetPrimitiveType() == Token::KEY_CHAR);
-	if ((wordSize != 0) && IsInRange<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
+	if ((wordSize != 0) && IsExactlyRepresentable<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
 	{
 		EmitLoadThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
 		return;
@@ -2527,7 +2527,7 @@ void GeneratorCore::EmitPushAddressIndirectValue(const TypeDescriptor &typeDescr
 			break;
 		}
 	}
-	else if (typeDescriptor.IsPointerType())
+	else if (typeDescriptor.IsPointerLikeType())
 	{
 		EmitOpCode(LOAD_OPCODES.GetPointerOpCode(mPointerSize));
 	}
@@ -2556,7 +2556,7 @@ void GeneratorCore::EmitLoadMem(const TypeDescriptor &typeDescriptor)
 
 void GeneratorCore::EmitPushStackValue(const TypeDescriptor &typeDescriptor, int32_t offset)
 {
-	if (typeDescriptor.IsPointerType())
+	if (typeDescriptor.IsPointerLikeType())
 	{
 		EmitAccumulateAddressOffset(offset);
 	}
@@ -2650,22 +2650,22 @@ void GeneratorCore::EmitPushConstantInt(int32_t value)
 			EmitOpCode(OPCODE_CONSTI_8);
 			break;
 		default:
-			if (IsInRange<int8_t>(value))
+			if (IsExactlyRepresentable<int8_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTC);
 				GetByteCode().push_back(uint8_t(value));
 			}
-			else if (IsInRange<uint8_t>(value))
+			else if (IsExactlyRepresentable<uint8_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTUC);
 				GetByteCode().push_back(uint8_t(value));
 			}
-			else if (IsInRange<int16_t>(value))
+			else if (IsExactlyRepresentable<int16_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTS);
 				EmitValue16(Value16(value));
 			}
-			else if (IsInRange<uint16_t>(value))
+			else if (IsExactlyRepresentable<uint16_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTUS);
 				EmitValue16(Value16(value));
@@ -2700,12 +2700,12 @@ void GeneratorCore::EmitPushConstantUInt(uint32_t value)
 			EmitOpCode(OPCODE_CONSTI_8);
 			break;
 		default:
-			if (IsInRange<uint8_t>(value))
+			if (IsExactlyRepresentable<uint8_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTUC);
 				GetByteCode().push_back(uint8_t(value));
 			}
-			else if (IsInRange<uint16_t>(value))
+			else if (IsExactlyRepresentable<uint16_t>(value))
 			{
 				EmitOpCode(OPCODE_CONSTUS);
 				EmitValue16(Value16(value));
@@ -2872,7 +2872,7 @@ void GeneratorCore::EmitPopValueRef(const ValueRef &valueRef, const TypeDescript
 
 void GeneratorCore::EmitPopFramePointerIndirectValue(const TypeDescriptor &typeDescriptor, int32_t offset)
 {
-	if (!IsInRange<int16_t>(offset))
+	if (!IsExactlyRepresentable<int16_t>(offset))
 	{
 		// There are no pop instructions with a wide frame offset. Stores take their address on top
 		// of the value, so push the address and store through it.
@@ -2906,7 +2906,7 @@ void GeneratorCore::EmitPopFramePointerIndirectValue(const TypeDescriptor &typeD
 				break;
 		}
 	}
-	else if (typeDescriptor.IsPointerType())
+	else if (typeDescriptor.IsPointerLikeType())
 	{
 		if (Is64BitPointer())
 		{
@@ -2987,7 +2987,7 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 		((typeDescriptor.GetPrimitiveType() == Token::KEY_BOOL) ||
 		 (typeDescriptor.GetPrimitiveType() == Token::KEY_CHAR) ||
 		 (typeDescriptor.GetPrimitiveType() == Token::KEY_UCHAR));
-	if ((wordSize != 0) && IsInRange<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
+	if ((wordSize != 0) && IsExactlyRepresentable<int16_t>(offset) && TakeLoadFusionCandidate(mLastFramePointerPush))
 	{
 		EmitStoreThroughFramePointer(wordSize, mLastFramePointerPush.mOperand, offset);
 		return;
@@ -3043,7 +3043,7 @@ void GeneratorCore::EmitPopAddressIndirectValue(const TypeDescriptor &typeDescri
 				break;
 		}
 	}
-	else if (typeDescriptor.IsPointerType())
+	else if (typeDescriptor.IsPointerLikeType())
 	{
 		EmitOpCode(STORE_OPCODES.GetPointerOpCode(mPointerSize));
 	}
@@ -3082,7 +3082,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPrepareReadModifyWrite(const ValueRef
 
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
 	if ((wordSize != 0) &&
-	    IsInRange<int16_t>(valueRef.mOffset) &&
+	    IsExactlyRepresentable<int16_t>(valueRef.mOffset) &&
 	    TakeLoadFusionCandidate(mLastFramePointerPush))
 	{
 		ValueRef outputRef(ValueRef::CONTEXT_FP_POINTER_INDIRECT, valueRef.mOffset);
@@ -3142,7 +3142,7 @@ uint32_t GeneratorCore::GetWordAccessSize(const TypeDescriptor &typeDescriptor) 
 				return 0;
 		}
 	}
-	else if (typeDescriptor.IsPointerType())
+	else if (typeDescriptor.IsPointerLikeType())
 	{
 		return Is64BitPointer() ? 8 : 4;
 	}
@@ -3156,7 +3156,7 @@ OpCode GeneratorCore::GetOffsetAccessOpCode(const TypeDescriptor &typeDescriptor
 	// from the address on the stack, or OPCODE_NOP if there is none. Only 32-bit and 64-bit values
 	// at a nonzero offset that fits in 16 bits have one.
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
-	if ((offset == 0) || !IsInRange<int16_t>(offset) || (wordSize == 0))
+	if ((offset == 0) || !IsExactlyRepresentable<int16_t>(offset) || (wordSize == 0))
 	{
 		return OPCODE_NOP;
 	}
@@ -3197,7 +3197,7 @@ void GeneratorCore::EmitPointerAddConstant(int64_t offset)
 		return;
 	}
 
-	if (IsInRange<int16_t>(offset))
+	if (IsExactlyRepresentable<int16_t>(offset))
 	{
 		EmitOpCode(OPCODE_PTRADD);
 		EmitValue16(Value16(int16_t(offset)));
@@ -3617,7 +3617,7 @@ bool GeneratorCore::TryEmitTruthTest(const BinaryExpression *binaryExpression)
 	const TypeDescriptor &operandDescriptor = operand->GetTypeDescriptor();
 	bool isNarrow = false;
 	bool isWide = false;
-	if (operandDescriptor.IsPointerIntrinsicType())
+	if (operandDescriptor.IsPointerType())
 	{
 		isWide = Is64BitPointer();
 		isNarrow = !isWide;
@@ -3738,7 +3738,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitAssignmentOperator(const BinaryExpres
 			if (GetEmitOptionalTemporaries() && !lhDescriptor.IsStructType())
 			{
 				EmitOpCode(OPCODE_DUP);
-				stackDelta += GetStackDelta(OPCODE_DUP);
+				stackDelta += GetOpCodeStackDelta(OPCODE_DUP);
 				valueRef.mContext = ValueRef::CONTEXT_STACK_VALUE;
 			}
 
@@ -3937,7 +3937,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitCompoundAssignmentOperator(const Bina
 
 		if (GetEmitOptionalTemporaries())
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -4119,8 +4119,8 @@ bool GeneratorCore::IsFrameLocation(const Expression *expression) const
 		const int64_t index = indexTav.AsLongValue();
 		const int64_t elementSize = int64_t(arrayDescriptor.GetDereferencedType().GetSize(mPointerSize));
 		return
-			IsInRange<int32_t>(index) &&
-			IsInRange<int32_t>(index * elementSize) &&
+			IsExactlyRepresentable<int32_t>(index) &&
+			IsExactlyRepresentable<int32_t>(index * elementSize) &&
 			IsFrameLocation(arrayExpression);
 	}
 
@@ -4159,7 +4159,7 @@ bool GeneratorCore::TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor
 {
 	if (!IsIncrementTarget(lhRef) ||
 	    !lhDescriptor.IsLeast32IntegerType() ||
-	    !IsInRange<int8_t>(delta))
+	    !IsExactlyRepresentable<int8_t>(delta))
 	{
 		return false;
 	}
@@ -4183,12 +4183,12 @@ bool GeneratorCore::TryEmitIncrement(const ValueRef &lhRef, const TypeDescriptor
 bool GeneratorCore::TryEmitIndirectIncrement(const ValueRef &valueRef, const TypeDescriptor &typeDescriptor, int64_t delta, Fixedness fixedness)
 {
 	const uint32_t wordSize = GetWordAccessSize(typeDescriptor);
-	const bool isEligibleType = typeDescriptor.IsLeast32IntegerType() || typeDescriptor.IsPointerType();
+	const bool isEligibleType = typeDescriptor.IsLeast32IntegerType() || typeDescriptor.IsPointerLikeType();
 	if ((valueRef.mContext != ValueRef::CONTEXT_ADDRESS_INDIRECT) ||
-	    !IsInRange<int16_t>(valueRef.mOffset) ||
+	    !IsExactlyRepresentable<int16_t>(valueRef.mOffset) ||
 	    !isEligibleType ||
 	    (wordSize == 0) ||
-	    !IsInRange<int8_t>(delta) ||
+	    !IsExactlyRepresentable<int8_t>(delta) ||
 	    !TakeLoadFusionCandidate(mLastFramePointerPush))
 	{
 		return false;
@@ -4221,7 +4221,7 @@ bool GeneratorCore::IsIncrementTarget(const ValueRef &valueRef)
 {
 	return
 		(valueRef.mContext == ValueRef::CONTEXT_FP_INDIRECT) &&
-		IsInRange<int16_t>(valueRef.mOffset);
+		IsExactlyRepresentable<int16_t>(valueRef.mOffset);
 }
 
 
@@ -4257,7 +4257,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 
 	if (IsIncrementTarget(pointerRef.GetValue()) &&
 	    offsetTav.IsValueDefined() &&
-	    IsInRange<int8_t>(offset))
+	    IsExactlyRepresentable<int8_t>(offset))
 	{
 		EmitIncrementInstruction(INC_OPCODES.GetPointerOpCode(mPointerSize), frameOffset, offset);
 
@@ -4301,7 +4301,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerCompoundAssignmentOperator(con
 
 		if (GetEmitOptionalTemporaries())
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -4359,7 +4359,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerArithmetic(const Expression *p
 		auto pointerRef = mValueRef.Push();
 		Traverse(pointerExpression);
 
-		if (IsInRange<int32_t>(offset))
+		if (IsExactlyRepresentable<int32_t>(offset))
 		{
 			switch (pointerRef.GetValue().mContext)
 			{
@@ -4507,7 +4507,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerDifference(const Expression *l
 	EmitPushValueRef(rhRef, rhDescriptor);
 
 	const uint32_t elementSize = lhDescriptor.GetDereferencedType().GetSize(mPointerSize);
-	if (IsInRange<int16_t>(elementSize))
+	if (IsExactlyRepresentable<int16_t>(elementSize))
 	{
 		EmitOpCode(OPCODE_PTRDIFF);
 		EmitValue16(Value16(elementSize));
@@ -4533,7 +4533,7 @@ void GeneratorCore::EmitPointerOffset(const Expression *offsetExpression, int32_
 {
 	const TypeAndValue &offsetTav = offsetExpression->GetTypeAndValue();
 	if (offsetTav.IsValueDefined() &&
-	    IsInRange<int16_t>(int64_t(offsetTav.AsLongValue()) * elementSize))
+	    IsExactlyRepresentable<int16_t>(int64_t(offsetTav.AsLongValue()) * elementSize))
 	{
 		EmitPointerAddConstant(int64_t(offsetTav.AsLongValue()) * elementSize);
 	}
@@ -4575,7 +4575,7 @@ OpCode GeneratorCore::EmitPushPointerOffsetIndex(const Expression *offsetExpress
 	Traverse(offsetExpression);
 
 	const TypeDescriptor &offsetDescriptor = offsetExpression->GetTypeAndValue().GetTypeDescriptor();
-	if (IsInRange<int16_t>(elementSize))
+	if (IsExactlyRepresentable<int16_t>(elementSize))
 	{
 		// ptroffi sign extends its offset, so a uint offset must be widened to long
 		// when pointers are 64 bits.
@@ -4620,7 +4620,7 @@ void GeneratorCore::EmitApplyPointerOffsetIndex(OpCode offsetOpCode, int32_t ele
 	{
 		const bool isFramePointerBase =
 			(offsetOpCode == OPCODE_PTROFFI) &&
-			IsInRange<int16_t>(mLastFramePointerPush.mOperand) &&
+			IsExactlyRepresentable<int16_t>(mLastFramePointerPush.mOperand) &&
 			IsLoadFusionCandidateLast(mLastFramePointerPush);
 		const LoadFusionCandidate framePointerPush = mLastFramePointerPush;
 
@@ -4637,7 +4637,7 @@ void GeneratorCore::EmitApplyPointerOffsetIndex(OpCode offsetOpCode, int32_t ele
 			mLastFramePointerIndex = framePointerPush;
 			mLastFramePointerIndex.mEnd = GetByteCode().size();
 			mLastFramePointerIndex.mElementSize = elementSize;
-			mLastFramePointerIndex.mStackDelta = framePointerPush.mStackDelta + GetStackDelta(offsetOpCode);
+			mLastFramePointerIndex.mStackDelta = framePointerPush.mStackDelta + GetOpCodeStackDelta(offsetOpCode);
 		}
 	}
 	else
@@ -4658,7 +4658,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 	const int32_t frameOffset = operandRef.GetValue().mOffset;
 
 	if (IsIncrementTarget(operandRef.GetValue()) &&
-	    IsInRange<int8_t>(pointerOffset))
+	    IsExactlyRepresentable<int8_t>(pointerOffset))
 	{
 		if (Is64BitPointer())
 		{
@@ -4705,7 +4705,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 
 		if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -4713,7 +4713,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitPointerIncrementOperator(const Expres
 
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -4787,7 +4787,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 
 		if (GetEmitOptionalTemporaries() && (fixedness == POSTFIX))
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -4797,7 +4797,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitIncrementOperator(const Expression *e
 
 		if (GetEmitOptionalTemporaries() && (fixedness == PREFIX))
 		{
-			stackTop += GetStackDelta(OPCODE_DUPINS);
+			stackTop += GetOpCodeStackDelta(OPCODE_DUPINS);
 			EmitOpCode(OPCODE_DUPINS);
 		}
 
@@ -5059,7 +5059,7 @@ void GeneratorCore::EmitConditionalJump(const Expression *condition, bool jumpIf
 	if (!condition->GetTypeAndValue().IsValueDefined())
 	{
 		const UnaryExpression *unaryExpression = CastNode<UnaryExpression>(condition);
-		if ((unaryExpression != nullptr) && (unaryExpression->GetOperator()->GetTokenType() == Token::OP_NOT))
+		if ((unaryExpression != nullptr) && (unaryExpression->GetOperator()->GetTokenType() == Token::OP_LOGICAL_NOT))
 		{
 			EmitConditionalJump(unaryExpression->GetRhs(), !jumpIfTrue, toLabel);
 			return;
@@ -5068,10 +5068,10 @@ void GeneratorCore::EmitConditionalJump(const Expression *condition, bool jumpIf
 		const BinaryExpression *binaryExpression = CastNode<BinaryExpression>(condition);
 		const Token::TokenType op = (binaryExpression != nullptr) ?
 			binaryExpression->GetOperator()->GetTokenType() : Token::INVALID;
-		if ((op == Token::OP_AND) || (op == Token::OP_OR))
+		if ((op == Token::OP_LOGICAL_AND) || (op == Token::OP_LOGICAL_OR))
 		{
 			// The lhs alone decides the result when it is false for '&&' or true for '||'.
-			const bool lhsDecidingValue = (op == Token::OP_OR);
+			const bool lhsDecidingValue = (op == Token::OP_LOGICAL_OR);
 			if (jumpIfTrue == lhsDecidingValue)
 			{
 				EmitConditionalJump(binaryExpression->GetLhs(), jumpIfTrue, toLabel);
@@ -5113,10 +5113,10 @@ void GeneratorCore::EmitConditionalJump(const Expression *condition, bool jumpIf
 	const bool isFusable = (condition == mLastComparison) && (mLastComparisonPos + 1 == byteCode.size());
 	const OpCode compareOpCode = isFusable ? OpCode(byteCode.back()) : OPCODE_NOP;
 	const OpCode fusedOpCode = GetFusedBranchOpCode(compareOpCode, branchIfNonZero);
-	if (fusedOpCode != OPCODE_MAX)
+	if (fusedOpCode != NUM_OPCODES)
 	{
 		byteCode.pop_back();
-		ApplyStackDelta(-GetStackDelta(compareOpCode));
+		ApplyStackDelta(-GetOpCodeStackDelta(compareOpCode));
 		mLastComparison = nullptr;
 		EmitJump(fusedOpCode, toLabel);
 	}
@@ -5130,7 +5130,7 @@ void GeneratorCore::EmitConditionalJump(const Expression *condition, bool jumpIf
 void GeneratorCore::EmitBinaryOpCode(const Expression *expression, OpCode opCode)
 {
 	// Remember an int comparison, which a conditional branch that tests its result can absorb.
-	if (GetFusedBranchOpCode(opCode, true) != OPCODE_MAX)
+	if (GetFusedBranchOpCode(opCode, true) != NUM_OPCODES)
 	{
 		mLastComparison = expression;
 		mLastComparisonPos = GetByteCode().size();
@@ -5149,7 +5149,7 @@ void GeneratorCore::RecordLoadFusionCandidate(LoadFusionCandidate &candidate, si
 	candidate.mOperand = operand;
 	candidate.mElementSize = 0;
 	candidate.mOpCode = OpCode(byteCode[start]);
-	candidate.mStackDelta = GetStackDelta(candidate.mOpCode);
+	candidate.mStackDelta = GetOpCodeStackDelta(candidate.mOpCode);
 }
 
 
@@ -5209,7 +5209,7 @@ bool GeneratorCore::TakePointerOffset()
 
 void GeneratorCore::EmitOpCodeWithOffset(OpCode opCode, int32_t offset)
 {
-	if (IsInRange<int16_t>(offset))
+	if (IsExactlyRepresentable<int16_t>(offset))
 	{
 		EmitOpCode(opCode);
 		EmitValue16(Value16(offset));
@@ -5226,7 +5226,7 @@ void GeneratorCore::EmitOpCodeWithOffset(OpCode opCode, int32_t offset)
 
 void GeneratorCore::EmitOpCodeWithSize(OpCode opCode, uint32_t size)
 {
-	if (IsInRange<uint16_t>(size))
+	if (IsExactlyRepresentable<uint16_t>(size))
 	{
 		EmitOpCode(opCode);
 		EmitValue16(Value16(uint16_t(size)));
@@ -5243,7 +5243,7 @@ void GeneratorCore::EmitOpCodeWithSize(OpCode opCode, uint32_t size)
 void GeneratorCore::EmitExtInstruction(OpCode opCode, int32_t operand)
 {
 	GetByteCode().push_back(uint8_t(OPCODE_EXT));
-	ApplyStackDelta(GetStackDelta(opCode));
+	ApplyStackDelta(GetOpCodeStackDelta(opCode));
 	EmitValue16(Value16(MapExtEntry(GetFunction(), opCode, operand)));
 }
 
@@ -5251,7 +5251,7 @@ void GeneratorCore::EmitExtInstruction(OpCode opCode, int32_t operand)
 void GeneratorCore::EmitOpCode(OpCode opCode)
 {
 	GetByteCode().push_back(uint8_t(opCode));
-	ApplyStackDelta(GetStackDelta(opCode));
+	ApplyStackDelta(GetOpCodeStackDelta(opCode));
 }
 
 
@@ -5507,7 +5507,7 @@ const GeneratorCore::JumpEntry *GeneratorCore::FindJumpEntry(const JumpList &jum
 
 void GeneratorCore::WriteCbo()
 {
-	WriteValue32(Value32(MAGIC_NUMBER));
+	WriteValue32(Value32(CBO_MAGIC_NUMBER));
 	WriteValue16(Value16(CBO_MAJOR_VERSION));
 	WriteValue16(Value16(CBO_MINOR_VERSION));
 	WriteValue16(Value16(EncodePointerSize(0, mPointerSize)));
@@ -5643,7 +5643,7 @@ uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
 
 			// A far branch becomes an ext instruction of the same size, whose table entry holds the
 			// branch and its 32-bit offset, relative to the end of the ext instruction.
-			if (!IsInRange<int16_t>(offset))
+			if (!IsExactlyRepresentable<int16_t>(offset))
 			{
 				arg.mUShort = MapExtEntry(compiledFunction, OpCode(opCode), offset);
 				opCode = uint8_t(OPCODE_EXT);
@@ -5902,7 +5902,7 @@ void GeneratorCore::WriteParamListSignature(const Parameter *parameterList, bool
 
 	if (includeThis)
 	{
-		const uint32_t sizeAndType = EncodeSizeAndType(GetPointerSize(mPointerSize), SIG_POINTER);
+		const uint32_t sizeAndType = EncodeSizeAndType(GetPointerSizeInBytes(mPointerSize), SIG_POINTER);
 		WriteValue32(Value32(-BOND_SLOT_SIZE));
 		WriteValue32(Value32(sizeAndType));
 	}
@@ -6017,7 +6017,7 @@ void GeneratorCore::SetLabelValue(size_t label, size_t value)
 
 uint16_t GeneratorCore::MapQualifiedName(const Symbol *symbol, const char *suffix)
 {
-	if (!IsInRange<uint16_t>(mQualifiedNameList.size()))
+	if (!IsExactlyRepresentable<uint16_t>(mQualifiedNameList.size()))
 	{
 		PushError(CompilerError::STRING_TABLE_OVERFLOW);
 	}
@@ -6053,11 +6053,11 @@ uint16_t GeneratorCore::MapQualifiedName(const Symbol *symbol, const char *suffi
 
 uint16_t GeneratorCore::MapString(const StringView &str)
 {
-	if (!IsInRange<uint16_t>(mStringList.size()))
+	if (!IsExactlyRepresentable<uint16_t>(mStringList.size()))
 	{
 		PushError(CompilerError::STRING_TABLE_OVERFLOW);
 	}
-	if (!IsInRange<uint16_t>(str.length()))
+	if (!IsExactlyRepresentable<uint16_t>(str.length()))
 	{
 		PushError(CompilerError::STRING_OVERFLOW);
 	}
@@ -6073,7 +6073,7 @@ uint16_t GeneratorCore::MapString(const StringView &str)
 
 uint16_t GeneratorCore::MapValue32(const Value32 &value)
 {
-	if (!IsInRange<uint16_t>(mValue32List.size()))
+	if (!IsExactlyRepresentable<uint16_t>(mValue32List.size()))
 	{
 		PushError(CompilerError::VALUE32_TABLE_OVERFLOW);
 	}
@@ -6089,7 +6089,7 @@ uint16_t GeneratorCore::MapValue32(const Value32 &value)
 
 uint16_t GeneratorCore::MapValue64(const Value64 &value)
 {
-	if (!IsInRange<uint16_t>(mValue64List.size()))
+	if (!IsExactlyRepresentable<uint16_t>(mValue64List.size()))
 	{
 		PushError(CompilerError::VALUE64_TABLE_OVERFLOW);
 	}
@@ -6107,7 +6107,7 @@ uint16_t GeneratorCore::MapExtEntry(CompiledFunction &compiledFunction, OpCode o
 {
 	BOND_ASSERT(IsExtOpCode(uint32_t(opCode)));
 	ExtTable &extTable = compiledFunction.mExtTable;
-	if (!IsInRange<uint16_t>(extTable.size()))
+	if (!IsExactlyRepresentable<uint16_t>(extTable.size()))
 	{
 		PushError(CompilerError::EXT_TABLE_OVERFLOW);
 	}

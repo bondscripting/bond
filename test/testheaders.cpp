@@ -136,13 +136,13 @@
 
 DEFINE_TEST(ConstantsAndTemplates)
 {
-	// The limits and IsInRange are computed with numeric_limits<T>::min and max, which the min and
-	// max macros must not replace.
+	// The limits and IsExactlyRepresentable are computed with numeric_limits<T>::min and max, which
+	// the min and max macros must not replace.
 	ASSERT_FORMAT(Bond::BOND_INT_MAX == 2147483647, "Expected INT_MAX, but was %d.", int(Bond::BOND_INT_MAX));
 	ASSERT_FORMAT(Bond::BOND_CHAR_MIN == -128, "Expected -128, but was %d.", int(Bond::BOND_CHAR_MIN));
-	ASSERT_MESSAGE(Bond::IsInRange<int8_t>(int32_t(127)), "127 is not in the range of int8_t.");
-	ASSERT_MESSAGE(!Bond::IsInRange<int8_t>(int32_t(300)), "300 is in the range of int8_t.");
-	ASSERT_MESSAGE(!Bond::IsInRange<int32_t>(1.0e10), "1e10 is in the range of int32_t.");
+	ASSERT_MESSAGE(Bond::IsExactlyRepresentable<int8_t>(int32_t(127)), "127 is not in the range of int8_t.");
+	ASSERT_MESSAGE(!Bond::IsExactlyRepresentable<int8_t>(int32_t(300)), "300 is in the range of int8_t.");
+	ASSERT_MESSAGE(!Bond::IsExactlyRepresentable<int32_t>(1.0e10), "1e10 is in the range of int32_t.");
 }
 
 

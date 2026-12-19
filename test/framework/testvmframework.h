@@ -15,30 +15,30 @@
   DEFINE_VM_TEST_WITH_BINDING(testName, scriptName, nullptr)
 
 #define DEFINE_VM_TEST_WITH_BINDING(testName, scriptName, nativeBinding)                       \
-  void __Validate ## testName ## __(Bond::VM &vm);                                             \
+  void Validate_ ## testName(Bond::VM &vm);                                                    \
                                                                                                \
-  void __Test ## testName ## __()                                                             \
+  void Test_ ## testName()                                                                    \
   {                                                                                            \
     TestFramework::RunVMTest(                                                                  \
-      __FILE__, __LINE__, scriptName, &__Validate ## testName ## __, nativeBinding);           \
+      __FILE__, __LINE__, scriptName, &Validate_ ## testName, nativeBinding);                  \
   }                                                                                            \
                                                                                                \
-  void __Validate ## testName ## __(Bond::VM &vm)                                             \
+  void Validate_ ## testName(Bond::VM &vm)                                                    \
 
 
 // Compiles all of the scripts named by the remaining arguments into a single CBO.
 #define DEFINE_VM_MULTI_TEST(testName, ...)                                                    \
-  void __Validate ## testName ## __(Bond::VM &vm);                                             \
+  void Validate_ ## testName(Bond::VM &vm);                                                    \
                                                                                                \
-  void __Test ## testName ## __()                                                             \
+  void Test_ ## testName()                                                                    \
   {                                                                                            \
     const char *const scriptNames[] = {__VA_ARGS__};                                           \
     TestFramework::RunVMTest(                                                                  \
       __FILE__, __LINE__, scriptNames, sizeof(scriptNames) / sizeof(*scriptNames),             \
-      &__Validate ## testName ## __, nullptr);                                                 \
+      &Validate_ ## testName, nullptr);                                                        \
   }                                                                                            \
                                                                                                \
-  void __Validate ## testName ## __(Bond::VM &vm)                                             \
+  void Validate_ ## testName(Bond::VM &vm)                                                    \
 
 
 // Thin pass-through macro that captures __FILE__/__LINE__ and forwards to the

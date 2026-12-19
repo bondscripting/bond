@@ -17,7 +17,7 @@
 #include <wchar.h>
 #endif
 
-DEFINE_TEST(NormalizePath)
+DEFINE_TEST(JoinAndNormalizePath)
 {
 	struct Case
 	{
@@ -58,13 +58,13 @@ DEFINE_TEST(NormalizePath)
 	const size_t NUM_CASES = sizeof(CASES) / sizeof(*CASES);
 
 	Bond::DefaultAllocator allocator;
-	TestFramework::AllocationLeakGuard<Bond::DefaultAllocator> leakGuard(allocator, "NormalizePath", __FILE__, __LINE__);
+	TestFramework::AllocationLeakGuard<Bond::DefaultAllocator> leakGuard(allocator, "JoinAndNormalizePath", __FILE__, __LINE__);
 	{
 		Bond::Vector<char> result((Bond::Vector<char>::allocator_type(&allocator)));
 		for (size_t i = 0; i < NUM_CASES; ++i)
 		{
 			const Case &c = CASES[i];
-			Bond::NormalizePath(c.directory, c.path, result);
+			Bond::JoinAndNormalizePath(c.directory, c.path, result);
 			const size_t expectedLength = strlen(c.expected);
 			ASSERT_FORMAT((result.size() == (expectedLength + 1)) && (result.back() == '\0'),
 				"Expected \"%s\" + \"%s\" to give a null terminated result of length %d.",
@@ -94,7 +94,7 @@ DEFINE_TEST(IsAbsolutePath)
 }
 
 
-DEFINE_TEST(GetDirectory)
+DEFINE_TEST(GetPathDirectory)
 {
 	struct Case
 	{
@@ -115,7 +115,7 @@ DEFINE_TEST(GetDirectory)
 
 	for (const Case &c: CASES)
 	{
-		const Bond::StringView actual = Bond::GetDirectory(c.path);
+		const Bond::StringView actual = Bond::GetPathDirectory(c.path);
 		ASSERT_FORMAT(actual == Bond::StringView(c.expected),
 			"Expected the directory of \"%s\" to be \"%s\", but was \"%.*s\".",
 			c.path, c.expected, int(actual.size()), actual.data());
@@ -124,10 +124,10 @@ DEFINE_TEST(GetDirectory)
 
 
 #define ASSERT_IN_RANGE(RangeType, value, expected)                                  \
-  ASSERT_MESSAGE(Bond::IsInRange<RangeType>(value) == (expected),                    \
-    "Expected IsInRange<" #RangeType ">(" #value ") to be " #expected ".")
+  ASSERT_MESSAGE(Bond::IsExactlyRepresentable<RangeType>(value) == (expected),       \
+    "Expected IsExactlyRepresentable<" #RangeType ">(" #value ") to be " #expected ".")
 
-DEFINE_TEST(IsInRange)
+DEFINE_TEST(IsExactlyRepresentable)
 {
 	const float FLOAT_NAN = std::numeric_limits<float>::quiet_NaN();
 	const float FLOAT_INF = std::numeric_limits<float>::infinity();
@@ -415,15 +415,15 @@ DEFINE_TEST(AllocationFailures)
 	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocAligned<uint64_t>((Bond::BOND_SIZE_MAX / 4) + 1, 16); }), "AllocAligned did not throw for an overflowing array size.");
 	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocateAligned(Bond::BOND_SIZE_MAX - 8, 64); }), "AllocateAligned did not throw for an overflowing padded size.");
 	ASSERT_MESSAGE(ThrowsBadAlloc([&]() { allocator.AllocateAligned(16, (size_t(1) << 31) + 1); }), "AllocateAligned did not throw for an excessive alignment.");
-	ASSERT_FORMAT(allocator.GetNumAllocations() == 0, "Leaked %d allocations.", allocator.GetNumAllocations());
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
 }
 
 
 #define TEST_ITEMS                              \
-  TEST_ITEM(NormalizePath)                      \
+  TEST_ITEM(JoinAndNormalizePath)               \
   TEST_ITEM(IsAbsolutePath)                     \
-  TEST_ITEM(GetDirectory)                       \
-  TEST_ITEM(IsInRange)                          \
+  TEST_ITEM(GetPathDirectory)                   \
+  TEST_ITEM(IsExactlyRepresentable)             \
   TEST_ITEM(StdioUtf8FileName)                  \
   TEST_ITEM(StdioStreamFactoryLongPath)         \
   TEST_ITEM(MemoryStreams)                      \

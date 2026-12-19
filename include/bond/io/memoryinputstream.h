@@ -43,8 +43,8 @@ public:
 	virtual pos_t GetEndPosition() const override { return mSize; }
 
 	/// \brief Sets the current position within the stream, clamped to the range [0, size].
-	/// \param offset The absolute position to which the stream should be moved.
-	virtual void SetPosition(off_t offset) override;
+	/// \param position The absolute position to which the stream should be moved.
+	virtual void SetPosition(pos_t position) override;
 
 	virtual void SetPositionFromEnd(off_t offset) override;
 	virtual void AddOffset(off_t offset) override;

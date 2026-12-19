@@ -15,113 +15,113 @@
 ///
 /// \ingroup compiler
 #define BOND_TOKEN_LIST \
-	/* Keywords */                            \
-	BOND_TOKEN_ITEM(KEY_ALIGNOF)              \
-	BOND_TOKEN_ITEM(KEY_BOOL)                 \
-	BOND_TOKEN_ITEM(KEY_BREAK)                \
-	BOND_TOKEN_ITEM(KEY_CASE)                 \
-	BOND_TOKEN_ITEM(KEY_CAST)                 \
-	BOND_TOKEN_ITEM(KEY_CHAR)                 \
-	BOND_TOKEN_ITEM(KEY_CONST)                \
-	BOND_TOKEN_ITEM(KEY_CONTINUE)             \
-	BOND_TOKEN_ITEM(KEY_DEFAULT)              \
-	BOND_TOKEN_ITEM(KEY_DO)                   \
-	BOND_TOKEN_ITEM(KEY_DOUBLE)               \
-	BOND_TOKEN_ITEM(KEY_ELSE)                 \
-	BOND_TOKEN_ITEM(KEY_ENUM)                 \
-	BOND_TOKEN_ITEM(KEY_FLOAT)                \
-	BOND_TOKEN_ITEM(KEY_FOR)                  \
-	BOND_TOKEN_ITEM(KEY_IF)                   \
-	BOND_TOKEN_ITEM(KEY_INCLUDE)              \
-	BOND_TOKEN_ITEM(KEY_INT)                  \
-	BOND_TOKEN_ITEM(KEY_LONG)                 \
-	BOND_TOKEN_ITEM(KEY_NAMESPACE)            \
-	BOND_TOKEN_ITEM(KEY_NATIVE)               \
-	BOND_TOKEN_ITEM(KEY_RETURN)               \
-	BOND_TOKEN_ITEM(KEY_SHORT)                \
-	BOND_TOKEN_ITEM(KEY_SIZEOF)               \
-	BOND_TOKEN_ITEM(KEY_STRUCT)               \
-	BOND_TOKEN_ITEM(KEY_SWITCH)               \
-	BOND_TOKEN_ITEM(KEY_THIS)                 \
-	BOND_TOKEN_ITEM(KEY_UCHAR)                \
-	BOND_TOKEN_ITEM(KEY_UINT)                 \
-	BOND_TOKEN_ITEM(KEY_ULONG)                \
-	BOND_TOKEN_ITEM(KEY_USHORT)               \
-	BOND_TOKEN_ITEM(KEY_USING)                \
-	BOND_TOKEN_ITEM(KEY_VOID)                 \
-	BOND_TOKEN_ITEM(KEY_WHILE)                \
-	                                          \
-	/* Identifier */                          \
-	BOND_TOKEN_ITEM(IDENTIFIER)               \
-	                                          \
-	/* Operators */                           \
-	BOND_TOKEN_ITEM(OP_PLUS)      /* '+' */   \
-	BOND_TOKEN_ITEM(OP_MINUS)     /* '-' */   \
-	BOND_TOKEN_ITEM(OP_STAR)      /* '*' */   \
-	BOND_TOKEN_ITEM(OP_DIV)       /* '/' */   \
-	BOND_TOKEN_ITEM(OP_MOD)       /* '%' */   \
-	BOND_TOKEN_ITEM(OP_INC)       /* '++' */  \
-	BOND_TOKEN_ITEM(OP_DEC)       /* '--' */  \
-	BOND_TOKEN_ITEM(OP_LT)        /* '<' */   \
-	BOND_TOKEN_ITEM(OP_LTE)       /* '<=' */  \
-	BOND_TOKEN_ITEM(OP_GT)        /* '>' */   \
-	BOND_TOKEN_ITEM(OP_GTE)       /* '>=' */  \
-	BOND_TOKEN_ITEM(OP_LEFT)      /* '<<' */  \
-	BOND_TOKEN_ITEM(OP_RIGHT)     /* '>>' */  \
-	BOND_TOKEN_ITEM(OP_EQUAL)     /* '==' */  \
-	BOND_TOKEN_ITEM(OP_NOT_EQUAL) /* '!=' */  \
-	BOND_TOKEN_ITEM(OP_NOT)       /* '!' */   \
-	BOND_TOKEN_ITEM(OP_AND)       /* '&&' */  \
-	BOND_TOKEN_ITEM(OP_OR)        /* '||' */  \
-	BOND_TOKEN_ITEM(OP_AMP)       /* '&'  */  \
-	BOND_TOKEN_ITEM(OP_BIT_OR)    /* '|'  */  \
-	BOND_TOKEN_ITEM(OP_BIT_XOR)   /* '^'  */  \
-	BOND_TOKEN_ITEM(OP_BIT_NOT)   /* '~'  */  \
-	BOND_TOKEN_ITEM(OP_TERNARY)   /* '?'  */  \
-	BOND_TOKEN_ITEM(OP_ARROW)     /* '->' */  \
-	                                          \
-	/* Assignment */                          \
-	BOND_TOKEN_ITEM(ASSIGN)       /* '=' */   \
-	BOND_TOKEN_ITEM(ASSIGN_LEFT)  /* '<<=' */ \
-	BOND_TOKEN_ITEM(ASSIGN_RIGHT) /* '>>=' */ \
-	BOND_TOKEN_ITEM(ASSIGN_PLUS)  /* '+=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_MINUS) /* '-=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_MULT)  /* '*=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_DIV)   /* '/=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_MOD)   /* '%=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_AND)   /* '&=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_OR)    /* '|=' */  \
-	BOND_TOKEN_ITEM(ASSIGN_XOR)   /* '^=' */  \
-	                                          \
-	/* Punctuation */                         \
-	BOND_TOKEN_ITEM(OPAREN)       /* '(' */   \
-	BOND_TOKEN_ITEM(CPAREN)       /* ')' */   \
-	BOND_TOKEN_ITEM(OBRACE)       /* '{' */   \
-	BOND_TOKEN_ITEM(CBRACE)       /* '}' */   \
-	BOND_TOKEN_ITEM(OBRACKET)     /* '[' */   \
-	BOND_TOKEN_ITEM(CBRACKET)     /* ']' */   \
-	BOND_TOKEN_ITEM(PERIOD)       /* '.' */   \
-	BOND_TOKEN_ITEM(SEMICOLON)    /* ';' */   \
-	BOND_TOKEN_ITEM(COLON)        /* ':' */   \
-	BOND_TOKEN_ITEM(SCOPE)        /* '::' */  \
-	BOND_TOKEN_ITEM(COMMA)        /* ',' */   \
-	                                          \
-	/* Literal constants */                   \
-	BOND_TOKEN_ITEM(CONST_BOOL)               \
-	BOND_TOKEN_ITEM(CONST_CHAR)               \
-	BOND_TOKEN_ITEM(CONST_INT)                \
-	BOND_TOKEN_ITEM(CONST_UINT)               \
-	BOND_TOKEN_ITEM(CONST_LONG)               \
-	BOND_TOKEN_ITEM(CONST_ULONG)              \
-	BOND_TOKEN_ITEM(CONST_FLOAT)              \
-	BOND_TOKEN_ITEM(CONST_DOUBLE)             \
-	BOND_TOKEN_ITEM(CONST_STRING)             \
-	BOND_TOKEN_ITEM(CONST_NULL)               \
-	                                          \
-	/* Special values */                      \
-	BOND_TOKEN_ITEM(INVALID)                  \
-	BOND_TOKEN_ITEM(END)                      \
-	BOND_TOKEN_ITEM(NUM_TOKEN_TYPES)          \
+	/* Keywords */                                  \
+	BOND_TOKEN_ITEM(KEY_ALIGNOF)                    \
+	BOND_TOKEN_ITEM(KEY_BOOL)                       \
+	BOND_TOKEN_ITEM(KEY_BREAK)                      \
+	BOND_TOKEN_ITEM(KEY_CASE)                       \
+	BOND_TOKEN_ITEM(KEY_CAST)                       \
+	BOND_TOKEN_ITEM(KEY_CHAR)                       \
+	BOND_TOKEN_ITEM(KEY_CONST)                      \
+	BOND_TOKEN_ITEM(KEY_CONTINUE)                   \
+	BOND_TOKEN_ITEM(KEY_DEFAULT)                    \
+	BOND_TOKEN_ITEM(KEY_DO)                         \
+	BOND_TOKEN_ITEM(KEY_DOUBLE)                     \
+	BOND_TOKEN_ITEM(KEY_ELSE)                       \
+	BOND_TOKEN_ITEM(KEY_ENUM)                       \
+	BOND_TOKEN_ITEM(KEY_FLOAT)                      \
+	BOND_TOKEN_ITEM(KEY_FOR)                        \
+	BOND_TOKEN_ITEM(KEY_IF)                         \
+	BOND_TOKEN_ITEM(KEY_INCLUDE)                    \
+	BOND_TOKEN_ITEM(KEY_INT)                        \
+	BOND_TOKEN_ITEM(KEY_LONG)                       \
+	BOND_TOKEN_ITEM(KEY_NAMESPACE)                  \
+	BOND_TOKEN_ITEM(KEY_NATIVE)                     \
+	BOND_TOKEN_ITEM(KEY_RETURN)                     \
+	BOND_TOKEN_ITEM(KEY_SHORT)                      \
+	BOND_TOKEN_ITEM(KEY_SIZEOF)                     \
+	BOND_TOKEN_ITEM(KEY_STRUCT)                     \
+	BOND_TOKEN_ITEM(KEY_SWITCH)                     \
+	BOND_TOKEN_ITEM(KEY_THIS)                       \
+	BOND_TOKEN_ITEM(KEY_UCHAR)                      \
+	BOND_TOKEN_ITEM(KEY_UINT)                       \
+	BOND_TOKEN_ITEM(KEY_ULONG)                      \
+	BOND_TOKEN_ITEM(KEY_USHORT)                     \
+	BOND_TOKEN_ITEM(KEY_USING)                      \
+	BOND_TOKEN_ITEM(KEY_VOID)                       \
+	BOND_TOKEN_ITEM(KEY_WHILE)                      \
+	                                                \
+	/* Identifier */                                \
+	BOND_TOKEN_ITEM(IDENTIFIER)                     \
+	                                                \
+	/* Operators */                                 \
+	BOND_TOKEN_ITEM(OP_PLUS)            /* '+' */   \
+	BOND_TOKEN_ITEM(OP_MINUS)           /* '-' */   \
+	BOND_TOKEN_ITEM(OP_STAR)            /* '*' */   \
+	BOND_TOKEN_ITEM(OP_DIV)             /* '/' */   \
+	BOND_TOKEN_ITEM(OP_MOD)             /* '%' */   \
+	BOND_TOKEN_ITEM(OP_INC)             /* '++' */  \
+	BOND_TOKEN_ITEM(OP_DEC)             /* '--' */  \
+	BOND_TOKEN_ITEM(OP_LT)              /* '<' */   \
+	BOND_TOKEN_ITEM(OP_LTE)             /* '<=' */  \
+	BOND_TOKEN_ITEM(OP_GT)              /* '>' */   \
+	BOND_TOKEN_ITEM(OP_GTE)             /* '>=' */  \
+	BOND_TOKEN_ITEM(OP_SHIFT_LEFT)      /* '<<' */  \
+	BOND_TOKEN_ITEM(OP_SHIFT_RIGHT)     /* '>>' */  \
+	BOND_TOKEN_ITEM(OP_EQUAL)           /* '==' */  \
+	BOND_TOKEN_ITEM(OP_NOT_EQUAL)       /* '!=' */  \
+	BOND_TOKEN_ITEM(OP_LOGICAL_NOT)     /* '!' */   \
+	BOND_TOKEN_ITEM(OP_LOGICAL_AND)     /* '&&' */  \
+	BOND_TOKEN_ITEM(OP_LOGICAL_OR)      /* '||' */  \
+	BOND_TOKEN_ITEM(OP_AMP)             /* '&'  */  \
+	BOND_TOKEN_ITEM(OP_BIT_OR)          /* '|'  */  \
+	BOND_TOKEN_ITEM(OP_BIT_XOR)         /* '^'  */  \
+	BOND_TOKEN_ITEM(OP_BIT_NOT)         /* '~'  */  \
+	BOND_TOKEN_ITEM(OP_TERNARY)         /* '?'  */  \
+	BOND_TOKEN_ITEM(OP_ARROW)           /* '->' */  \
+	                                                \
+	/* Assignment */                                \
+	BOND_TOKEN_ITEM(ASSIGN)             /* '=' */   \
+	BOND_TOKEN_ITEM(ASSIGN_SHIFT_LEFT)  /* '<<=' */ \
+	BOND_TOKEN_ITEM(ASSIGN_SHIFT_RIGHT) /* '>>=' */ \
+	BOND_TOKEN_ITEM(ASSIGN_PLUS)        /* '+=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_MINUS)       /* '-=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_MULT)        /* '*=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_DIV)         /* '/=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_MOD)         /* '%=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_BIT_AND)     /* '&=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_BIT_OR)      /* '|=' */  \
+	BOND_TOKEN_ITEM(ASSIGN_BIT_XOR)     /* '^=' */  \
+	                                                \
+	/* Punctuation */                               \
+	BOND_TOKEN_ITEM(OPAREN)             /* '(' */   \
+	BOND_TOKEN_ITEM(CPAREN)             /* ')' */   \
+	BOND_TOKEN_ITEM(OBRACE)             /* '{' */   \
+	BOND_TOKEN_ITEM(CBRACE)             /* '}' */   \
+	BOND_TOKEN_ITEM(OBRACKET)           /* '[' */   \
+	BOND_TOKEN_ITEM(CBRACKET)           /* ']' */   \
+	BOND_TOKEN_ITEM(PERIOD)             /* '.' */   \
+	BOND_TOKEN_ITEM(SEMICOLON)          /* ';' */   \
+	BOND_TOKEN_ITEM(COLON)              /* ':' */   \
+	BOND_TOKEN_ITEM(SCOPE)              /* '::' */  \
+	BOND_TOKEN_ITEM(COMMA)              /* ',' */   \
+	                                                \
+	/* Literal constants */                         \
+	BOND_TOKEN_ITEM(CONST_BOOL)                     \
+	BOND_TOKEN_ITEM(CONST_CHAR)                     \
+	BOND_TOKEN_ITEM(CONST_INT)                      \
+	BOND_TOKEN_ITEM(CONST_UINT)                     \
+	BOND_TOKEN_ITEM(CONST_LONG)                     \
+	BOND_TOKEN_ITEM(CONST_ULONG)                    \
+	BOND_TOKEN_ITEM(CONST_FLOAT)                    \
+	BOND_TOKEN_ITEM(CONST_DOUBLE)                   \
+	BOND_TOKEN_ITEM(CONST_STRING)                   \
+	BOND_TOKEN_ITEM(CONST_NULL)                     \
+	                                                \
+	/* Special values */                            \
+	BOND_TOKEN_ITEM(INVALID)                        \
+	BOND_TOKEN_ITEM(END)                            \
+	BOND_TOKEN_ITEM(NUM_TOKEN_TYPES)                \
 
 BOND_EXPORT_WARNINGS_PUSH()
 
@@ -312,10 +312,10 @@ public:
 	void SetStringValue(const StringView &str);
 
 	/// \brief Returns a descriptive name for the token's type.
-	const char *GetTokenName() const;
+	const char *GetTokenTypeName() const;
 
 	/// \brief Returns a descriptive name for the given TokenType.
-	static const char *GetTokenName(TokenType type);
+	static const char *GetTokenTypeName(TokenType type);
 
 private:
 	StringView mText;
@@ -338,12 +338,12 @@ class BOND_API TokenTypeSet
 {
  public:
 	/// \brief Constructs a TokenTypeSet object containing up to 16 TokenTypes.
-	/// \param typeName A descriptive name for the type set. It is not copied, so it must outlive
+	/// \param name A descriptive name for the type set. It is not copied, so it must outlive
 	///        the TokenTypeSet.
 	/// \param t0 through t15 The TokenTypes in the set. Unused arguments default to
 	///        `NUM_TOKEN_TYPES`.
 	TokenTypeSet(
-		const char *const typeName,
+		const char *const name,
 		Token::TokenType t0 = Token::NUM_TOKEN_TYPES,
 		Token::TokenType t1 = Token::NUM_TOKEN_TYPES,
 		Token::TokenType t2 = Token::NUM_TOKEN_TYPES,
@@ -362,7 +362,7 @@ class BOND_API TokenTypeSet
 		Token::TokenType t15 = Token::NUM_TOKEN_TYPES);
 
 	/// \brief Returns a descriptive name for the type set.
-	const char *GetTypeName() const { return mTypeName; }
+	const char *GetName() const { return mName; }
 
 	/// \brief Returns whether the given TokenType is contained in the type set.
 	bool Contains(Token::TokenType type) const { return (mBitField[type / 32] & uint32_t(1 << (type % 32))) != 0; }
@@ -373,7 +373,7 @@ class BOND_API TokenTypeSet
 private:
 	static const int NUM_BIT_FIELD_ELEMENTS = (Token::NUM_TOKEN_TYPES / 32) + 1;
 	uint32_t mBitField[NUM_BIT_FIELD_ELEMENTS];
-	const char *mTypeName;
+	const char *mName;
 };
 
 
@@ -452,9 +452,9 @@ extern BOND_API const TokenTypeSet NUMERIC_TYPE_SPECIFIERS_TYPESET;
 /// \brief Constant TokenTypeSet containing only `KEY_VOID`.
 extern BOND_API const TokenTypeSet VOID_TYPE_SPECIFIERS_TYPESET;
 
-/// \brief Constant TokenTypeSet of all punctuation token types used to begin a new level of
-/// indirection in type descriptors, namely: `OP_STAR` and `OBRACKET`.
-extern BOND_API const TokenTypeSet TYPE_DESCRIPTORS_TYPESET;
+/// \brief Constant TokenTypeSet of the punctuation that adds a level of indirection to a type
+/// descriptor, making it a pointer or an array, namely: `OP_STAR` and `OBRACKET`.
+extern BOND_API const TokenTypeSet INDIRECTION_TYPESET;
 
 /// \brief Constant TokenTypeSet of all integral literal constants having at most 32 bits,
 /// namely: CONST_CHAR, CONST_INT and CONST_UINT.
@@ -472,9 +472,9 @@ extern BOND_API const TokenTypeSet JUMP_KEYWORDS_TYPESET;
 /// statements, namely: `KEY_CASE` and `KEY_DEFAULT`.
 extern BOND_API const TokenTypeSet SWITCH_LABELS_TYPESET;
 
-/// \brief Constant TokenTypeSet of all Bond assignment operators, namely: `ASSIGN`, `ASSIGN_LEFT`,
-/// `ASSIGN_RIGHT`, `ASSIGN_PLUS`, `ASSIGN_MINUS`, `ASSIGN_MULT`, `ASSIGN_DIV`, `ASSIGN_MOD`,
-/// `ASSIGN_AND`, `ASSIGN_OR` and `ASSIGN_XOR`.
+/// \brief Constant TokenTypeSet of all Bond assignment operators, namely: `ASSIGN`,
+/// `ASSIGN_SHIFT_LEFT`, `ASSIGN_SHIFT_RIGHT`, `ASSIGN_PLUS`, `ASSIGN_MINUS`, `ASSIGN_MULT`,
+/// `ASSIGN_DIV`, `ASSIGN_MOD`, `ASSIGN_BIT_AND`, `ASSIGN_BIT_OR` and `ASSIGN_BIT_XOR`.
 extern BOND_API const TokenTypeSet ASSIGNMENT_OPERATORS_TYPESET;
 
 /// \brief Constant TokenTypeSet of all Bond equality operators, namely: `OP_EQUAL`, `OP_NOT_EQUAL`.
@@ -484,7 +484,8 @@ extern BOND_API const TokenTypeSet EQUALITY_OPERATORS_TYPESET;
 /// `OP_GT` and `OP_GTE`.
 extern BOND_API const TokenTypeSet RELATIONAL_OPERATORS_TYPESET;
 
-/// \brief Constant TokenTypeSet of all Bond shift operators, namely: `OP_LEFT` and `OP_RIGHT`.
+/// \brief Constant TokenTypeSet of all Bond shift operators, namely: `OP_SHIFT_LEFT` and
+/// `OP_SHIFT_RIGHT`.
 extern BOND_API const TokenTypeSet SHIFT_OPERATORS_TYPESET;
 
 /// \brief Constant TokenTypeSet of all Bond additive arithmetic operators, namely: `OP_PLUS`
@@ -496,7 +497,7 @@ extern BOND_API const TokenTypeSet ADDITIVE_OPERATORS_TYPESET;
 extern BOND_API const TokenTypeSet MULTIPLICATIVE_OPERATORS_TYPESET;
 
 /// \brief Constant TokenTypeSet of all Bond prefix unary operators, namely: `OP_PLUS`, `OP_MINUS`,
-/// `OP_STAR`, `OP_INC`, `OP_DEC`, `OP_NOT`, `OP_AMP` and `OP_BIT_NOT`.
+/// `OP_STAR`, `OP_INC`, `OP_DEC`, `OP_LOGICAL_NOT`, `OP_AMP` and `OP_BIT_NOT`.
 extern BOND_API const TokenTypeSet UNARY_OPERATORS_TYPESET;
 
 /// \brief Constant TokenTypeSet of all Bond postfix unary operators, namely: `OP_INC`, `OP_DEC`,
@@ -516,45 +517,51 @@ extern BOND_API const TokenTypeSet CONSTANT_LITERALS_TYPESET;
 /// `CBRACE` and `END`.
 extern BOND_API const TokenTypeSet BLOCK_DELIMITERS_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond declarations, namely:
-/// `KEY_ENUM`, `KEY_NAMESPACE`, `KEY_NATIVE`, `KEY_STRUCT`, `CBRACE`, `SEMICOLON`, and `END`.
-extern BOND_API const TokenTypeSet DECLARATION_DELIMITERS_TYPESET;
-
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond declarations and includes,
-/// namely: `KEY_ENUM`, `KEY_INCLUDE`, `KEY_NAMESPACE`, `KEY_NATIVE`, `KEY_STRUCT`, `CBRACE`,
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in a declaration, namely: `KEY_ENUM`, `KEY_NAMESPACE`, `KEY_NATIVE`, `KEY_STRUCT`, `CBRACE`,
 /// `SEMICOLON`, and `END`.
-extern BOND_API const TokenTypeSet INCLUDE_AND_DECLARATION_DELIMITERS_TYPESET;
+///
+/// Like the other *_RECOVERY_TYPESETs, it contains tokens that end the erroneous construct and
+/// tokens that begin the next one.
+extern BOND_API const TokenTypeSet DECLARATION_RECOVERY_TYPESET;
+
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in an include directive or a declaration that may be followed by include directives, namely:
+/// `KEY_ENUM`, `KEY_INCLUDE`, `KEY_NAMESPACE`, `KEY_NATIVE`, `KEY_STRUCT`, `CBRACE`, `SEMICOLON`,
+/// and `END`.
+extern BOND_API const TokenTypeSet INCLUDE_AND_DECLARATION_RECOVERY_TYPESET;
 
 /// \brief Constant TokenTypeSet of tokens delimiting the end of Bond enum declarations, namely:
 /// `CBRACE`, `SEMICOLON`, and `END`.
 extern BOND_API const TokenTypeSet ENUM_DELIMITERS_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond enumerator declarations,
-/// namely: `CBRACE`, `SEMICOLON`, and `COMMA`.
-extern BOND_API const TokenTypeSet ENUMERATOR_DELIMITERS_TYPESET;
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in an enumerator, namely: `CBRACE`, `SEMICOLON`, and `COMMA`.
+extern BOND_API const TokenTypeSet ENUMERATOR_RECOVERY_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond struct member declarations,
-/// namely: `CBRACE` and `SEMICOLON`.
-extern BOND_API const TokenTypeSet STRUCT_MEMBER_DELIMITERS_TYPESET;
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in a struct member declaration, namely: `CBRACE` and `SEMICOLON`.
+extern BOND_API const TokenTypeSet STRUCT_MEMBER_RECOVERY_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond initializers, namely:
-/// `CBRACE`, `OBRACE` and `COMMA`.
-extern BOND_API const TokenTypeSet INITIALIZER_DELIMITERS_TYPESET;
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in an initializer, namely: `CBRACE`, `OBRACE` and `COMMA`.
+extern BOND_API const TokenTypeSet INITIALIZER_RECOVERY_TYPESET;
 
 /// \brief Constant TokenTypeSet of tokens delimiting the end of Bond switch statement sections,
 /// namely: `KEY_CASE`, `KEY_DEFAULT`, `CBRACE` and `END`.
 extern BOND_API const TokenTypeSet SWITCH_SECTION_DELIMITERS_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond statements, namely:
-/// `KEY_BREAK`, `KEY_CASE`, `KEY_CONTINUE`, `KEY_DEFAULT`, `KEY_DO`, `KEY_IF`, `KEY_FOR`,
-/// `KEY_RETURN`, `KEY_SWITCH`, `KEY_USING`, `KEY_WHILE`, `OBRACE`, `CBRACE` and `SEMICOLON`.
-extern BOND_API const TokenTypeSet STATEMENT_DELIMITERS_TYPESET;
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in a statement, namely: `KEY_BREAK`, `KEY_CASE`, `KEY_CONTINUE`, `KEY_DEFAULT`, `KEY_DO`,
+/// `KEY_IF`, `KEY_FOR`, `KEY_RETURN`, `KEY_SWITCH`, `KEY_USING`, `KEY_WHILE`, `OBRACE`, `CBRACE`
+/// and `SEMICOLON`.
+extern BOND_API const TokenTypeSet STATEMENT_RECOVERY_TYPESET;
 
-/// \brief Constant TokenTypeSet of tokens delimiting the end of Bond switch labels, namely:
-/// `KEY_BREAK`, `KEY_CASE`, `KEY_CONTINUE`, `KEY_DEFAULT`, `KEY_DO`, `KEY_IF`, `KEY_FOR`,
-/// `KEY_RETURN`, `KEY_SWITCH`, `KEY_USING`, `KEY_WHILE`, `OBRACE`, `CBRACE`, `SEMICOLON` and
-/// `COLON`.
-extern BOND_API const TokenTypeSet LABEL_DELIMITERS_TYPESET;
+/// \brief Constant TokenTypeSet of tokens to which the Parser skips to recover from a syntax error
+/// in a switch label, namely: `KEY_BREAK`, `KEY_CASE`, `KEY_CONTINUE`, `KEY_DEFAULT`, `KEY_DO`,
+/// `KEY_IF`, `KEY_FOR`, `KEY_RETURN`, `KEY_SWITCH`, `KEY_USING`, `KEY_WHILE`, `OBRACE`, `CBRACE`,
+/// `SEMICOLON` and `COLON`.
+extern BOND_API const TokenTypeSet LABEL_RECOVERY_TYPESET;
 
 /// @}
 

@@ -98,13 +98,13 @@ void ParseNodeTraverser::Visit(const EnumDeclaration *enumDeclaration)
 
 void ParseNodeTraverser::Visit(Enumerator *enumerator)
 {
-	Traverse(enumerator->GetValue());
+	Traverse(enumerator->GetValueExpression());
 }
 
 
 void ParseNodeTraverser::Visit(const Enumerator *enumerator)
 {
-	Traverse(enumerator->GetValue());
+	Traverse(enumerator->GetValueExpression());
 }
 
 
@@ -165,7 +165,7 @@ void ParseNodeTraverser::Visit(const Parameter *parameter)
 void ParseNodeTraverser::Visit(TypeDescriptor *typeDescriptor)
 {
 	Traverse(typeDescriptor->GetTypeSpecifier());
-	Traverse(typeDescriptor->GetParent());
+	Traverse(typeDescriptor->GetInnerType());
 	TraverseList(typeDescriptor->GetLengthExpressionList());
 }
 
@@ -173,7 +173,7 @@ void ParseNodeTraverser::Visit(TypeDescriptor *typeDescriptor)
 void ParseNodeTraverser::Visit(const TypeDescriptor *typeDescriptor)
 {
 	Traverse(typeDescriptor->GetTypeSpecifier());
-	Traverse(typeDescriptor->GetParent());
+	Traverse(typeDescriptor->GetInnerType());
 	TraverseList(typeDescriptor->GetLengthExpressionList());
 }
 
@@ -302,7 +302,7 @@ void ParseNodeTraverser::Visit(ForStatement *forStatement)
 {
 	Traverse(forStatement->GetInitializer());
 	Traverse(forStatement->GetCondition());
-	Traverse(forStatement->GetCountingExpression());
+	Traverse(forStatement->GetIterationExpression());
 	Traverse(forStatement->GetBody());
 }
 
@@ -311,7 +311,7 @@ void ParseNodeTraverser::Visit(const ForStatement *forStatement)
 {
 	Traverse(forStatement->GetInitializer());
 	Traverse(forStatement->GetCondition());
-	Traverse(forStatement->GetCountingExpression());
+	Traverse(forStatement->GetIterationExpression());
 	Traverse(forStatement->GetBody());
 }
 

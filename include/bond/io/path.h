@@ -19,7 +19,7 @@ BOND_API bool IsAbsolutePath(const StringView &path);
 /// \brief Returns the directory part of a path, up to and including its last '/' or '\'
 /// separator, or an empty StringView if the path has no separator.
 /// \param path The path whose directory is returned.
-BOND_API StringView GetDirectory(const StringView &path);
+BOND_API StringView GetPathDirectory(const StringView &path);
 
 /// \brief Lexically normalizes the path formed by joining a directory and a path.
 ///
@@ -33,7 +33,7 @@ BOND_API StringView GetDirectory(const StringView &path);
 /// \param path The path to be normalized.
 /// \param result Receives the null terminated normalized path. Its previous contents are
 ///        discarded. No memory is allocated other than by result.
-BOND_API void NormalizePath(const StringView &directory, const StringView &path, Vector<char> &result);
+BOND_API void JoinAndNormalizePath(const StringView &directory, const StringView &path, Vector<char> &result);
 
 /// @}
 

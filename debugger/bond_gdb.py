@@ -208,7 +208,7 @@ class FunctionPrinter:
 		yield "local size", f["mLocalSize"]
 		yield "frame extent", f["mFrameExtent"]
 		yield "frame pointer alignment", f["mFramePointerAlignment"]
-		yield "constant table", f["mConstantTable"]
+		yield "constant tables", f["mConstantTables"]
 
 
 class StackFramePrinter:

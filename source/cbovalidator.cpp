@@ -79,8 +79,8 @@ CboValidator::Result CboValidatorCore::Validate()
 	const size_t stringCount = ReadValue16().mUShort;
 	const size_t qualifiedNameCount = ReadValue16().mUShort;
 
-	BOND_CHECK_FORMAT(magicNumber == MAGIC_NUMBER, "CBO file contains invalid magic number: 0x%" BOND_PRIx32 ".", magicNumber);
-	BOND_CHECK_FORMAT(IsCBOFormatLoadable(majorVersion, minorVersion), "Unsupported CBO file format version: %" BOND_PRIu32 ".%" BOND_PRIu32 ". Only CBO file format versions in the range %" BOND_PRIu32 ".%" BOND_PRIu32 " through %" BOND_PRIu32 ".XX are supported.", majorVersion, minorVersion, CBO_MIN_SUPPORTED_MAJOR_VERSION, CBO_MIN_SUPPORTED_MINOR_VERSION, CBO_MAX_SUPPORTED_MAJOR_VERSION);
+	BOND_CHECK_FORMAT(magicNumber == CBO_MAGIC_NUMBER, "CBO file contains invalid magic number: 0x%" BOND_PRIx32 ".", magicNumber);
+	BOND_CHECK_FORMAT(IsCboFormatLoadable(majorVersion, minorVersion), "Unsupported CBO file format version: %" BOND_PRIu32 ".%" BOND_PRIu32 ". Only CBO file format versions in the range %" BOND_PRIu32 ".%" BOND_PRIu32 " through %" BOND_PRIu32 ".XX are supported.", majorVersion, minorVersion, CBO_MIN_SUPPORTED_MAJOR_VERSION, CBO_MIN_SUPPORTED_MINOR_VERSION, CBO_MAX_SUPPORTED_MAJOR_VERSION);
 
 	mResult.mMajorVersion = majorVersion;
 	mResult.mMinorVersion = minorVersion;
@@ -284,7 +284,7 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 	while (GetPosition() < codeEnd)
 	{
 		const uint32_t opCodeValue = uint32_t(mStream.Read());
-		if (opCodeValue >= uint32_t(OPCODE_MAX))
+		if (opCodeValue >= uint32_t(NUM_OPCODES))
 		{
 			CodeIsInvalid();
 		}
@@ -567,7 +567,7 @@ void CboValidatorCore::ValidateSizeAndType(uint32_t &size, SignatureType &type)
 		case SIG_ULONG: isValid = size == BOND_ULONG_SIZE; break;
 		case SIG_FLOAT: isValid = size == BOND_FLOAT_SIZE; break;
 		case SIG_DOUBLE: isValid = size == BOND_DOUBLE_SIZE; break;
-		case SIG_POINTER: isValid = size == GetPointerSize(mResult.mPointerSize); break;
+		case SIG_POINTER: isValid = size == GetPointerSizeInBytes(mResult.mPointerSize); break;
 		case SIG_AGGREGATE: isValid = true; break;
 		default: isValid = false; break;
 	}

@@ -7,17 +7,17 @@
 #include "bond/tools/parsenodecounter.h"
 
 #define DEFINE_PARSER_TEST(testName, scriptName)                              \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::TranslationUnit *translationUnit);                                  \
                                                                               \
-  void __Test ## testName ## __()                                            \
+  void Test_ ## testName()                                                   \
   {                                                                           \
     TestFramework::RunParserTest(                                             \
-      __FILE__, __LINE__, scriptName, &__Validate ## testName ## __);         \
+      __FILE__, __LINE__, scriptName, &Validate_ ## testName);                \
   }                                                                           \
                                                                               \
-  void __Validate ## testName ## __(                                          \
+  void Validate_ ## testName(                                                 \
     Bond::CompilerErrorBuffer &errorBuffer,                                   \
     Bond::TranslationUnit *translationUnit)                                   \
 

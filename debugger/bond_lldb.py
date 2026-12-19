@@ -363,7 +363,7 @@ class FunctionProvider(ChildListProvider):
 				("local size", "mLocalSize"),
 				("frame extent", "mFrameExtent"),
 				("frame pointer alignment", "mFramePointerAlignment"),
-				("constant table", "mConstantTable")):
+				("constant tables", "mConstantTables")):
 			children.append(_renamed(f, name, _member(f, member)))
 		return children
 

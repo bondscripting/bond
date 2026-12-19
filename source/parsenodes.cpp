@@ -158,7 +158,7 @@ Symbol *Symbol::FindScopeMember(const StringView &name, Symbol *origin, bool &is
 	{
 		for (Symbol *scope = origin; (scope != nullptr) && (scope != this) && !isAmbiguous; scope = scope->mParentSymbol)
 		{
-			for (UsingDirective *usingDirective = scope->GetUsingNamespaceList();
+			for (UsingDirective *usingDirective = scope->GetUsingDirectiveList();
 				(usingDirective != nullptr) && !isAmbiguous;
 				usingDirective = usingDirective->GetNextUsingDirective())
 			{
@@ -193,7 +193,7 @@ const Symbol *Symbol::FindScopeMember(const StringView &name, const Symbol *orig
 	{
 		for (const Symbol *scope = origin; (scope != nullptr) && (scope != this) && !isAmbiguous; scope = scope->mParentSymbol)
 		{
-			for (const UsingDirective *usingDirective = scope->GetUsingNamespaceList();
+			for (const UsingDirective *usingDirective = scope->GetUsingDirectiveList();
 				(usingDirective != nullptr) && !isAmbiguous;
 				usingDirective = usingDirective->GetNextUsingDirective())
 			{
@@ -241,9 +241,9 @@ const Token *TypeDescriptor::GetContextToken() const
 	{
 		return mTypeSpecifier->GetContextToken();
 	}
-	if (mParent != nullptr)
+	if (mInnerType != nullptr)
 	{
-		return mParent->GetContextToken();
+		return mInnerType->GetContextToken();
 	}
 	return nullptr;
 }
@@ -252,16 +252,16 @@ const Token *TypeDescriptor::GetContextToken() const
 void TypeDescriptor::ConvertToArray(Expression *expressionList)
 {
 	const uint32_t constFlag = mFlags & FLAG_CONST;
-	mFlags = ((mFlags | FLAG_ADDRESSABLE) << PARENT_SHIFT) | FLAG_ARRAY | constFlag;
+	mFlags = ((mFlags | FLAG_ADDRESSABLE) << INNER_TYPE_SHIFT) | FLAG_ARRAY | constFlag;
 	mLengthExpressionList = expressionList;
 }
 
 
-void TypeDescriptor::ConvertToPointerIntrinsic()
+void TypeDescriptor::DecayToPointer()
 {
 	if (IsArrayType())
 	{
-		mFlags = (mFlags << PARENT_SHIFT) | FLAG_POINTER | FLAG_CONST;
+		mFlags = (mFlags << INNER_TYPE_SHIFT) | FLAG_POINTER | FLAG_CONST;
 	}
 }
 
@@ -278,23 +278,23 @@ TypeDescriptor TypeDescriptor::GetDereferencedType() const
 			typeDescriptor = *this;
 			typeDescriptor.mLengthExpressionList = nextLength;
 		}
-		else if (HasFlattenedParent())
+		else if (HasFlattenedInnerType())
 		{
 			typeDescriptor = *this;
-			typeDescriptor.mFlags = mFlags >> PARENT_SHIFT;
+			typeDescriptor.mFlags = mFlags >> INNER_TYPE_SHIFT;
 			typeDescriptor.mLengthExpressionList = nullptr;
 		}
 		else
 		{
-			typeDescriptor = *mParent;
+			typeDescriptor = *mInnerType;
 		}
 	}
-	else if (IsPointerIntrinsicType())
+	else if (IsPointerType())
 	{
-		if (HasFlattenedParent())
+		if (HasFlattenedInnerType())
 		{
 			typeDescriptor = *this;
-			typeDescriptor.mFlags = mFlags >> PARENT_SHIFT;
+			typeDescriptor.mFlags = mFlags >> INNER_TYPE_SHIFT;
 			if (typeDescriptor.IsArrayType())
 			{
 				typeDescriptor = typeDescriptor.GetDereferencedType();
@@ -302,7 +302,7 @@ TypeDescriptor TypeDescriptor::GetDereferencedType() const
 		}
 		else
 		{
-			typeDescriptor = *mParent;
+			typeDescriptor = *mInnerType;
 		}
 	}
 
@@ -316,15 +316,15 @@ TypeDescriptor TypeDescriptor::GetArrayElementType() const
 
 	if (IsArrayType())
 	{
-		if (HasFlattenedParent())
+		if (HasFlattenedInnerType())
 		{
 			typeDescriptor = *this;
-			typeDescriptor.mFlags = mFlags >> PARENT_SHIFT;
+			typeDescriptor.mFlags = mFlags >> INNER_TYPE_SHIFT;
 			typeDescriptor.mLengthExpressionList = nullptr;
 		}
 		else
 		{
-			typeDescriptor = *mParent;
+			typeDescriptor = *mInnerType;
 		}
 	}
 	return typeDescriptor;
@@ -336,7 +336,7 @@ TypeDescriptor TypeDescriptor::GetUndecayedArrayType() const
 	TypeDescriptor typeDescriptor = *this;
 	if (IsDecayedArrayType())
 	{
-		typeDescriptor.mFlags = mFlags >> PARENT_SHIFT;
+		typeDescriptor.mFlags = mFlags >> INNER_TYPE_SHIFT;
 	}
 	return typeDescriptor;
 }
@@ -354,7 +354,7 @@ bool TypeDescriptor::IsResolved() const
 		lengthExpressionList = NextNode(lengthExpressionList);
 	}
 	return
-		(((mParent == nullptr) || mParent->IsResolved()) &&
+		(((mInnerType == nullptr) || mInnerType->IsResolved()) &&
 		 ((mTypeSpecifier == nullptr) || (mTypeSpecifier->IsResolved())));
 }
 
@@ -367,7 +367,7 @@ bool TypeDescriptor::HasUndefinedTypeName() const
 	{
 		return true;
 	}
-	return (mParent != nullptr) && mParent->HasUndefinedTypeName();
+	return (mInnerType != nullptr) && mInnerType->HasUndefinedTypeName();
 }
 
 
@@ -379,8 +379,8 @@ bool TypeDescriptor::IsInstantiable() const
 	}
 	else if (IsArrayType())
 	{
-		const TypeDescriptor parent = GetDereferencedType();
-		return parent.IsInstantiable();
+		const TypeDescriptor elementType = GetDereferencedType();
+		return elementType.IsInstantiable();
 	}
 	return true;
 }
@@ -388,7 +388,7 @@ bool TypeDescriptor::IsInstantiable() const
 
 uint32_t TypeDescriptor::GetStackSize(PointerSize pointerSize) const
 {
-	if (IsPointerType())
+	if (IsPointerLikeType())
 	{
 		return BOND_SLOT_SIZE;
 	}
@@ -405,16 +405,16 @@ uint32_t TypeDescriptor::GetSize(PointerSize pointerSize) const
 	{
 		return mTypeSpecifier->GetSize(pointerSize);
 	}
-	else if (IsPointerIntrinsicType())
+	else if (IsPointerType())
 	{
-		return GetPointerSize(pointerSize);
+		return GetPointerSizeInBytes(pointerSize);
 	}
 	else if (IsArrayType())
 	{
-		const TypeDescriptor parent = GetDereferencedType();
-		const uint32_t parentSize = parent.GetSize(pointerSize);
+		const TypeDescriptor elementType = GetDereferencedType();
+		const uint32_t elementSize = elementType.GetSize(pointerSize);
 		const uint32_t arraySize = mLengthExpressionList->GetTypeAndValue().GetUIntValue();
-		const uint32_t size = arraySize * parentSize;
+		const uint32_t size = arraySize * elementSize;
 		return size;
 	}
 	return 0;
@@ -427,7 +427,7 @@ uint32_t TypeDescriptor::GetAlignment(PointerSize pointerSize) const
 	{
 		return mTypeSpecifier->GetAlignment();
 	}
-	else if (IsPointerIntrinsicType())
+	else if (IsPointerType())
 	{
 		return GetSize(pointerSize);
 	}
@@ -442,7 +442,7 @@ uint32_t TypeDescriptor::GetAlignment(PointerSize pointerSize) const
 
 SignatureType TypeDescriptor::GetSignatureType() const
 {
-	if (IsPointerIntrinsicType())
+	if (IsPointerType())
 	{
 		return SIG_POINTER;
 	}
@@ -536,10 +536,10 @@ bool TypeDescriptor::IsVoidType() const
 
 bool TypeDescriptor::IsVoidPointerType() const
 {
-	if (IsPointerIntrinsicType())
+	if (IsPointerType())
 	{
-		const TypeDescriptor parent = GetDereferencedType();
-		return parent.IsVoidType();
+		const TypeDescriptor pointeeType = GetDereferencedType();
+		return pointeeType.IsVoidType();
 	}
 	return false;
 }
@@ -557,7 +557,7 @@ bool TypeDescriptor::IsStructType() const
 
 bool TypeDescriptor::IsStringType() const
 {
-	if (IsPointerType())
+	if (IsPointerLikeType())
 	{
 		TypeDescriptor typeDescriptor = GetDereferencedType();
 		return typeDescriptor.IsCharType();
@@ -622,25 +622,25 @@ TypeDescriptor TypeDescriptor::GetDoubleType()
 
 TypeDescriptor TypeDescriptor::GetStringType()
 {
-	return GetConstPointerType(&CHAR_TYPE_SPECIFIER);
+	return GetPointerToConstType(&CHAR_TYPE_SPECIFIER);
 }
 
 
 TypeDescriptor TypeDescriptor::GetVoidPointerType()
 {
-	return GetConstPointerType(&VOID_TYPE_SPECIFIER);
+	return GetPointerToConstType(&VOID_TYPE_SPECIFIER);
 }
 
 
 TypeDescriptor TypeDescriptor::GetPointerType(const TypeSpecifier *specifier)
 {
-	return TypeDescriptor(specifier, ((FLAG_VALUE | FLAG_ADDRESSABLE) << PARENT_SHIFT) | FLAG_POINTER);
+	return TypeDescriptor(specifier, ((FLAG_VALUE | FLAG_ADDRESSABLE) << INNER_TYPE_SHIFT) | FLAG_POINTER);
 }
 
 
-TypeDescriptor TypeDescriptor::GetConstPointerType(const TypeSpecifier *specifier)
+TypeDescriptor TypeDescriptor::GetPointerToConstType(const TypeSpecifier *specifier)
 {
-	return TypeDescriptor(specifier, ((FLAG_VALUE | FLAG_CONST | FLAG_ADDRESSABLE) << PARENT_SHIFT) | FLAG_POINTER);
+	return TypeDescriptor(specifier, ((FLAG_VALUE | FLAG_CONST | FLAG_ADDRESSABLE) << INNER_TYPE_SHIFT) | FLAG_POINTER);
 }
 
 
@@ -961,24 +961,24 @@ bool Initializer::IsResolved() const
 }
 
 
-void CompoundStatement::AddUsingNamespace(UsingDirective *usingDirective)
+void CompoundStatement::AddUsingDirective(UsingDirective *usingDirective)
 {
-	usingDirective->SetNextUsingDirective(mUsingNamespaceList);
-	mUsingNamespaceList = usingDirective;
+	usingDirective->SetNextUsingDirective(mUsingDirectiveList);
+	mUsingDirectiveList = usingDirective;
 }
 
 
-void SwitchSection::AddUsingNamespace(UsingDirective *usingDirective)
+void SwitchSection::AddUsingDirective(UsingDirective *usingDirective)
 {
-	usingDirective->SetNextUsingDirective(mUsingNamespaceList);
-	mUsingNamespaceList = usingDirective;
+	usingDirective->SetNextUsingDirective(mUsingDirectiveList);
+	mUsingDirectiveList = usingDirective;
 }
 
 
-void ForStatement::AddUsingNamespace(UsingDirective *usingDirective)
+void ForStatement::AddUsingDirective(UsingDirective *usingDirective)
 {
-	usingDirective->SetNextUsingDirective(mUsingNamespaceList);
-	mUsingNamespaceList = usingDirective;
+	usingDirective->SetNextUsingDirective(mUsingDirectiveList);
+	mUsingDirectiveList = usingDirective;
 }
 
 

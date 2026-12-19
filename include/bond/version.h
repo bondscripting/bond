@@ -22,7 +22,7 @@ namespace Bond
 {
 
 /// \brief The number with which every CBO file begins.
-constexpr uint32_t MAGIC_NUMBER = 0x57EDFA57;
+constexpr uint32_t CBO_MAGIC_NUMBER = 0x57EDFA57;
 
 /// \brief The major version of Bond.
 constexpr uint16_t MAJOR_VERSION = BOND_MAJOR_VERSION;
@@ -43,19 +43,19 @@ constexpr uint16_t CBO_MINOR_VERSION = 0;
 ///
 /// CBO files whose major version is between CBO_MIN_SUPPORTED_MAJOR_VERSION and
 /// CBO_MAX_SUPPORTED_MAJOR_VERSION can be loaded, regardless of their minor version.
-/// \sa IsCBOFormatLoadable, IsCBOFormatSupported
+/// \sa IsCboFormatLoadable, IsCboFormatSupported
 constexpr uint16_t CBO_MIN_SUPPORTED_MAJOR_VERSION = 1;
 
 /// \brief The minor version of the oldest fully supported CBO file format.
-/// \sa IsCBOFormatSupported
+/// \sa IsCboFormatSupported
 constexpr uint16_t CBO_MIN_SUPPORTED_MINOR_VERSION = 0;
 
 /// \brief The major version of the newest supported CBO file format.
-/// \sa IsCBOFormatLoadable, IsCBOFormatSupported
+/// \sa IsCboFormatLoadable, IsCboFormatSupported
 constexpr uint16_t CBO_MAX_SUPPORTED_MAJOR_VERSION = 1;
 
 /// \brief The minor version of the newest fully supported CBO file format.
-/// \sa IsCBOFormatSupported
+/// \sa IsCboFormatSupported
 constexpr uint16_t CBO_MAX_SUPPORTED_MINOR_VERSION = 0;
 
 /// \brief The version of Bond as a string of the form "major.minor.patch".

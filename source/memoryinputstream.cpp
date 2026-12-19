@@ -39,22 +39,22 @@ int MemoryInputStream::Read()
 }
 
 
-void MemoryInputStream::SetPosition(off_t offset)
+void MemoryInputStream::SetPosition(pos_t position)
 {
-	const pos_t current = min(max(pos_t(offset), pos_t(0)), mSize);
+	const pos_t current = min(max(position, pos_t(0)), mSize);
 	mCurrent = current;
 }
 
 
 void MemoryInputStream::SetPositionFromEnd(off_t offset)
 {
-	SetPosition(off_t(mSize + offset));
+	SetPosition(pos_t(mSize + offset));
 }
 
 
 void MemoryInputStream::AddOffset(off_t offset)
 {
-	SetPosition(off_t(mCurrent + offset));
+	SetPosition(pos_t(mCurrent + offset));
 }
 
 }
