@@ -39,7 +39,7 @@ public:
 		explicit Element(AutoStack &stack):
 			mValue(),
 			mStack(stack),
-			mNext(nullptr)
+			mNext(stack.mTop)
 		{
 			mStack.PushElement(this);
 		}
@@ -52,7 +52,7 @@ public:
 		Element(AutoStack &stack, Args&&... args):
 			mValue(Bond::forward<Args>(args)...),
 			mStack(stack),
-			mNext(nullptr)
+			mNext(stack.mTop)
 		{
 			mStack.PushElement(this);
 		}
@@ -107,8 +107,6 @@ public:
 		friend class AutoStack;
 		friend class Iterator;
 		friend class ConstIterator;
-
-		void SetNext(Element *next) noexcept { mNext = next; }
 
 		AutoStack &mStack;
 		Element *mNext;
@@ -330,6 +328,8 @@ public:
 	ConstIterator cend() const noexcept { return ConstIterator(nullptr); }
 
 private:
+	// The Element's constructor has already linked it to the previous top, in its initializer list,
+	// so that its mNext is stored once.
 	void PushElement(Element *element) noexcept
 	{
 		// Store pointer to local Element object. Safe because the Element's destructor
@@ -347,7 +347,6 @@ private:
 # pragma GCC diagnostic push
 # pragma GCC diagnostic ignored "-Wdangling-pointer"
 #endif
-		element->SetNext(mTop);
 		mTop = element;
 #if defined(__clang__)
 # if defined(__has_warning)

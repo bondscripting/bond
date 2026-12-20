@@ -39,9 +39,9 @@ errors, e.g. stack overflows, append this dump to their exception message.
 The call site is recorded by the invoke instructions in `StackFrame::mPc` and
 `StackFrame::mOperandStackPointer`. `mOperandStackPointer` is the top of the frame's operand stack
 at the call. The base of the operand stack is `StackFrame::mStackPointer`. To keep calls cheap,
-the members are not cleared when the call returns, so they hold the call site only while
-`mOperandStackPointer` is not null and the frame is not the top of the call stack. Both members
-are private and are meant for debuggers.
+the members are not cleared when the call returns, nor initialized when the frame is created. So
+they hold the call site only while the frame's function is not native and the frame is not the
+top of the call stack. Both members are private and are meant for debuggers.
 
 ## Visual Studio visualizers
 

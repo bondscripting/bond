@@ -397,7 +397,7 @@ void Invocation::Call()
 	}
 	else
 	{
-		frame.mVm.ExecuteScriptFunction(frame);
+		frame.mVm.ExecuteScriptFunction(frame, *function, frame.mFramePointer);
 	}
 }
 
@@ -435,12 +435,15 @@ VM::~VM()
 }
 
 
-void VM::ExecuteScriptFunction(StackFrame &frame)
+void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction, uint8_t *framePointer)
 {
-	const ConstantTables *constantTables = frame.mFunction->mConstantTables;
-	const uint8_t *code = frame.mFunction->mCode;
-	uint8_t *const fp = frame.mFramePointer;
-	uint8_t *sp = frame.mStackPointer;
+	BOND_ASSERT(frame.mFunction == &scriptFunction);
+	BOND_ASSERT(frame.mFramePointer == framePointer);
+	BOND_ASSERT(frame.mStackPointer == (framePointer + scriptFunction.mLocalSize));
+	const ConstantTables *constantTables = scriptFunction.mConstantTables;
+	const uint8_t *code = scriptFunction.mCode;
+	uint8_t *const fp = framePointer;
+	uint8_t *sp = framePointer + scriptFunction.mLocalSize;
 	size_t pc = 0;
 #if BOND_VM_OPCODE_HISTOGRAM
 	// Per call, so that invoke and the instruction after it count as a pair when the callee
@@ -2477,7 +2480,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame)
 				const uint16_t functionIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				const Function &function = mFunctionTable[functionIndex];
-				sp = InvokeFunction<true>(function, sp);
+				sp = InvokeAlignedFunction(function, sp);
 			}
 			BOND_VM_NEXT();
 
@@ -2698,8 +2701,12 @@ BOND_NOINLINE VM::ExtResult VM::ExecuteExtInstruction(const ExtEntry &entry, siz
 }
 
 
+// Forced inline, so that a call through OPCODE_INVOKE costs one C++ call, into
+// ExecuteScriptFunction, rather than two: g++ and clang++ otherwise call it out of line. The rarer
+// OPCODE_INVOKEALIGN goes through InvokeAlignedFunction, which keeps its argument moves out of the
+// dispatch loop.
 template <bool ALIGN_FRAME>
-uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
+BOND_FORCEINLINE uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 {
 	// Functions return values on top of the stack with the exception of functions that return
 	// structs. Those functions expect an additional argument on the operand stack to indicate
@@ -2792,10 +2799,16 @@ uint8_t *VM::InvokeFunction(const Function &function, uint8_t *stackTop)
 	}
 	else
 	{
-		ExecuteScriptFunction(stackFrameElement.GetValue());
+		ExecuteScriptFunction(stackFrameElement.GetValue(), function, framePointer);
 	}
 
 	return finalStackPointer;
+}
+
+
+uint8_t *VM::InvokeAlignedFunction(const Function &function, uint8_t *stackTop)
+{
+	return InvokeFunction<true>(function, stackTop);
 }
 
 
@@ -2924,9 +2937,10 @@ void VM::DumpStackFrame(OutputStream &stream, const StackFrame &frame) const
 		}
 		stream.Print(")");
 
-		// The call site of the top frame is stale: it is left behind by a call that has returned.
+		// Only a Bond function below the top is suspended in a call. The call site of the top frame
+		// is stale or unset, and a native function has none.
 		const bool isTop = !mStackFrames.IsEmpty() && (&mStackFrames.GetTop() == &frame);
-		if ((frame.mOperandStackPointer != nullptr) && !isTop)
+		if (!function->IsNative() && !isTop)
 		{
 			stream.Print(" @ pc %" BOND_PRIu32, uint32_t(frame.mPc));
 		}

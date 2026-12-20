@@ -90,13 +90,16 @@ def function_string(function):
 
 def is_suspended(frame):
 	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
-	hold its call site. The invoke instructions do not clear them after the call, so the top frame
-	may hold a stale call site."""
-	if _is_null(frame["mOperandStackPointer"]):
+	hold its call site: its function is not native and it is not the top frame. The invoke
+	instructions do not clear them after the call, and the VM doesn't initialize them, so the top
+	frame and native frames may hold a stale or unset call site."""
+	function = frame["mFunction"]
+	if _is_null(function) or int(function.dereference()["mCodeSize"]) == 0:
 		return False
 	address = frame.address
 	if address is None:
-		return True
+		# Without its address, the frame can't be told apart from the top one.
+		return False
 	vm = frame["mVm"]
 	if vm.type.code == gdb.TYPE_CODE_REF:
 		vm = vm.referenced_value()

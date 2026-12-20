@@ -166,13 +166,18 @@ def function_string(function):
 
 def is_suspended(frame):
 	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
-	hold its call site. The invoke instructions do not clear them after the call, so the top frame
-	may hold a stale call site."""
-	if _unsigned(frame, "mOperandStackPointer") == 0:
+	hold its call site: its function is not native and it is not the top frame. The invoke
+	instructions do not clear them after the call, and the VM doesn't initialize them, so the top
+	frame and native frames may hold a stale or unset call site."""
+	function_pointer = _member(frame, "mFunction")
+	if function_pointer.GetValueAsUnsigned(0) == 0:
+		return False
+	if _unsigned(function_pointer.Dereference(), "mCodeSize") == 0:
 		return False
 	address = frame.GetLoadAddress()
 	if address == lldb.LLDB_INVALID_ADDRESS:
-		return True
+		# Without its address, the frame can't be told apart from the top one.
+		return False
 	vm = _referent(_member(frame, "mVm"))
 	top = _member(_member(vm, "mStackFrames"), "mTop")
 	if top.GetValueAsUnsigned(0) == 0:

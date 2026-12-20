@@ -89,6 +89,17 @@
   #define BOND_NOINLINE
 #endif
 
+/// \def BOND_FORCEINLINE
+/// \brief Asks the compiler to inline a function even where its heuristics would not, e.g. a helper
+/// of a hot loop whose call would cost more than its body. Implies \c inline.
+#if defined(_MSC_VER)
+  #define BOND_FORCEINLINE __forceinline
+#elif defined(__GNUC__)
+  #define BOND_FORCEINLINE __attribute__((always_inline)) inline
+#else
+  #define BOND_FORCEINLINE inline
+#endif
+
 /// \def BOND_UNREACHABLE
 /// \brief Tells the compiler that execution never reaches this point, so that it can omit code,
 /// e.g. the range check of a switch whose default case is impossible. Reaching it is undefined

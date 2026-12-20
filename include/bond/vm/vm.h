@@ -65,9 +65,9 @@ public:
 		mFunction(&function),
 		mFramePointer(framePointer),
 		mStackPointer(stackPointer),
-		mReturnPointer(returnPointer),
-		mOperandStackPointer(nullptr),
-		mPc(0)
+		mReturnPointer(returnPointer)
+		// mOperandStackPointer and mPc are left unset: every call constructs a StackFrame, and they
+		// are only read once an invoke instruction has set them (see their declaration).
 	{}
 
 	StackFrame(const StackFrame &other) = delete;
@@ -132,8 +132,10 @@ private:
 	// are not used by the VM itself, but let debuggers, natvis visualizers and DumpStackFrame()
 	// locate the call site in every frame but the top one. The invoke instructions set them to the
 	// top of the operand stack, whose base is mStackPointer, and to the bytecode offset of the
-	// invoke instruction. They are not cleared when the call returns, so they describe a call site
-	// only while mOperandStackPointer is not null and the frame is not the top of the call stack.
+	// invoke instruction. A frame is suspended in a call, and so they describe its call site, when
+	// its function is not native and the frame is not the top of the call stack: a Bond function
+	// only gets a frame above its own through an invoke instruction. Otherwise they are stale, or
+	// unset: neither the constructor that takes a function nor the end of a call sets them.
 	uint8_t *mOperandStackPointer;
 	size_t mPc;
 };
@@ -408,10 +410,13 @@ private:
 		uint8_t *mSp;
 	};
 
-	void ExecuteScriptFunction(StackFrame &frame);
+	// The function and frame pointer are those of frame, passed in registers so that the callee
+	// doesn't reload them from the StackFrame that its caller has just stored.
+	void ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction, uint8_t *framePointer);
 	static ExtResult ExecuteExtInstruction(const ExtEntry &entry, size_t pc, uint8_t *sp, uint8_t *fp, uint8_t *returnPointer);
 	template <bool ALIGN_FRAME>
-	uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
+	BOND_FORCEINLINE uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
+	BOND_NOINLINE uint8_t *InvokeAlignedFunction(const Function &function, uint8_t *stackTop);
 	void ValidateFrame(const uint8_t *argBase, size_t padding, const Function &function) const;
 
 	StackFrames mStackFrames;
