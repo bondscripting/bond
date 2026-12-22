@@ -62,6 +62,7 @@
       <Item Name="return">mReturnSignature</Item>
       <Item Name="params">mParamListSignature</Item>
       <Item Name="native function" Condition="mCodeSize == 0">mNativeFunction</Item>
+      <Item Name="native user data" Condition="mCodeSize == 0">mNativeUserData</Item>
       <Item Name="code" Condition="mCodeSize != 0">mCode,[mCodeSize]</Item>
       <Item Name="code size">mCodeSize</Item>
       <Item Name="arg size">mArgSize</Item>

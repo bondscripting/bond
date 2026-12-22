@@ -263,6 +263,7 @@ void CboLoader::BindNativeFunction(const NativeFunctionBinding &binding, const C
 		if (function->IsNative())
 		{
 			function->mNativeFunction = binding.mFunction;
+			function->mNativeUserData = binding.mUserData;
 		}
 		else
 		{
@@ -582,12 +583,9 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 		mStream.Read(code, codeSize);
 		mResources.mCode += AlignUp(codeSize, uint32_t(sizeof(Value32)));
 	}
-	else
-	{
-		function->mNativeFunction = nullptr;
-	}
 
-	// Load the extended instruction table, which the CboValidator has already checked.
+	// Load the extended instruction table, which the CboValidator has already checked. It is empty
+	// for a native function, whose mNativeUserData shares storage with mExtTable.
 	const uint32_t extCount = ReadValue16().mUShort;
 	ExtEntry *extTable = mResources.mExtTable;
 	for (uint32_t i = 0; i < extCount; ++i)
@@ -595,9 +593,19 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 		extTable[i].mOpCode = ReadValue16().mUShort;
 		extTable[i].mOperand = ReadValue32().mInt;
 	}
-	function->mExtTable = (extCount > 0) ? extTable : nullptr;
 	function->mExtCount = extCount;
 	mResources.mExtTable += extCount;
+
+	if (codeSize > 0)
+	{
+		function->mExtTable = (extCount > 0) ? extTable : nullptr;
+	}
+	else
+	{
+		// Both are set when the function is bound to a NativeFunctionBinding.
+		function->mNativeFunction = nullptr;
+		function->mNativeUserData = nullptr;
+	}
 
 	// Load the optional metadata blob.
 	if (GetPosition() < blobEnd)

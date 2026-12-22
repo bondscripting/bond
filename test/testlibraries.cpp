@@ -41,8 +41,8 @@ void GetNumAllocations(Bond::StackFrame &frame)
 
 const Bond::NativeFunctionBinding ALLOCATION_COUNT_BINDING_FUNCTIONS[] =
 {
-	{"GetNumAllocations", GetNumAllocations},
-	{nullptr, nullptr}
+	{"GetNumAllocations", GetNumAllocations, nullptr},
+	{nullptr, nullptr, nullptr}
 };
 
 const Bond::NativeBindingCollection ALLOCATION_COUNT_BINDING_COLLECTION = {ALLOCATION_COUNT_BINDING_FUNCTIONS, 1};

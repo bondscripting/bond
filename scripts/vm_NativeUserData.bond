@@ -1,0 +1,31 @@
+native
+{
+	int GetHostValue();
+	int GetBoundValueA();
+	int GetBoundValueB();
+	bool HasNoBoundValue();
+}
+
+
+int CallGetHostValue()
+{
+	return GetHostValue();
+}
+
+
+int CallGetBoundValueA()
+{
+	return GetBoundValueA();
+}
+
+
+int CallGetBoundValueB()
+{
+	return GetBoundValueB();
+}
+
+
+bool CallHasNoBoundValue()
+{
+	return HasNoBoundValue();
+}

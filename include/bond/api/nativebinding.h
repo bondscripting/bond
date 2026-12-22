@@ -29,6 +29,15 @@ struct NativeFunctionBinding
 
 	/// \brief The C++ implementation of the function.
 	NativeFunction mFunction;
+
+	/// \brief An application-defined pointer, or null, passed unchanged to the C++ implementation
+	/// through StackFrame::GetNativeUserData(). It lets one C++ function implement several native
+	/// functions.
+	///
+	/// It is copied into the CodeSegment, so it is the same in every VM that executes the
+	/// CodeSegment and it must remain valid for as long as they call the function. Use
+	/// VM::GetUserData() for data that belongs to a particular VM.
+	void *mUserData;
 };
 
 

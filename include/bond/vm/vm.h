@@ -111,6 +111,18 @@ public:
 	/// is popped off of the VM's call stack.
 	const Collector &GetCollector() const { return mCollector; }
 
+	/// \brief Returns the user data of the NativeFunctionBinding bound to the function of the
+	/// stack frame, which lets one C++ function implement several native functions.
+	///
+	/// The user data belongs to the CodeSegment, so it is the same in every VM that executes it.
+	/// \returns The NativeFunctionBinding::mUserData of the binding, or null if the function is not
+	///          native or the stack frame is not associated with a function.
+	/// \sa VM::GetUserData
+	void *GetNativeUserData() const
+	{
+		return ((mFunction != nullptr) && mFunction->IsNative()) ? mFunction->mNativeUserData : nullptr;
+	}
+
 private:
 	friend class VM;
 	friend class Invocation;
@@ -250,6 +262,9 @@ private:
 /// call stack. See Exception for the exceptions that Bond throws and for the state of the VM after
 /// one propagates out of a call.
 ///
+/// Native functions find the host objects that a VM runs on behalf of through GetUserData(), and
+/// the objects that a particular binding stands for through StackFrame::GetNativeUserData().
+///
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
 ///
@@ -269,6 +284,8 @@ public:
 	/// \param streamFactory The factory used by the Bond Standard Library to open files, or null.
 	///        None of the streams nor the factory are owned by the VM, so they must remain valid
 	///        for as long as the VM uses them.
+	/// \param userData The initial value returned by GetUserData(). It is neither owned nor
+	///        dereferenced by the VM.
 	VM(
 			Allocator &allocator,
 			const CodeSegment &codeSegment,
@@ -276,7 +293,8 @@ public:
 			InputStream *stdIn = nullptr,
 			OutputStream *stdOut = nullptr,
 			OutputStream *stdErr = nullptr,
-			StreamFactory *streamFactory = nullptr);
+			StreamFactory *streamFactory = nullptr,
+			void *userData = nullptr);
 
 	/// \brief Destroys the VM and frees its stack.
 	~VM();
@@ -318,6 +336,18 @@ public:
 
 	/// \brief Returns the StreamFactory given to the constructor, or null if there is none.
 	StreamFactory *GetStreamFactory() { return mStreamFactory; }
+
+	/// \brief Returns the application-defined pointer given to the constructor or to
+	/// SetUserData(), or null if there is none.
+	///
+	/// Native functions reach it through `frame.GetVM().GetUserData()`, which lets them find the
+	/// host objects that the VM runs on behalf of, without resorting to globals.
+	void *GetUserData() const { return mUserData; }
+
+	/// \brief Sets the application-defined pointer returned by GetUserData(). It is neither owned
+	/// nor dereferenced by the VM.
+	/// \param userData The new value.
+	void SetUserData(void *userData) { mUserData = userData; }
 
 	/// \brief Writes a description of every StackFrame on the call stack, from the top down, to
 	/// the given stream.
@@ -427,6 +457,7 @@ private:
 	OutputStreamAdaptor mStdOut;
 	OutputStreamAdaptor mStdErr;
 	StreamFactory *mStreamFactory;
+	void *mUserData;
 	Allocator::Handle<uint8_t> mStack;
 
 	// One past the end of mStack. Every call checks its frame against it, so it is computed once.

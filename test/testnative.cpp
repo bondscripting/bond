@@ -11,6 +11,7 @@
 #include "bond/io/stdiostreamfactory.h"
 #include "bond/systems/defaultallocator.h"
 #include "bond/tools/nativebindinggenerator.h"
+#include "bond/vm/cboloader.h"
 #include "nativestructs.inl"
 
 class Vector3
@@ -164,12 +165,12 @@ void ReturnUShortFromShort(Bond::StackFrame &frame) { frame.SetReturnValue(int16
 
 const Bond::NativeFunctionBinding NATIVE_TYPES_BINDING_FUNCTIONS[] =
 {
-	{"ReturnBoolFromChar", ReturnBoolFromChar},
-	{"ReturnCharFromUChar", ReturnCharFromUChar},
-	{"ReturnUCharFromChar", ReturnUCharFromChar},
-	{"ReturnShortFromUShort", ReturnShortFromUShort},
-	{"ReturnUShortFromShort", ReturnUShortFromShort},
-	{nullptr, nullptr}
+	{"ReturnBoolFromChar", ReturnBoolFromChar, nullptr},
+	{"ReturnCharFromUChar", ReturnCharFromUChar, nullptr},
+	{"ReturnUCharFromChar", ReturnUCharFromChar, nullptr},
+	{"ReturnShortFromUShort", ReturnShortFromUShort, nullptr},
+	{"ReturnUShortFromShort", ReturnUShortFromShort, nullptr},
+	{nullptr, nullptr, nullptr}
 };
 
 const Bond::NativeBindingCollection NATIVE_TYPES_BINDING_COLLECTION = {NATIVE_TYPES_BINDING_FUNCTIONS, 5};
@@ -228,6 +229,115 @@ DEFINE_VM_TEST_WITH_BINDING(NativeTypes, "scripts/vm_NativeTypes.bond", &NATIVE_
 	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("PassInt", &intResult, 1.0f));
 	ASSERT_BOND_EXCEPTION("Attempt to call function with too many arguments.", vm.CallFunction("PassInt", &intResult, int32_t(1), int32_t(2)));
 #endif
+}
+
+
+namespace
+{
+struct HostContext
+{
+	int32_t mValue;
+};
+
+int32_t gBoundValueA = 23;
+int32_t gBoundValueB = 42;
+
+
+void GetHostValue(Bond::StackFrame &frame)
+{
+	const HostContext *context = static_cast<const HostContext *>(frame.GetVM().GetUserData());
+	frame.SetReturnValue(context->mValue);
+}
+
+
+// Bound to both GetBoundValueA and GetBoundValueB, with different user data.
+void GetBoundValue(Bond::StackFrame &frame)
+{
+	frame.SetReturnValue(*static_cast<const int32_t *>(frame.GetNativeUserData()));
+}
+
+
+// Bound with null user data. The caller is a Bond function, whose frame has no native user data.
+void HasNoBoundValue(Bond::StackFrame &frame)
+{
+	const bool callerHasNone = frame.GetVM().GetCallerStackFrame().GetNativeUserData() == nullptr;
+	frame.SetReturnValue((frame.GetNativeUserData() == nullptr) && callerHasNone);
+}
+
+
+const Bond::NativeFunctionBinding USER_DATA_BINDING_FUNCTIONS[] =
+{
+	{"GetHostValue", GetHostValue, nullptr},
+	{"GetBoundValueA", GetBoundValue, &gBoundValueA},
+	{"GetBoundValueB", GetBoundValue, &gBoundValueB},
+	{"HasNoBoundValue", HasNoBoundValue, nullptr},
+	{nullptr, nullptr, nullptr}
+};
+
+const Bond::NativeBindingCollection USER_DATA_BINDING_COLLECTION = {USER_DATA_BINDING_FUNCTIONS, 4};
+}
+
+
+// Several VMs share one CodeSegment, each with its own host context, and one C++ function
+// implements several native functions told apart by the user data of their bindings.
+DEFINE_TEST(NativeUserData)
+{
+	using namespace Bond;
+	using namespace TestFramework;
+
+	uint8_t cboBuffer[MAX_CBO_SIZE];
+	const size_t cboSize = CompileScriptToCbo(__FILE__, __LINE__, "scripts/vm_NativeUserData.bond", cboBuffer, MAX_CBO_SIZE);
+
+	DefaultAllocator cboLoaderAllocator;
+	DefaultAllocator vmAllocator;
+	AllocationLeakGuard<DefaultAllocator> cboLoaderLeakGuard(cboLoaderAllocator, "CBO loader", __FILE__, __LINE__);
+	AllocationLeakGuard<DefaultAllocator> vmLeakGuard(vmAllocator, "VM", __FILE__, __LINE__);
+
+	try
+	{
+		CboLoader cboLoader(cboLoaderAllocator);
+		cboLoader.AddNativeBindingCollection(USER_DATA_BINDING_COLLECTION);
+		cboLoader.AddCboFile(cboBuffer, cboSize);
+		CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
+		const CodeSegment &codeSegment = *codeSegmentHandle.get();
+
+		HostContext contextA = {11};
+		HostContext contextB = {13};
+		HostContext contextC = {17};
+		VM vmA(vmAllocator, codeSegment, 16 * 1024, nullptr, nullptr, nullptr, nullptr, &contextA);
+		VM vmB(vmAllocator, codeSegment, 16 * 1024, nullptr, nullptr, nullptr, nullptr, &contextB);
+		VM vmNone(vmAllocator, codeSegment, 16 * 1024);
+
+		ASSERT_MESSAGE(vmA.GetUserData() == &contextA, "VM user data differs from the constructor argument.");
+		ASSERT_MESSAGE(vmNone.GetUserData() == nullptr, "VM user data is not null by default.");
+
+		// Through a Bond function, and directly from native code.
+		ValidateFunctionCall<int32_t>(vmA, __FILE__, __LINE__, "CallGetHostValue", int32_t(11));
+		ValidateFunctionCall<int32_t>(vmB, __FILE__, __LINE__, "CallGetHostValue", int32_t(13));
+		ValidateFunctionCall<int32_t>(vmA, __FILE__, __LINE__, "GetHostValue", int32_t(11));
+
+		vmA.SetUserData(&contextC);
+		ValidateFunctionCall<int32_t>(vmA, __FILE__, __LINE__, "CallGetHostValue", int32_t(17));
+		ValidateFunctionCall<int32_t>(vmB, __FILE__, __LINE__, "CallGetHostValue", int32_t(13));
+
+		// The binding user data belongs to the CodeSegment, so every VM sees the same.
+		ValidateFunctionCall<int32_t>(vmA, __FILE__, __LINE__, "CallGetBoundValueA", int32_t(23));
+		ValidateFunctionCall<int32_t>(vmA, __FILE__, __LINE__, "CallGetBoundValueB", int32_t(42));
+		ValidateFunctionCall<int32_t>(vmNone, __FILE__, __LINE__, "CallGetBoundValueA", int32_t(23));
+		ValidateFunctionCall<int32_t>(vmNone, __FILE__, __LINE__, "GetBoundValueB", int32_t(42));
+		ValidateFunctionCall<uint32_t>(vmNone, __FILE__, __LINE__, "CallHasNoBoundValue", uint32_t(1));
+
+		const Function *getBoundValueA = codeSegment.FindFunction("GetBoundValueA");
+		const Function *callGetBoundValueA = codeSegment.FindFunction("CallGetBoundValueA");
+		ASSERT_MESSAGE((getBoundValueA != nullptr) && (getBoundValueA->mNativeUserData == &gBoundValueA),
+			"Native function has the wrong user data.");
+		ASSERT_MESSAGE((callGetBoundValueA != nullptr) && (callGetBoundValueA->mExtTable == nullptr),
+			"Bond function without ext entries has an ext table.");
+	}
+	catch (const Exception &e)
+	{
+		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
+	}
 }
 
 
@@ -334,6 +444,7 @@ DEFINE_TEST(NativeBindingGenerator)
 #define TEST_ITEMS                              \
   TEST_ITEM(NativeStructs)                      \
   TEST_ITEM(NativeTypes)                        \
+  TEST_ITEM(NativeUserData)                     \
   TEST_ITEM(NativeBindingGenerator)             \
 
 RUN_TESTS(Native, TEST_ITEMS)

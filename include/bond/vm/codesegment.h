@@ -166,10 +166,18 @@ struct Function
 	/// \brief The signature of the parameter list.
 	ParamListSignature mParamListSignature;
 
-	/// \brief The extended instruction table, indexed by the operand of the ext instruction.
-	const ExtEntry *mExtTable;
+	union
+	{
+		/// \brief The extended instruction table of a function that is not native, indexed by the
+		/// operand of the ext instruction.
+		const ExtEntry *mExtTable;
 
-	/// \brief The number of entries in the extended instruction table.
+		/// \brief The user data of a native function, from the NativeFunctionBinding that binds it.
+		void *mNativeUserData;
+	};
+
+	/// \brief The number of entries in the extended instruction table, which is 0 for a native
+	/// function.
 	uint32_t mExtCount;
 
 	/// \brief The alignment in bytes of the function's frame pointer.
@@ -178,6 +186,10 @@ struct Function
 
 // The VM indexes the function table on every call, so a field that brings padding back makes every
 // call slower. Six 32-bit fields, four pointers, a ParamListSignature, and two more 32-bit fields.
+// Fields used only by native functions share storage with fields used only by Bond functions, so
+// they don't make the struct larger: mNativeFunction with mCode and mNativeUserData with mExtTable.
+// mConstantTables and mExtCount are unused by native functions, so they are where any further
+// native-only fields would go.
 static_assert(sizeof(Function) == ((sizeof(void *) == 8) ? 80 : 56), "Function has unexpected padding.");
 
 

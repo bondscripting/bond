@@ -357,6 +357,7 @@ class FunctionProvider(ChildListProvider):
 		]
 		if code_size == 0:
 			children.append(_renamed(f, "native function", _member(f, "mNativeFunction")))
+			children.append(_renamed(f, "native user data", _member(f, "mNativeUserData")))
 		else:
 			code = _unsigned(f, "mCode")
 			byte_type = _basic_type(f, lldb.eBasicTypeUnsignedChar)

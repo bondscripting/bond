@@ -276,7 +276,7 @@ void UnboundNative(Bond::StackFrame &frame)
 
 const Bond::NativeFunctionBinding UNBOUND_NATIVE_BINDINGS[] =
 {
-	{"UnboundNative", &UnboundNative},
+	{"UnboundNative", &UnboundNative, nullptr},
 };
 
 const Bond::NativeBindingCollection UNBOUND_NATIVE_BINDING_COLLECTION =
@@ -611,7 +611,7 @@ DEFINE_TEST(BindingTargetNotNative)
 {
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
-	const Bond::NativeFunctionBinding bindings[] = {{"GetLargeConstant", &UnboundNative}};
+	const Bond::NativeFunctionBinding bindings[] = {{"GetLargeConstant", &UnboundNative, nullptr}};
 	const Bond::NativeBindingCollection bindingCollection = {bindings, 1};
 	const LoadOptions options = {1, true, &bindingCollection};
 	ASSERT_LOAD_FAILS("Target function 'GetLargeConstant' of native function binding is not native.", cbo, options);
@@ -622,7 +622,7 @@ DEFINE_TEST(BindingWithNoFunction)
 {
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
-	const Bond::NativeFunctionBinding bindings[] = {{"NoSuchFunction", &UnboundNative}};
+	const Bond::NativeFunctionBinding bindings[] = {{"NoSuchFunction", &UnboundNative, nullptr}};
 	const Bond::NativeBindingCollection bindingCollection = {bindings, 1};
 	const LoadOptions options = {1, true, &bindingCollection};
 	ASSERT_LOAD_FAILS("Unresolved qualified name 'NoSuchFunction'.", cbo, options);

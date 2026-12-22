@@ -148,7 +148,7 @@ void NativeBindingGeneratorCore::Generate()
 		mHStream.Print("\n#endif\n");
 
 		// Bottom of the .cpp file.
-		mCppStream.Print("\t{nullptr, nullptr}\n};\n\nconst Bond::NativeBindingCollection ");
+		mCppStream.Print("\t{nullptr, nullptr, nullptr}\n};\n\nconst Bond::NativeBindingCollection ");
 		PrintTo(collectionName, mCppStream);
 		mCppStream.Print(" =\n{\n\t");
 		PrintTo(collectionName, mCppStream);
@@ -228,7 +228,7 @@ void NativeBindingGeneratorCore::Visit(const FunctionDefinition *functionDefinit
 		PrintQualifiedBondName(mCppStream, functionDefinition);
 		mCppStream.Print("\", ");
 		PrintQualifiedCppName(mCppStream, functionDefinition);
-		mCppStream.Print("},\n");
+		mCppStream.Print(", nullptr},\n");
 		++mNumFunctions;
 	}
 }
@@ -254,13 +254,13 @@ void NativeBindingGeneratorCore::Visit(const NamedInitializer *namedInitializer)
 		PrintQualifiedBondName(mCppStream, namedInitializer);
 		mCppStream.Print(".%s\", ", BOND_NATIVE_GETTER_SUFFIX);
 		PrintQualifiedCppName(mCppStream, namedInitializer);
-		mCppStream.Print("__get},\n");
+		mCppStream.Print("__get, nullptr},\n");
 
 		mCppStream.Print("\t{\"");
 		PrintQualifiedBondName(mCppStream, namedInitializer);
 		mCppStream.Print(".%s\", ", BOND_NATIVE_SETTER_SUFFIX);
 		PrintQualifiedCppName(mCppStream, namedInitializer);
-		mCppStream.Print("__set},\n");
+		mCppStream.Print("__set, nullptr},\n");
 
 		mNumFunctions += 2;
 	}

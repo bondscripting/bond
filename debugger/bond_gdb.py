@@ -203,6 +203,7 @@ class FunctionPrinter:
 		yield "params", f["mParamListSignature"]
 		if code_size == 0:
 			yield "native function", f["mNativeFunction"]
+			yield "native user data", f["mNativeUserData"]
 		else:
 			yield "code", _array(f["mCode"], _byte_type(), code_size)
 		yield "code size", f["mCodeSize"]

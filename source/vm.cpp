@@ -409,7 +409,8 @@ VM::VM(
 		InputStream *stdIn,
 		OutputStream *stdOut,
 		OutputStream *stdErr,
-		StreamFactory *streamFactory):
+		StreamFactory *streamFactory,
+		void *userData):
 	mStackFrames(),
 	mDummyFrame(mStackFrames, *this),
 	mAllocator(allocator),
@@ -418,6 +419,7 @@ VM::VM(
 	mStdOut(stdOut),
 	mStdErr(stdErr),
 	mStreamFactory(streamFactory),
+	mUserData(userData),
 	mStack(allocator.AllocOwned<uint8_t>(stackSize)),
 	mStackEnd(mStack.get() + stackSize),
 	mFunctionTable(codeSegment.GetFunctionTable())

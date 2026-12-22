@@ -78,7 +78,7 @@ The visualizers read private members, so they must be updated whenever the layou
     When a frame is suspended in a call, the arguments of the callee are at the top.
   - `frame pointer`, `return pointer` and the collector.
 - `Bond::Invocation`: the `StackFrame` it pushes, plus the index of the next argument.
-- `Bond::Function`: the name, signature, sizes, native function pointer or bytecode.
+- `Bond::Function`: the name, signature, sizes, native function pointer and user data, or bytecode.
 - `Bond::CodeSegment`: the function, static initializer and data tables.
 - `Bond::QualifiedName`: the dotted name, e.g. `Bond.SinD`. Static initializers have an empty
   name, shown as `<static initializer>`.

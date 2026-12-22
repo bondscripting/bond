@@ -2087,8 +2087,8 @@ void CaptureCallStack(Bond::StackFrame &frame)
 
 const Bond::NativeFunctionBinding DEBUG_CALL_STACK_BINDING_FUNCTIONS[] =
 {
-	{"CaptureCallStack", CaptureCallStack},
-	{nullptr, nullptr}
+	{"CaptureCallStack", CaptureCallStack, nullptr},
+	{nullptr, nullptr, nullptr}
 };
 
 const Bond::NativeBindingCollection DEBUG_CALL_STACK_BINDING_COLLECTION = {DEBUG_CALL_STACK_BINDING_FUNCTIONS, 1};

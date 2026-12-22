@@ -222,9 +222,9 @@ void ExeNativeThrow(Bond::StackFrame &frame)
 
 const Bond::NativeFunctionBinding EXE_BINDING_FUNCTIONS[] =
 {
-	{"ExeNativeAdd", ExeNativeAdd},
-	{"ExeNativeThrow", ExeNativeThrow},
-	{nullptr, nullptr}
+	{"ExeNativeAdd", ExeNativeAdd, nullptr},
+	{"ExeNativeThrow", ExeNativeThrow, nullptr},
+	{nullptr, nullptr, nullptr}
 };
 
 const Bond::NativeBindingCollection EXE_BINDING_COLLECTION = {EXE_BINDING_FUNCTIONS, 2};
