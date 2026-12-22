@@ -334,13 +334,14 @@ void AssertLoadSucceeds(const char *assertFile, int assertLine, const Cbo &cbo, 
 void AssertLoadFails(
 	const char *assertFile,
 	int assertLine,
+	Bond::Exception::Code expectedCode,
 	const char *expectedPrefix,
 	const Cbo &cbo,
 	const LoadOptions &options)
 {
 	Bond::DefaultAllocator allocator;
 	TestFramework::AllocationLeakGuard<Bond::DefaultAllocator> leakGuard(allocator, "CBO loader", assertFile, assertLine);
-	TestFramework::AssertThrowsBondException(assertFile, assertLine, expectedPrefix,
+	TestFramework::AssertThrowsBondException(assertFile, assertLine, expectedCode, expectedPrefix,
 		[&]() { LoadCbo(allocator, cbo, options); });
 }
 
@@ -352,8 +353,8 @@ void AssertLoadFails(
 #define ASSERT_LOAD_SUCCEEDS(cbo, options)                                                     \
   AssertLoadSucceeds(__FILE__, __LINE__, (cbo), (options))
 
-#define ASSERT_LOAD_FAILS(expectedPrefix, cbo, options)                                        \
-  AssertLoadFails(__FILE__, __LINE__, (expectedPrefix), (cbo), (options))
+#define ASSERT_LOAD_FAILS(expectedCode, expectedPrefix, cbo, options)                          \
+  AssertLoadFails(__FILE__, __LINE__, (expectedCode), (expectedPrefix), (cbo), (options))
 
 
 const char *const MALFORMED_CBO = "CBO file is incomplete or malformed.";
@@ -382,7 +383,7 @@ DEFINE_TEST(Truncation)
 	for (size_t length = 0; length < size; ++length)
 	{
 		cbo.mSize = length;
-		ASSERT_LOAD_FAILS(nullptr, cbo, DEFAULT_LOAD_OPTIONS);
+		ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, nullptr, cbo, DEFAULT_LOAD_OPTIONS);
 	}
 }
 
@@ -392,7 +393,7 @@ DEFINE_TEST(InvalidMagicNumber)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	cbo.mBytes[MAGIC_NUMBER_OFFSET] ^= 0xff;
-	ASSERT_LOAD_FAILS("CBO file contains invalid magic number", cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, "CBO file contains invalid magic number", cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -401,7 +402,7 @@ DEFINE_TEST(UnsupportedVersion)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	WriteLE16(cbo, MAJOR_VERSION_OFFSET, uint32_t(Bond::CBO_MAX_SUPPORTED_MAJOR_VERSION) + 1);
-	ASSERT_LOAD_FAILS("Unsupported CBO file format version", cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, "Unsupported CBO file format version", cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -410,7 +411,7 @@ DEFINE_TEST(IncompatiblePointerSize)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	WriteLE16(cbo, FLAGS_OFFSET, ReadLE16(cbo, FLAGS_OFFSET) ^ 1);
-	ASSERT_LOAD_FAILS("CBO compiled with incompatible pointer size", cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, "CBO compiled with incompatible pointer size", cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -422,11 +423,11 @@ DEFINE_TEST(BadTableSize)
 
 	Cbo cbo = original;
 	WriteLE32(cbo, TABLE_SIZE_OFFSET, tableSize + 1);
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 
 	cbo = original;
 	WriteLE32(cbo, TABLE_SIZE_OFFSET, tableSize - 1);
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -438,12 +439,12 @@ DEFINE_TEST(BadBlobSize)
 	Cbo cbo = original;
 	const size_t listBlobOffset = GetListBlobOffset(cbo);
 	WriteLE32(cbo, listBlobOffset, ReadLE32(cbo, listBlobOffset) + 1);
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 
 	cbo = original;
 	const FunctionBlob blob = GetFirstFunctionBlob(__FILE__, __LINE__, cbo);
 	WriteLE32(cbo, blob.mBlobOffset, ReadLE32(cbo, blob.mBlobOffset) - 1);
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -453,7 +454,7 @@ DEFINE_TEST(BadCodeSize)
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
 	WriteLE32(cbo, blob.mCodeSizeOffset, uint32_t(blob.mCodeSize) + 1);
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -463,7 +464,7 @@ DEFINE_TEST(InvalidFunctionBlob)
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstFunctionBlob(__FILE__, __LINE__, cbo);
 	WriteLE32(cbo, blob.mArgSizeOffset, ReadLE32(cbo, blob.mArgSizeOffset) + 1);
-	ASSERT_LOAD_FAILS("CBO file contains an invalid function blob", cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, "CBO file contains an invalid function blob", cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -479,7 +480,7 @@ DEFINE_TEST(InvalidFramePointerAlignment)
 	{
 		Cbo cbo = original;
 		WriteLE32(cbo, blob.mFramePointerAlignmentOffset, alignment);
-		ASSERT_LOAD_FAILS("CBO file contains an invalid function blob", cbo, DEFAULT_LOAD_OPTIONS);
+		ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, "CBO file contains an invalid function blob", cbo, DEFAULT_LOAD_OPTIONS);
 	}
 
 	Cbo cbo = original;
@@ -499,12 +500,12 @@ DEFINE_TEST(SizeAndTypeMismatch)
 	// An int of size 8.
 	Cbo cbo = original;
 	WriteLE32(cbo, blob.mReturnTypeOffset, Bond::EncodeSizeAndType(8, Bond::SIG_INT));
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 
 	// A type value beyond the last signature type.
 	cbo = original;
 	WriteLE32(cbo, blob.mReturnTypeOffset, (returnType & ~uint32_t(0xf)) | uint32_t(Bond::SIG_AGGREGATE + 1));
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -522,7 +523,7 @@ DEFINE_TEST(InvalidDataBlob)
 	// The loader writes 8 bytes for a long, whatever its declared size.
 	Cbo cbo = original;
 	WriteLE32(cbo, longBlob.mTypeOffset, Bond::EncodeSizeAndType(0, Bond::SIG_LONG));
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, options);
 
 	// Zero would align the data to null and 3 is not a power of two.
 	const uint32_t invalidAlignments[] = {0, 3};
@@ -530,7 +531,7 @@ DEFINE_TEST(InvalidDataBlob)
 	{
 		cbo = original;
 		WriteLE32(cbo, pointerBlob.mPayloadOffset, alignment);
-		ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, options);
+		ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, options);
 	}
 
 	// A pointer aligned beyond a slot must be accounted for when sizing the data.
@@ -546,7 +547,7 @@ DEFINE_TEST(ConstantIndexOutOfRange)
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const size_t operandOffset = FindOperand(__FILE__, __LINE__, cbo, Bond::OC_PARAM_VAL32);
 	WriteLE16(cbo, operandOffset, ReadLE16(cbo, VALUE32_COUNT_OFFSET));
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -556,7 +557,7 @@ DEFINE_TEST(NameIndexOutOfRange)
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const size_t operandOffset = FindOperand(__FILE__, __LINE__, cbo, Bond::OC_PARAM_NAME);
 	WriteLE16(cbo, operandOffset, ReadLE16(cbo, QUALIFIED_NAME_COUNT_OFFSET));
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -566,7 +567,7 @@ DEFINE_TEST(FunctionNameIndexOutOfRange)
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstFunctionBlob(__FILE__, __LINE__, cbo);
 	WriteLE16(cbo, blob.mNameOffset, ReadLE16(cbo, QUALIFIED_NAME_COUNT_OFFSET));
-	ASSERT_LOAD_FAILS(MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, MALFORMED_CBO, cbo, DEFAULT_LOAD_OPTIONS);
 }
 
 
@@ -575,7 +576,7 @@ DEFINE_TEST(UnboundNativeFunction)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const LoadOptions options = {1, true, nullptr};
-	ASSERT_LOAD_FAILS("Native function 'UnboundNative' is not bound.", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::UNRESOLVED_SYMBOL, "Native function 'UnboundNative' is not bound.", cbo, options);
 }
 
 
@@ -585,7 +586,7 @@ DEFINE_TEST(UnresolvedCrossCboReference)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const LoadOptions options = {1, false, &UNBOUND_NATIVE_BINDING_COLLECTION};
-	ASSERT_LOAD_FAILS("Unresolved qualified name 'Bond.SqrtD'.", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::UNRESOLVED_SYMBOL, "Unresolved qualified name 'Bond.SqrtD'.", cbo, options);
 }
 
 
@@ -594,7 +595,7 @@ DEFINE_TEST(FunctionDefinedTwice)
 	Cbo cbo;
 	COMPILE_CBO(SCRIPT_NAME, cbo);
 	const LoadOptions options = {2, true, nullptr};
-	ASSERT_LOAD_FAILS("Function '", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::DUPLICATE_SYMBOL, "Function '", cbo, options);
 }
 
 
@@ -603,7 +604,7 @@ DEFINE_TEST(DataDefinedTwice)
 	Cbo cbo;
 	COMPILE_CBO(DATA_SCRIPT_NAME, cbo);
 	const LoadOptions options = {2, false, nullptr};
-	ASSERT_LOAD_FAILS("Data 'Global' is defined multiple times.", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::DUPLICATE_SYMBOL, "Data 'Global' is defined multiple times.", cbo, options);
 }
 
 
@@ -614,7 +615,7 @@ DEFINE_TEST(BindingTargetNotNative)
 	const Bond::NativeFunctionBinding bindings[] = {{"GetLargeConstant", &UnboundNative, nullptr}};
 	const Bond::NativeBindingCollection bindingCollection = {bindings, 1};
 	const LoadOptions options = {1, true, &bindingCollection};
-	ASSERT_LOAD_FAILS("Target function 'GetLargeConstant' of native function binding is not native.", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::API_MISUSE, "Target function 'GetLargeConstant' of native function binding is not native.", cbo, options);
 }
 
 
@@ -625,7 +626,7 @@ DEFINE_TEST(BindingWithNoFunction)
 	const Bond::NativeFunctionBinding bindings[] = {{"NoSuchFunction", &UnboundNative, nullptr}};
 	const Bond::NativeBindingCollection bindingCollection = {bindings, 1};
 	const LoadOptions options = {1, true, &bindingCollection};
-	ASSERT_LOAD_FAILS("Unresolved qualified name 'NoSuchFunction'.", cbo, options);
+	ASSERT_LOAD_FAILS(Bond::Exception::UNRESOLVED_SYMBOL, "Unresolved qualified name 'NoSuchFunction'.", cbo, options);
 }
 
 
@@ -654,7 +655,7 @@ DEFINE_TEST(ExtIndexOutOfRange)
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
 	const size_t operandOffset = FindOperand(__FILE__, __LINE__, cbo, Bond::OC_PARAM_EXT);
 	WriteLE16(cbo, operandOffset, ReadLE16(cbo, blob.mExtCountOffset));
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 }
 
 
@@ -679,7 +680,7 @@ DEFINE_TEST(ExtInvalidOpCode)
 	{
 		Cbo cbo = original;
 		WriteLE16(cbo, blob.mExtTableOffset, opCode);
-		ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+		ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 	}
 }
 
@@ -727,16 +728,16 @@ DEFINE_TEST(ExtBranchTarget)
 	ASSERT_LOAD_SUCCEEDS(cbo, EXT_LOAD_OPTIONS);
 
 	WriteLE32(cbo, blob.mExtTableOffset + 2, uint32_t(-firstEnd - 1));
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 
 	// Past the end of the code from the first ext instruction.
 	WriteLE32(cbo, blob.mExtTableOffset + 2, uint32_t(codeSize - firstEnd + 1));
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 
 	// A far offset, well out of range, as a conditional branch.
 	WriteLE16(cbo, blob.mExtTableOffset, uint32_t(Bond::OPCODE_IFLTI));
 	WriteLE32(cbo, blob.mExtTableOffset + 2, 40000);
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 }
 
 
@@ -747,7 +748,7 @@ DEFINE_TEST(ExtTableTruncated)
 	COMPILE_CBO(EXT_SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
 	WriteLE16(cbo, blob.mExtCountOffset, 2);
-	ASSERT_LOAD_FAILS(nullptr, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, nullptr, cbo, EXT_LOAD_OPTIONS);
 }
 
 
@@ -758,7 +759,7 @@ DEFINE_TEST(InvalidOpCode)
 	COMPILE_CBO(EXT_SCRIPT_NAME, cbo);
 	const FunctionBlob blob = GetFirstScriptFunctionBlob(__FILE__, __LINE__, cbo);
 	cbo.mBytes[blob.mCodeOffset] = uint8_t(Bond::NUM_OPCODES);
-	ASSERT_LOAD_FAILS(INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
+	ASSERT_LOAD_FAILS(Bond::Exception::INVALID_CBO, INVALID_BYTECODE, cbo, EXT_LOAD_OPTIONS);
 }
 
 

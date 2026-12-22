@@ -34,7 +34,7 @@ static InputStreamAdaptor *GetInputStream(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if ((stream == nullptr) || (stream->GetStream() == nullptr))
 	{
-		frame.GetVM().RaiseError("Attempt to use a null or closed stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to use a null or closed stream.");
 	}
 #endif
 	return stream;
@@ -47,7 +47,7 @@ static OutputStreamAdaptor *GetOutputStream(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if ((stream == nullptr) || (stream->GetStream() == nullptr))
 	{
-		frame.GetVM().RaiseError("Attempt to use a null or closed stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to use a null or closed stream.");
 	}
 #endif
 	return stream;
@@ -60,7 +60,7 @@ static StreamFactory &GetStreamFactory(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (streamFactory == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to open a stream without a stream factory.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to open a stream without a stream factory.");
 	}
 #endif
 	return *streamFactory;
@@ -73,7 +73,7 @@ static const char *GetFileName(Bond::StackFrame &frame, size_t index)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (fileName == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to open a stream with a null file name.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to open a stream with a null file name.");
 	}
 #endif
 	return fileName;
@@ -87,7 +87,7 @@ void InputStream__Close(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (stream == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to use a null or closed stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to use a null or closed stream.");
 	}
 #endif
 	stream->Close();
@@ -102,7 +102,7 @@ void InputStream__ScanStr(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if ((str == nullptr) || (bufferSize == 0))
 	{
-		frame.GetVM().RaiseError("Attempt to scan into an invalid buffer.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to scan into an invalid buffer.");
 	}
 #endif
 	stream->ScanStr(str, bufferSize);
@@ -189,7 +189,7 @@ void InputStream__Read(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if ((bytes == nullptr) && (numBytes > 0))
 	{
-		frame.GetVM().RaiseError("Attempt to transfer bytes using a null pointer.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to transfer bytes using a null pointer.");
 	}
 #endif
 	const size_t numRead = stream->GetStream()->Read(bytes, numBytes);
@@ -301,7 +301,7 @@ void OutputStream__Close(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (stream == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to use a null or closed stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to use a null or closed stream.");
 	}
 #endif
 	stream->Close();
@@ -322,7 +322,7 @@ void OutputStream__PrintStr(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (str == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to pass a null string.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to pass a null string.");
 	}
 #endif
 	stream->Print(str);
@@ -419,7 +419,7 @@ void OutputStream__Write(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if ((bytes == nullptr) && (numBytes > 0))
 	{
-		frame.GetVM().RaiseError("Attempt to transfer bytes using a null pointer.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to transfer bytes using a null pointer.");
 	}
 #endif
 	stream->GetStream()->Write(bytes, numBytes);
@@ -647,7 +647,7 @@ void FreeInputStream(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (static_cast<const void *>(stream) == &frame.GetVM().GetStdIn())
 	{
-		frame.GetVM().RaiseError("Attempt to free a standard stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to free a standard stream.");
 	}
 #endif
 	Allocator::ObjectHandle<InputStreamPair>(frame.GetVM().GetAllocator(), stream);
@@ -727,7 +727,7 @@ void FreeOutputStream(Bond::StackFrame &frame)
 	const void *address = stream;
 	if ((address == &frame.GetVM().GetStdOut()) || (address == &frame.GetVM().GetStdErr()))
 	{
-		frame.GetVM().RaiseError("Attempt to free a standard stream.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to free a standard stream.");
 	}
 #endif
 	Allocator::ObjectHandle<OutputStreamPair>(frame.GetVM().GetAllocator(), stream);

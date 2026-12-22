@@ -217,7 +217,7 @@ find_package(Bond 0.9 CONFIG REQUIRED)
 target_link_libraries(myapp PRIVATE Bond::bond)
 ```
 
-Bond reports errors by throwing `Bond::Exception` and, when memory cannot be allocated, `std::bad_alloc`, so an application should catch both. `BOND_RUNTIME_CHECKS_ENABLED` and the `BOND_USER_*_HEADER` macros that replace Bond's containers must be the same in Bond and in the application. Invoking `BOND_CHECK_LIBRARY_CONFIGURATION()` from `bond/systems/configuration.h` at startup detects most mismatches.
+Bond reports errors by throwing `Bond::Exception` and, when memory cannot be allocated, `std::bad_alloc`, so an application should catch both. `Bond::Exception::GetCode()` identifies the kind of error, e.g. `STACK_OVERFLOW` or `INVALID_CBO`, and `GetMessageText()` describes it. `BOND_RUNTIME_CHECKS_ENABLED` and the `BOND_USER_*_HEADER` macros that replace Bond's containers must be the same in Bond and in the application. Invoking `BOND_CHECK_LIBRARY_CONFIGURATION()` from `bond/systems/configuration.h` at startup detects most mismatches.
 
 ### With make
 

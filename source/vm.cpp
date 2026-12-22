@@ -349,7 +349,7 @@ void Invocation::Initialize(VM &vm, const QualifiedName &functionName, void *ret
 		char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 		MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 		functionName.PrintTo(stream);
-		BOND_ERROR_FORMAT("Failed to look up function '%s'.", buffer);
+		BOND_ERROR_FORMAT(Exception::UNRESOLVED_SYMBOL, "Failed to look up function '%s'.", buffer);
 	}
 
 	Initialize(vm, *function, returnPointer);
@@ -360,7 +360,7 @@ void Invocation::Initialize(VM &vm, const char *functionName, void *returnPointe
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
 	const Function *function = codeSegment.FindFunction(functionName);
-	BOND_CHECK_FORMAT(function != nullptr, "Failed to look up function '%s'.", functionName);
+	BOND_CHECK_FORMAT(function != nullptr, Exception::UNRESOLVED_SYMBOL, "Failed to look up function '%s'.", functionName);
 	Initialize(vm, *function, returnPointer);
 }
 
@@ -387,7 +387,7 @@ void Invocation::Call()
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (mNextArg < function->mParamListSignature.mParamCount)
 	{
-		frame.mVm.RaiseError("Attempt to call function with too few arguments.");
+		frame.mVm.RaiseError(Exception::API_MISUSE, "Attempt to call function with too few arguments.");
 	}
 #endif
 
@@ -2829,7 +2829,7 @@ void VM::ValidateFrame(const uint8_t *argBase, size_t padding, const Function &f
 	const size_t available = size_t(mStackEnd - argBase);
 	if ((padding > available) || ((available - padding) < function.mFrameExtent))
 	{
-		RaiseError("Stack overflow");
+		RaiseError(Exception::STACK_OVERFLOW, "Stack overflow");
 	}
 }
 
@@ -2840,7 +2840,7 @@ StackFrame &VM::GetCallerStackFrame()
 	auto end = mStackFrames.end();
 	if ((it == end) || (++it == end))
 	{
-		RaiseError("%s", "VM::GetCallerStackFrame(): No caller stack frame exists.");
+		RaiseError(Exception::API_MISUSE, "%s", "VM::GetCallerStackFrame(): No caller stack frame exists.");
 	}
 	return *it;
 }
@@ -2852,9 +2852,37 @@ const StackFrame &VM::GetCallerStackFrame() const
 	auto end = mStackFrames.cend();
 	if ((it == end) || (++it == end))
 	{
-		RaiseError("%s", "VM::GetCallerStackFrame(): No caller stack frame exists.");
+		RaiseError(Exception::API_MISUSE, "%s", "VM::GetCallerStackFrame(): No caller stack frame exists.");
 	}
 	return *it;
+}
+
+
+namespace
+{
+
+// The longest line, including its newline, that the size limited DumpCallStack writes for a frame.
+// It keeps a function with many parameters from using up all of the space.
+const size_t MAX_FRAME_LINE_LENGTH = 511;
+
+// The length of "... N frames omitted ...\n" for the largest 64-bit N.
+const size_t MAX_OMITTED_LINE_LENGTH = 44;
+
+
+// Writes the null-terminated description of frame to line and returns its length. If the
+// description is truncated, it still ends with a newline.
+size_t FormatFrameLine(const VM &vm, const StackFrame &frame, char (&line)[MAX_FRAME_LINE_LENGTH + 1])
+{
+	MemoryOutputStream stream(line, Stream::pos_t(sizeof(line)));
+	vm.DumpStackFrame(stream, frame);
+	const size_t length = strlen(line);
+	if (length == MAX_FRAME_LINE_LENGTH)
+	{
+		line[MAX_FRAME_LINE_LENGTH - 1] = '\n';
+	}
+	return length;
+}
+
 }
 
 
@@ -2863,6 +2891,74 @@ void VM::DumpCallStack(OutputStream &stream) const
 	for (const StackFrame &frame: mStackFrames)
 	{
 		DumpStackFrame(stream, frame);
+	}
+}
+
+
+void VM::DumpCallStack(OutputStream &stream, size_t maxLength) const
+{
+	// The frames can only be visited from the top down, so measure them all first.
+	char line[MAX_FRAME_LINE_LENGTH + 1];
+	size_t remainingLength = 0;
+	for (const StackFrame &frame: mStackFrames)
+	{
+		if (frame.mFunction != nullptr)
+		{
+			remainingLength += FormatFrameLine(*this, frame, line);
+		}
+	}
+
+	const bool elide = remainingLength > maxLength;
+	if (elide && (maxLength < MAX_OMITTED_LINE_LENGTH))
+	{
+		return;
+	}
+
+	// When eliding, the frames at the top get up to half of the space, and the ones at the bottom
+	// get whatever the top ones leave.
+	size_t available = elide ? (maxLength - MAX_OMITTED_LINE_LENGTH) : maxLength;
+	size_t topAvailable = elide ? (available / 2) : available;
+	size_t numOmitted = 0;
+	bool isTop = true;
+	bool isBottom = false;
+	for (const StackFrame &frame: mStackFrames)
+	{
+		if (frame.mFunction == nullptr)
+		{
+			continue;
+		}
+
+		const size_t length = FormatFrameLine(*this, frame, line);
+		if (isTop && (length <= topAvailable))
+		{
+			stream.Print("%s", line);
+			topAvailable -= length;
+			available -= length;
+		}
+		else
+		{
+			isTop = false;
+			if (!isBottom && (remainingLength <= available))
+			{
+				isBottom = true;
+				stream.Print("... %" BOND_PRIu64 " frames omitted ...\n", uint64_t(numOmitted));
+			}
+			if (isBottom)
+			{
+				stream.Print("%s", line);
+			}
+			else
+			{
+				++numOmitted;
+			}
+		}
+		remainingLength -= length;
+	}
+
+	// Not even the bottom frame fits.
+	if (!isTop && !isBottom)
+	{
+		stream.Print("... %" BOND_PRIu64 " frames omitted ...\n", uint64_t(numOmitted));
 	}
 }
 
@@ -2952,7 +3048,7 @@ void VM::DumpStackFrame(OutputStream &stream, const StackFrame &frame) const
 }
 
 
-void VM::RaiseError(const char *format, ...) const
+void VM::RaiseError(Exception::Code code, const char *format, ...) const
 {
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
@@ -2963,9 +3059,13 @@ void VM::RaiseError(const char *format, ...) const
 	va_end(argList);
 
 	stream.Print("\n");
-	DumpCallStack(stream);
 
-	BOND_ERROR_MESSAGE(buffer);
+	// Leave room for the null terminator. There is no space left if the message fills the buffer.
+	const size_t length = size_t(stream.GetPosition());
+	const size_t maxLength = Exception::MESSAGE_BUFFER_LENGTH - 1;
+	DumpCallStack(stream, (length < maxLength) ? (maxLength - length) : 0);
+
+	BOND_ERROR_MESSAGE(code, buffer);
 }
 
 }
@@ -2998,7 +3098,7 @@ extern "C" const char *BondDebugDumpCallStack(const Bond::VM *vm)
 	Bond::MemoryOutputStream stream(gDebugDumpBuffer, Bond::Stream::pos_t(DEBUG_DUMP_BUFFER_LENGTH));
 	if (vm != nullptr)
 	{
-		vm->DumpCallStack(stream);
+		vm->DumpCallStack(stream, DEBUG_DUMP_BUFFER_LENGTH - 1);
 	}
 	return TerminateDebugDump(stream);
 }

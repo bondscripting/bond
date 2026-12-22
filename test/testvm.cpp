@@ -1703,37 +1703,37 @@ DEFINE_VM_TEST(RuntimeErrors, "scripts/vm_RuntimeErrors.bond")
 	int32_t intResult = 0;
 
 #if BOND_RUNTIME_CHECKS_ENABLED
-	ASSERT_BOND_EXCEPTION("Attempt to call function with too few arguments.", vm.CallFunction("AddInts", &intResult, int32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call function with too few arguments.", vm.CallFunction("AddInts", &intResult, int32_t(1)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("Attempt to call function with too many arguments.", vm.CallFunction("AddInts", &intResult, int32_t(1), int32_t(2), int32_t(3)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call function with too many arguments.", vm.CallFunction("AddInts", &intResult, int32_t(1), int32_t(2), int32_t(3)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("AddInts", &intResult, 1.0, int32_t(2)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("AddInts", &intResult, 1.0, int32_t(2)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("Attempt to call a function with incorrect return address type.", vm.CallFunction("GetDouble", &intResult));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call a function with incorrect return address type.", vm.CallFunction("GetDouble", &intResult));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("Attempt to call a non-void function without a return address.", vm.CallVoidFunction("AddInts", int32_t(1), int32_t(2)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call a non-void function without a return address.", vm.CallVoidFunction("AddInts", int32_t(1), int32_t(2)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 #endif
 
-	ASSERT_BOND_EXCEPTION("Failed to look up function 'NoSuchFunction'.", vm.CallFunction("NoSuchFunction", &intResult));
+	ASSERT_BOND_EXCEPTION(Exception::UNRESOLVED_SYMBOL, "Failed to look up function 'NoSuchFunction'.", vm.CallFunction("NoSuchFunction", &intResult));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("Stack overflow", vm.CallFunction("Recurse", &intResult, int32_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Stack overflow", vm.CallFunction("Recurse", &intResult, int32_t(0)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
 	// The overflow must be detected when the frame of PassHuge is set up, before loadmem copies the
 	// struct past the end of the stack.
 	static uint8_t hugeBuffer[131072];
-	ASSERT_BOND_EXCEPTION("Stack overflow", vm.CallFunction("PassHuge", &intResult, static_cast<void *>(hugeBuffer)));
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Stack overflow", vm.CallFunction("PassHuge", &intResult, static_cast<void *>(hugeBuffer)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
-	ASSERT_BOND_EXCEPTION("VM::GetCallerStackFrame(): No caller stack frame exists.", vm.GetCallerStackFrame());
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "VM::GetCallerStackFrame(): No caller stack frame exists.", vm.GetCallerStackFrame());
 	const VM &constVm = vm;
-	ASSERT_BOND_EXCEPTION("VM::GetCallerStackFrame(): No caller stack frame exists.", constVm.GetCallerStackFrame());
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "VM::GetCallerStackFrame(): No caller stack frame exists.", constVm.GetCallerStackFrame());
 
 	vm.CallVoidFunction("DoNothing");
 	VALIDATE_FUNCTION_CALL(double, "GetDouble", 1.5);
@@ -1829,7 +1829,7 @@ void ValidateStackSize(
 			VM vm(allocator, codeSegment, stackSize);
 			if (stackSize < requiredSize)
 			{
-				AssertThrowsBondException(assertFile, assertLine, "Stack overflow", [&]() { call(vm); });
+				AssertThrowsBondException(assertFile, assertLine, Exception::STACK_OVERFLOW, "Stack overflow", [&]() { call(vm); });
 			}
 			else
 			{
@@ -1988,7 +1988,7 @@ DEFINE_TEST(IncludeOnlyDoesNotLink)
 	CboLoader cboLoader(cboLoaderAllocator);
 	AddAllLibs(cboLoader);
 	cboLoader.AddCboFile(cboBuffer, cboSize);
-	ASSERT_BOND_EXCEPTION("Unresolved qualified name", cboLoader.Load());
+	ASSERT_BOND_EXCEPTION(Exception::UNRESOLVED_SYMBOL, "Unresolved qualified name", cboLoader.Load());
 }
 
 
@@ -2189,6 +2189,147 @@ DEFINE_VM_TEST_WITH_BINDING(DebugCallStack, "scripts/vm_DebugCallStack.bond", &D
 	}
 	ASSERT_MESSAGE(*BondDebugDumpCallStack(nullptr) == '\0', "Expected an empty dump for a null VM.");
 	ASSERT_MESSAGE(*BondDebugDumpStackFrame(nullptr) == '\0', "Expected an empty dump for a null stack frame.");
+}
+
+
+namespace
+{
+const char *const OMITTED_PREFIX = "... ";
+const char *const OMITTED_SUFFIX = " frames omitted ...";
+
+
+struct CallStackSummary
+{
+	size_t mNumFrames;
+	size_t mNumOmitted;
+	size_t mNumOmittedLines;
+	bool mEndsWithNewline;
+};
+
+
+// Counts the lines of a call stack dump that describe frames, and those that stand for omitted ones.
+CallStackSummary SummarizeCallStack(const char *dump)
+{
+	CallStackSummary summary = {0, 0, 0, true};
+	for (const char *line = dump; *line != '\0'; )
+	{
+		const char *end = strchr(line, '\n');
+		summary.mEndsWithNewline = end != nullptr;
+		if (strncmp(line, OMITTED_PREFIX, strlen(OMITTED_PREFIX)) == 0)
+		{
+			char *numberEnd = nullptr;
+			summary.mNumOmitted += size_t(strtoul(line + strlen(OMITTED_PREFIX), &numberEnd, 10));
+			summary.mNumOmittedLines += (strncmp(numberEnd, OMITTED_SUFFIX, strlen(OMITTED_SUFFIX)) == 0) ? 1 : 0;
+		}
+		else
+		{
+			++summary.mNumFrames;
+		}
+		if (end == nullptr)
+		{
+			break;
+		}
+		line = end + 1;
+	}
+	return summary;
+}
+
+
+bool EndsWith(const char *text, const char *suffix)
+{
+	const size_t length = strlen(text);
+	const size_t suffixLength = strlen(suffix);
+	return (length >= suffixLength) && (strcmp(text + length - suffixLength, suffix) == 0);
+}
+
+
+char gFullDeepCallStack[32768];
+char gLimitedDeepCallStack[32768];
+size_t gNumBadLimits = 0;
+
+
+void CaptureDeepCallStack(Bond::StackFrame &frame)
+{
+	using namespace Bond;
+
+	const VM &vm = frame.GetVM();
+	MemoryOutputStream fullStream(gFullDeepCallStack, Stream::pos_t(sizeof(gFullDeepCallStack)));
+	vm.DumpCallStack(fullStream);
+	const size_t fullLength = strlen(gFullDeepCallStack);
+	const size_t numFrames = SummarizeCallStack(gFullDeepCallStack).mNumFrames;
+
+	// Whatever the limit, it is respected, and every frame is either shown or counted.
+	gNumBadLimits = 0;
+	for (size_t maxLength = 0; maxLength <= (fullLength + 1); ++maxLength)
+	{
+		MemoryOutputStream stream(gLimitedDeepCallStack, Stream::pos_t(sizeof(gLimitedDeepCallStack)));
+		vm.DumpCallStack(stream, maxLength);
+		const size_t length = strlen(gLimitedDeepCallStack);
+		const CallStackSummary summary = SummarizeCallStack(gLimitedDeepCallStack);
+		const bool isFull = strcmp(gLimitedDeepCallStack, gFullDeepCallStack) == 0;
+		const bool isComplete = (summary.mNumFrames + summary.mNumOmitted) == numFrames;
+		const bool isValid = (maxLength >= fullLength) ?
+			isFull :
+			((length == 0) ? (maxLength < 64) : (isComplete && (summary.mNumOmittedLines == 1)));
+		if ((length > maxLength) || !summary.mEndsWithNewline || !isValid)
+		{
+			++gNumBadLimits;
+		}
+	}
+	frame.SetReturnValue(int32_t(0));
+}
+
+
+const Bond::NativeFunctionBinding DEEP_CALL_STACK_BINDING_FUNCTIONS[] =
+{
+	{"CaptureDeepCallStack", CaptureDeepCallStack, nullptr},
+	{nullptr, nullptr, nullptr}
+};
+
+const Bond::NativeBindingCollection DEEP_CALL_STACK_BINDING_COLLECTION = {DEEP_CALL_STACK_BINDING_FUNCTIONS, 1};
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(DeepCallStack, "scripts/vm_DeepCallStack.bond", &DEEP_CALL_STACK_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	// 20 calls to Deep between the native function and StartCapture.
+	gFullDeepCallStack[0] = '\0';
+	VALIDATE_FUNCTION_CALL(int32_t, "StartCapture", int32_t(20));
+	const CallStackSummary fullSummary = SummarizeCallStack(gFullDeepCallStack);
+	ASSERT_FORMAT(fullSummary.mNumFrames == 22, "Expected 22 frames, but was %d.", int(fullSummary.mNumFrames));
+	ASSERT_MESSAGE(fullSummary.mNumOmittedLines == 0, "The unlimited dump omits frames.");
+	ASSERT_FORMAT(gNumBadLimits == 0, "The dump is wrong for %d limits.", int(gNumBadLimits));
+
+	// A stack overflow keeps both ends of the call stack. Each call to DeepOverflow passes the number
+	// of calls below it, so the top frame, which is the first line, gives the depth.
+	int32_t result = 0;
+	bool caught = false;
+	try
+	{
+		vm.CallFunction("StartOverflow", &result);
+	}
+	catch (const Exception &e)
+	{
+		caught = true;
+		const char *const TOP_PREFIX = "Stack overflow\nint DeepOverflow(";
+		const char *message = e.GetMessageText();
+		ASSERT_FORMAT(e.GetCode() == Exception::STACK_OVERFLOW, "Unexpected code %s.", e.GetCodeName());
+		ASSERT_FORMAT(strncmp(message, TOP_PREFIX, strlen(TOP_PREFIX)) == 0, "Unexpected message \"%s\".", message);
+		const size_t depth = size_t(strtoul(message + strlen(TOP_PREFIX), nullptr, 10));
+
+		const char *dump = strchr(message, '\n') + 1;
+		const CallStackSummary summary = SummarizeCallStack(dump);
+		ASSERT_FORMAT(summary.mNumOmittedLines == 1, "Expected one line for the omitted frames in \"%s\".", message);
+		ASSERT_FORMAT((summary.mNumFrames + summary.mNumOmitted) == (depth + 2),
+			"Expected %d frames, but was %d shown and %d omitted.", int(depth + 2), int(summary.mNumFrames), int(summary.mNumOmitted));
+
+		const char *lastLine = strstr(message, "int StartOverflow() @ pc ");
+		ASSERT_FORMAT((lastLine != nullptr) && EndsWith(message, "\n") && (strchr(lastLine, '\n') == (message + strlen(message) - 1)),
+			"The dump does not end with StartOverflow: \"%s\".", message);
+	}
+	ASSERT_MESSAGE(caught, "Expected a stack overflow.");
 }
 
 
@@ -2920,6 +3061,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(InitOrderOneCboReversed)            \
   TEST_ITEM(InitOrderTwoCbos)                   \
   TEST_ITEM(DebugCallStack)                     \
+  TEST_ITEM(DeepCallStack)                      \
   TEST_ITEM(CodeGenOptimizations)               \
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(OffsetLoads)                        \

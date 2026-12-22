@@ -157,7 +157,7 @@ inline ArgType &StackFrame::GetArgRef(size_t index) const
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (index >= paramListSignature.mParamCount)
 	{
-		mVm.RaiseError("Attempt to index argument %" BOND_PRIu32 " out of range.", uint32_t(index));
+		mVm.RaiseError(Exception::API_MISUSE, "Attempt to index argument %" BOND_PRIu32 " out of range.", uint32_t(index));
 	}
 #endif
 
@@ -168,6 +168,7 @@ inline ArgType &StackFrame::GetArgRef(size_t index) const
 	{
 		char buffer[64];
 		mVm.RaiseError(
+			Exception::API_MISUSE,
 			"Attempt to access argument %" BOND_PRIu32 " using wrong type. Expected '%s'.",
 			uint32_t(index),
 			ExpandApiTypeMnemonic(buffer, sizeof(buffer), SignatureType(param.mType), param.mSize));
@@ -186,7 +187,7 @@ inline void StackFrame::ValidateReturnAssignmentType() const
 	if (!Private::MatchesSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
-		mVm.RaiseError("Attempt to return a value of the wrong type. Expected '%s'.",
+		mVm.RaiseError(Exception::API_MISUSE, "Attempt to return a value of the wrong type. Expected '%s'.",
 			ExpandApiTypeMnemonic(buffer, sizeof(buffer), SignatureType(ret.mType), ret.mSize));
 	}
 #endif
@@ -202,7 +203,7 @@ inline Invocation::Invocation(VM &vm, const QualifiedName &functionName):
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
 	if (ret.mType != SIG_VOID)
 	{
-		vm.RaiseError("Attempt to call a non-void function without a return address.");
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a non-void function without a return address.");
 	}
 #endif
 }
@@ -217,7 +218,7 @@ inline Invocation::Invocation(VM &vm, const char *functionName):
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
 	if (ret.mType != SIG_VOID)
 	{
-		vm.RaiseError("Attempt to call a non-void function without a return address.");
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a non-void function without a return address.");
 	}
 #endif
 }
@@ -232,7 +233,7 @@ inline Invocation::Invocation(VM &vm, const Function &function):
 	const ReturnSignature &ret = mValue.mFunction->mReturnSignature;
 	if (ret.mType != SIG_VOID)
 	{
-		vm.RaiseError("Attempt to call a non-void function without a return address.");
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a non-void function without a return address.");
 	}
 #endif
 }
@@ -249,7 +250,7 @@ inline Invocation::Invocation(VM &vm, const QualifiedName &functionName, ReturnT
 	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
-		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a function with incorrect return address type. Expected '%s'.",
 			ExpandApiTypeMnemonic(buffer, sizeof(buffer), SignatureType(ret.mType), ret.mSize));
 	}
 #endif
@@ -267,7 +268,7 @@ inline Invocation::Invocation(VM &vm, const char *functionName, ReturnType *retu
 	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
-		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a function with incorrect return address type. Expected '%s'.",
 			ExpandApiTypeMnemonic(buffer, sizeof(buffer), SignatureType(ret.mType), ret.mSize));
 	}
 #endif
@@ -285,7 +286,7 @@ inline Invocation::Invocation(VM &vm, const Function &function, ReturnType *retu
 	if (!Private::CanReceiveReturnType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType)))
 	{
 		char buffer[64];
-		vm.RaiseError("Attempt to call a function with incorrect return address type. Expected '%s'.",
+		vm.RaiseError(Exception::API_MISUSE, "Attempt to call a function with incorrect return address type. Expected '%s'.",
 			ExpandApiTypeMnemonic(buffer, sizeof(buffer), SignatureType(ret.mType), ret.mSize));
 	}
 #endif
@@ -310,7 +311,7 @@ inline void Invocation::PushArg(const ArgType &arg)
 #if BOND_RUNTIME_CHECKS_ENABLED
 		if (mNextArg >= frame.mFunction->mParamListSignature.mParamCount)
 		{
-			frame.mVm.RaiseError("Attempt to call function with too many arguments.");
+			frame.mVm.RaiseError(Exception::API_MISUSE, "Attempt to call function with too many arguments.");
 		}
 #endif
 

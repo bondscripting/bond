@@ -216,7 +216,7 @@ void ExeNativeAdd(Bond::StackFrame &frame)
 
 void ExeNativeThrow(Bond::StackFrame &frame)
 {
-	throw Bond::Exception("exe-thrown %d", int(frame.GetArg<int32_t>(0)));
+	throw Bond::Exception(Bond::Exception::SCRIPT_ERROR, "exe-thrown %d", int(frame.GetArg<int32_t>(0)));
 }
 
 
@@ -338,6 +338,7 @@ DEFINE_TEST(LibraryConfiguration)
 	{
 		caught = true;
 		ASSERT_MESSAGE(strstr(e.GetMessageText(), "differs from that of the Bond library") != nullptr, "The message does not describe the mismatch.");
+		ASSERT_FORMAT(e.GetCode() == Bond::Exception::API_MISUSE, "Unexpected code %s.", e.GetCodeName());
 	}
 	ASSERT_MESSAGE(caught, "A mismatched configuration was not detected.");
 }
@@ -411,6 +412,7 @@ DEFINE_TEST(ExceptionThrownByExecutableCrossesLibrary)
 	{
 		caught = true;
 		ASSERT_FORMAT(strcmp(e.GetMessageText(), "exe-thrown 7") == 0, "Unexpected message '%s'.", e.GetMessageText());
+		ASSERT_FORMAT(e.GetCode() == Bond::Exception::SCRIPT_ERROR, "Unexpected code %s.", e.GetCodeName());
 	}
 
 	ASSERT_MESSAGE(caught, "The exception thrown through the library was not caught as Bond::Exception.");
@@ -433,6 +435,7 @@ DEFINE_TEST(ExceptionThrownByLibraryCaughtByExecutable)
 	{
 		caught = true;
 		ASSERT_MESSAGE(strstr(e.GetMessageText(), "missing.bond") != nullptr, "The message does not mention the missing file.");
+		ASSERT_FORMAT(e.GetCode() == Bond::Exception::IO_ERROR, "Unexpected code %s.", e.GetCodeName());
 	}
 
 	ASSERT_MESSAGE(caught, "The library's exception was not caught as Bond::Exception.");

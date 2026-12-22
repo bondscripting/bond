@@ -18,9 +18,9 @@
 
 // Thin pass-through macro that captures __FILE__/__LINE__ and wraps the statements in a lambda
 // for TestFramework::AssertThrowsBondException. A null prefix accepts any message.
-#define ASSERT_BOND_EXCEPTION(expectedMessagePrefix, ...)                                      \
+#define ASSERT_BOND_EXCEPTION(expectedCode, expectedMessagePrefix, ...)                        \
   TestFramework::AssertThrowsBondException(                                                    \
-    __FILE__, __LINE__, (expectedMessagePrefix), [&]() { __VA_ARGS__; })
+    __FILE__, __LINE__, (expectedCode), (expectedMessagePrefix), [&]() { __VA_ARGS__; })
 
 
 namespace TestFramework
@@ -48,13 +48,14 @@ void AssertCompilerErrors(
 	size_t numErrors);
 
 
-/// \brief Calls function and asserts that it throws a Bond::Exception whose message starts with
-/// expectedPrefix. A null expectedPrefix accepts any message. Throws an AssertionFailure if no
-/// Bond::Exception is thrown or the message does not match.
+/// \brief Calls function and asserts that it throws a Bond::Exception with the expected code whose
+/// message starts with expectedPrefix. A null expectedPrefix accepts any message. Throws an
+/// AssertionFailure if no Bond::Exception is thrown, or the code or the message does not match.
 template <typename FunctionT>
 void AssertThrowsBondException(
 	const char *assertFile,
 	int assertLine,
+	Bond::Exception::Code expectedCode,
 	const char *expectedPrefix,
 	FunctionT function)
 {
@@ -68,6 +69,8 @@ void AssertThrowsBondException(
 		Assert((expectedPrefix == nullptr) || (strncmp(message, expectedPrefix, strlen(expectedPrefix)) == 0),
 			assertFile, assertLine, "Expected an exception starting with \"%s\", but was \"%s\".",
 			(expectedPrefix != nullptr) ? expectedPrefix : "", message);
+		Assert(e.GetCode() == expectedCode, assertFile, assertLine, "Expected an exception with code %s, but was %s: \"%s\".",
+			Bond::Exception::GetCodeName(expectedCode), e.GetCodeName(), message);
 		return;
 	}
 	throw AssertionFailure(assertFile, assertLine, "Expected an exception starting with \"%s\", but none was thrown.",

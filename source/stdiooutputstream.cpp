@@ -10,7 +10,7 @@ namespace Bond
 {
 	if (!IsBound())
 	{
-		BOND_ERROR_FORMAT("Failed to open file '%s' for writing.", fileName);
+		BOND_ERROR_FORMAT(Exception::IO_ERROR, "Failed to open file '%s' for writing.", fileName);
 	}
 }
 

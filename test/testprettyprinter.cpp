@@ -352,6 +352,7 @@ DEFINE_TEST(VmScripts)
 		"scripts/vm_CompoundAssignmentOperators.bond",
 		"scripts/vm_Constants.bond",
 		"scripts/vm_DebugCallStack.bond",
+		"scripts/vm_DeepCallStack.bond",
 		"scripts/vm_Enums.bond",
 		"scripts/vm_FarFrameOffsets.bond",
 		"scripts/vm_FunctionCalls.bond",

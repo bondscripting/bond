@@ -10,7 +10,7 @@ StdioInputStream::StdioInputStream(const char *fileName):
 {
 	if (!IsBound())
 	{
-		BOND_ERROR_FORMAT("Failed to open file '%s' for reading.", fileName);
+		BOND_ERROR_FORMAT(Exception::IO_ERROR, "Failed to open file '%s' for reading.", fileName);
 	}
 }
 

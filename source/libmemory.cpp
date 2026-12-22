@@ -165,7 +165,7 @@ void Memcpy(Bond::StackFrame &frame)
 #if BOND_RUNTIME_CHECKS_ENABLED
 		if ((dest == nullptr) || (src == nullptr))
 		{
-			frame.GetVM().RaiseError("Attempt to copy memory using a null pointer.");
+			frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to copy memory using a null pointer.");
 		}
 #endif
 		memcpy(dest, src, size);

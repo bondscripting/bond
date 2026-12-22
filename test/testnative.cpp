@@ -222,12 +222,12 @@ DEFINE_VM_TEST_WITH_BINDING(NativeTypes, "scripts/vm_NativeTypes.bond", &NATIVE_
 #if BOND_RUNTIME_CHECKS_ENABLED
 	int32_t intResult = 0;
 	int64_t longResult = 0;
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("SumPair", &intResult, &pair));
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("SumPairPointer", &intResult, pair));
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("PassLong", &longResult, int32_t(1)));
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("PassChar", &intResult, int16_t(1)));
-	ASSERT_BOND_EXCEPTION("Attempt to access argument 0 using wrong type.", vm.CallFunction("PassInt", &intResult, 1.0f));
-	ASSERT_BOND_EXCEPTION("Attempt to call function with too many arguments.", vm.CallFunction("PassInt", &intResult, int32_t(1), int32_t(2)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("SumPair", &intResult, &pair));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("SumPairPointer", &intResult, pair));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("PassLong", &longResult, int32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("PassChar", &intResult, int16_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access argument 0 using wrong type.", vm.CallFunction("PassInt", &intResult, 1.0f));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call function with too many arguments.", vm.CallFunction("PassInt", &intResult, int32_t(1), int32_t(2)));
 #endif
 }
 

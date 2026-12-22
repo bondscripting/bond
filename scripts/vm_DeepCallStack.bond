@@ -1,0 +1,32 @@
+native
+{
+	int CaptureDeepCallStack();
+}
+
+int Deep(int n, long a, long b, long c)
+{
+	if (n == 0)
+	{
+		return CaptureDeepCallStack();
+	}
+	return Deep(n - 1, a, b, c) + 1;
+}
+
+// Deep(19, ...) to Deep(0, ...).
+int StartCapture()
+{
+	return Deep(19, 1000000000001L, 1000000000002L, 1000000000003L) + 1;
+}
+
+// The large frames overflow the VM stack after few calls, yet their descriptions don't fit in the
+// message of an exception.
+int DeepOverflow(int n, long a, long b, long c, long d, long e)
+{
+	char[2048] stackPadding = {};
+	return DeepOverflow(n + 1, a, b, c, d, e) + stackPadding[0] + 1;
+}
+
+int StartOverflow()
+{
+	return DeepOverflow(0, 1000000000001L, 1000000000002L, 1000000000003L, 1000000000004L, 1000000000005L);
+}

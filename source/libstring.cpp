@@ -13,7 +13,7 @@ static const char *GetStringArg(Bond::StackFrame &frame, size_t index)
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (str == nullptr)
 	{
-		frame.GetVM().RaiseError("Attempt to pass a null string.");
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to pass a null string.");
 	}
 #endif
 	return str;

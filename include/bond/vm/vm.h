@@ -7,6 +7,7 @@
 #include "bond/stl/autostack.h"
 #include "bond/systems/allocator.h"
 #include "bond/systems/error.h"
+#include "bond/systems/exception.h"
 #include "bond/vm/codesegment.h"
 #include "bond/vm/collector.h"
 
@@ -258,9 +259,9 @@ private:
 /// executes Bond functions by interpreting their bytecode and invokes native functions through
 /// their bound NativeFunction. Functions are invoked from native code with CallFunction(),
 /// CallVoidFunction() or an Invocation. Errors detected while executing code, such as a
-/// stack overflow, are reported by throwing a Bond::Exception whose message includes a dump of the
-/// call stack. See Exception for the exceptions that Bond throws and for the state of the VM after
-/// one propagates out of a call.
+/// stack overflow, are reported by throwing a Bond::Exception whose code identifies the kind of
+/// error and whose message includes a dump of the call stack. See Exception for the exceptions
+/// that Bond throws and for the state of the VM after one propagates out of a call.
 ///
 /// Native functions find the host objects that a VM runs on behalf of through GetUserData(), and
 /// the objects that a particular binding stands for through StackFrame::GetNativeUserData().
@@ -354,6 +355,17 @@ public:
 	/// \param stream The stream to which the call stack is written.
 	void DumpCallStack(OutputStream &stream) const;
 
+	/// \brief Writes a description of the StackFrames on the call stack, from the top down, to the
+	/// given stream, limited to a maximum length.
+	///
+	/// If the description of every StackFrame does not fit, the ones in the middle are replaced
+	/// with the line "... N frames omitted ...", so that both the function being executed and the
+	/// one through which the application entered the VM are shown. Overly long lines are truncated.
+	/// \param stream The stream to which the call stack is written.
+	/// \param maxLength The maximum number of bytes to write. Nothing is written if it is too small
+	///        for the line that replaces the omitted frames.
+	void DumpCallStack(OutputStream &stream, size_t maxLength) const;
+
 	/// \brief Writes a description of the given StackFrame, consisting of the signature of its
 	/// function and the values of its arguments, to the given stream. If the frame is that of a
 	/// Bond function suspended in a call to another function, the description is followed by
@@ -364,9 +376,12 @@ public:
 	void DumpStackFrame(OutputStream &stream, const StackFrame &frame) const;
 
 	/// \brief Throws a Bond::Exception whose message is the formatted error message followed by a
-	/// dump of the call stack.
+	/// dump of the call stack. The frames in the middle of a deep call stack are omitted so that the
+	/// dump fits in the message.
+	/// \param code The kind of error. Native functions that reject invalid arguments should use
+	///        Exception::SCRIPT_ERROR.
 	/// \param format A printf-style format string for the error message.
-	[[noreturn]] void RaiseError(const char *format, ...) const;
+	[[noreturn]] void RaiseError(Exception::Code code, const char *format, ...) const;
 
 	/// \brief Invokes a function that returns a value with the given arguments.
 	///
@@ -482,8 +497,9 @@ private:
 /// the VM is suspended, e.g. `BondDebugDumpCallStack(&vm),s8` in the Immediate window of Visual
 /// Studio or `call BondDebugDumpCallStack(&vm)` in gdb. It has C linkage so that it can be called
 /// without qualification. The text is written to a static buffer that is overwritten by every call
-/// to this function or to BondDebugDumpStackFrame() and truncated if it does not fit, so these
-/// functions are not thread safe and are not intended for use by applications.
+/// to this function or to BondDebugDumpStackFrame(), so these functions are not thread safe and are
+/// not intended for use by applications. If the call stack does not fit in the buffer, the frames
+/// in the middle are omitted.
 /// \param vm The VM whose call stack is described.
 /// \returns A null-terminated string, which is empty if vm is null.
 extern "C" BOND_API const char *BondDebugDumpCallStack(const Bond::VM *vm);

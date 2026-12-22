@@ -36,6 +36,19 @@ int main() @ pc 17
 The top frame has no call site. Native functions, such as `Bond.SinD` above, never have one. VM
 errors, e.g. stack overflows, append this dump to their exception message.
 
+The message of an exception has a fixed size. When the dump of a deep call stack does not fit, the
+frames in the middle are replaced with a line that counts them, so that both the failing function
+and the one through which the application entered the VM are shown:
+
+```
+int Recurse(1500) @ pc 12
+... 1498 frames omitted ...
+int main() @ pc 17
+```
+
+`VM::DumpCallStack(stream, maxLength)` does the same for any maximum length.
+`VM::DumpCallStack(stream)` always writes every frame.
+
 The call site is recorded by the invoke instructions in `StackFrame::mPc` and
 `StackFrame::mOperandStackPointer`. `mOperandStackPointer` is the top of the frame's operand stack
 at the call. The base of the operand stack is `StackFrame::mStackPointer`. To keep calls cheap,
@@ -207,9 +220,9 @@ const char *BondDebugDumpStackFrame(const Bond::StackFrame *frame);
 ```
 
 They write the same text as `VM::DumpCallStack()` and `VM::DumpStackFrame()` to a static 8 KiB
-buffer, which is overwritten by the next call and truncated if the text does not fit. They are
-meant for debuggers, not for applications, and are not thread safe. They accept null and then
-return an empty string.
+buffer, which is overwritten by the next call. If the call stack does not fit, the frames in the
+middle are omitted, as in exception messages. The functions are meant for debuggers, not for
+applications, and are not thread safe. They accept null and then return an empty string.
 
 Visual Studio, in the Immediate or Watch window:
 

@@ -15,7 +15,7 @@ MemoryInputStream::MemoryInputStream(const void *buffer, pos_t size):
 
 void MemoryInputStream::VScan(const char *format, va_list argList)
 {
-	BOND_ERROR_MESSAGE("MemoryInputStream::VScan is not implemented.");
+	BOND_ERROR_MESSAGE(Exception::API_MISUSE, "MemoryInputStream::VScan is not implemented.");
 }
 
 

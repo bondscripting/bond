@@ -157,9 +157,18 @@ DEFINE_TEST(CompilerErrorType)
 
 DEFINE_TEST(ExceptionMessage)
 {
-	const Bond::Exception exception("value %d", 42);
+	const Bond::Exception exception(Bond::Exception::IO_ERROR, "value %d", 42);
 	ASSERT_MESSAGE(strcmp(exception.GetMessageText(), "value 42") == 0, "GetMessageText returned the wrong message.");
 	ASSERT_MESSAGE(strcmp(exception.what(), "value 42") == 0, "what returned the wrong message.");
+	ASSERT_MESSAGE(exception.GetCode() == Bond::Exception::IO_ERROR, "GetCode returned the wrong code.");
+	ASSERT_MESSAGE(strcmp(exception.GetCodeName(), "IO_ERROR") == 0, "GetCodeName returned the wrong name.");
+
+	const Bond::Exception emptyException(Bond::Exception::STACK_OVERFLOW);
+	ASSERT_MESSAGE(*emptyException.GetMessageText() == '\0', "Expected an empty message.");
+	ASSERT_MESSAGE(emptyException.GetCode() == Bond::Exception::STACK_OVERFLOW, "GetCode returned the wrong code.");
+
+	const Bond::Exception::Code unknownCode = Bond::Exception::Code(-1);
+	ASSERT_MESSAGE(strcmp(Bond::Exception::GetCodeName(unknownCode), "UNKNOWN") == 0, "Expected UNKNOWN for an invalid code.");
 }
 
 

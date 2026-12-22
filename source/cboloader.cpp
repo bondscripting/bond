@@ -137,7 +137,7 @@ CodeSegmentHandle CboLoader::Load()
 		CboValidator::Result &result = resultList[i];
 		result = validator.Validate(stream);
 		stream.SetPosition(pos);
-		BOND_CHECK_FORMAT(result.mPointerSize == BOND_NATIVE_POINTER_SIZE, "CBO compiled with incompatible pointer size. CBO pointer size %" BOND_PRIu32 ". Native pointer size %" BOND_PRIu32 ".", GetPointerSizeInBytes(result.mPointerSize), GetPointerSizeInBytes(BOND_NATIVE_POINTER_SIZE));
+		BOND_CHECK_FORMAT(result.mPointerSize == BOND_NATIVE_POINTER_SIZE, Exception::INVALID_CBO, "CBO compiled with incompatible pointer size. CBO pointer size %" BOND_PRIu32 ". Native pointer size %" BOND_PRIu32 ".", GetPointerSizeInBytes(result.mPointerSize), GetPointerSizeInBytes(BOND_NATIVE_POINTER_SIZE));
 		value32Count += result.mValue32Count;
 		value64Count += result.mValue64Count;
 		stringCount += result.mStringCount;
@@ -405,7 +405,7 @@ void CboLoader::ThrowFunctionNotNative(const Function &function) const
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	function.mName.PrintTo(stream);
-	BOND_ERROR_FORMAT("Target function '%s' of native function binding is not native.", buffer);
+	BOND_ERROR_FORMAT(Exception::API_MISUSE, "Target function '%s' of native function binding is not native.", buffer);
 }
 
 
@@ -414,7 +414,7 @@ void CboLoader::ThrowFunctionNotBound(const Function &function) const
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	function.mName.PrintTo(stream);
-	BOND_ERROR_FORMAT("Native function '%s' is not bound.", buffer);
+	BOND_ERROR_FORMAT(Exception::UNRESOLVED_SYMBOL, "Native function '%s' is not bound.", buffer);
 }
 
 
@@ -423,7 +423,7 @@ void CboLoader::ThrowFunctionDefinedMultipleTimes(const QualifiedName &name) con
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	name.PrintTo(stream);
-	BOND_ERROR_FORMAT("Function '%s' is defined multiple times.", buffer);
+	BOND_ERROR_FORMAT(Exception::DUPLICATE_SYMBOL, "Function '%s' is defined multiple times.", buffer);
 }
 
 
@@ -432,7 +432,7 @@ void CboLoader::ThrowDataDefinedMultipleTimes(const QualifiedName &name) const
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	name.PrintTo(stream);
-	BOND_ERROR_FORMAT("Data '%s' is defined multiple times.", buffer);
+	BOND_ERROR_FORMAT(Exception::DUPLICATE_SYMBOL, "Data '%s' is defined multiple times.", buffer);
 }
 
 
@@ -441,13 +441,13 @@ void CboLoader::ThrowUnresolvedQualifiedName(const QualifiedName &name) const
 	char buffer[Exception::MESSAGE_BUFFER_LENGTH];
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	name.PrintTo(stream);
-	BOND_ERROR_FORMAT("Unresolved qualified name '%s'.", buffer);
+	BOND_ERROR_FORMAT(Exception::UNRESOLVED_SYMBOL, "Unresolved qualified name '%s'.", buffer);
 }
 
 
 void CboLoader::ThrowUnresolvedQualifiedName(const char *name) const
 {
-	BOND_ERROR_FORMAT("Unresolved qualified name '%s'.", name);
+	BOND_ERROR_FORMAT(Exception::UNRESOLVED_SYMBOL, "Unresolved qualified name '%s'.", name);
 }
 
 

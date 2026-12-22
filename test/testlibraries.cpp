@@ -637,12 +637,12 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	OutputStreamAdaptor *stdOut = &vm.GetStdOut();
 
 	// string
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Strlen", &uintResult, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Strcmp", &intResult, NULL_STRING, "a"));
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Strcmp", &intResult, "a", NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8Length", &uintResult, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8IsValid", &intResult, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8Decode", &uintResult, NULL_STRING, &uintResult));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strlen", &uintResult, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strcmp", &intResult, NULL_STRING, "a"));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strcmp", &intResult, "a", NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8Length", &uintResult, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8IsValid", &intResult, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8Decode", &uintResult, NULL_STRING, &uintResult));
 	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.Strlen", uint32_t(3), "abc");
 
 	// memory
@@ -650,47 +650,47 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	char src = 's';
 	void *destPointer = &dest;
 	void *srcPointer = &src;
-	ASSERT_BOND_EXCEPTION(NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memcpy", NULL_POINTER, srcPointer, uint64_t(1)));
-	ASSERT_BOND_EXCEPTION(NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memcpy", destPointer, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memcpy", NULL_POINTER, srcPointer, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memcpy", destPointer, NULL_POINTER, uint64_t(1)));
 	vm.CallVoidFunction("Bond.Memcpy", NULL_POINTER, NULL_POINTER, uint64_t(0));
 	ASSERT_MESSAGE(dest == 'd', "Memcpy of zero bytes changed the destination.");
 	vm.CallVoidFunction("Bond.Memcpy", destPointer, srcPointer, uint64_t(1));
 	ASSERT_MESSAGE(dest == 's', "Memcpy did not copy.");
 
 	// Null streams.
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.InputStream.Close", NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.ScanI", &intResult, NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetFlags", &intResult, NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetPosition", &intResult, NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Close", NULL_OUTPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Flush", NULL_OUTPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &outputResult, NULL_OUTPUT, int32_t(1)));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetFlags", &intResult, NULL_OUTPUT));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetPosition", &intResult, NULL_OUTPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.InputStream.Close", NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.ScanI", &intResult, NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetFlags", &intResult, NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetPosition", &intResult, NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Close", NULL_OUTPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Flush", NULL_OUTPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &outputResult, NULL_OUTPUT, int32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetFlags", &intResult, NULL_OUTPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetPosition", &intResult, NULL_OUTPUT));
 
 	// RunVMTest gives the VM stdout and stderr, but not stdin.
 	InputStreamAdaptor *stdIn = nullptr;
 	vm.CallFunction("Bond.StdIn", &stdIn);
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, stdIn));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, stdIn));
 
 	// Closed streams.
 	vm.CallVoidFunction("CloseInputTwice", INPUT_FILE_NAME);
 	vm.CallVoidFunction("CloseOutputTwice", TEMP_FILE_NAME);
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("UseClosedInput", &intResult, INPUT_FILE_NAME));
-	ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallVoidFunction("UseClosedOutput", TEMP_FILE_NAME));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("UseClosedInput", &intResult, INPUT_FILE_NAME));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("UseClosedOutput", TEMP_FILE_NAME));
 
 	// Null file names.
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStream", &inputResult, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStreamCollected", &inputResult, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStreamWithCollector", &inputResult, NULL_COLLECTOR, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStream", &outputResult, NULL_STRING, false));
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStreamCollected", &outputResult, NULL_STRING, false));
-	ASSERT_BOND_EXCEPTION(NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStreamWithCollector", &outputResult, NULL_COLLECTOR, NULL_STRING, false));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStream", &inputResult, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStreamCollected", &inputResult, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateInputStreamWithCollector", &inputResult, NULL_COLLECTOR, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStream", &outputResult, NULL_STRING, false));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStreamCollected", &outputResult, NULL_STRING, false));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FILE_NAME_ERROR, vm.CallFunction("Bond.CreateOutputStreamWithCollector", &outputResult, NULL_COLLECTOR, NULL_STRING, false));
 
 	// Null buffers.
-	ASSERT_BOND_EXCEPTION(NULL_STRING_ERROR, vm.CallFunction("Bond.OutputStream.PrintStr", &outputResult, stdOut, NULL_STRING));
-	ASSERT_BOND_EXCEPTION(NULL_BYTES_ERROR, vm.CallFunction("Bond.OutputStream.Write", &outputResult, stdOut, NULL_BYTES, uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.OutputStream.PrintStr", &outputResult, stdOut, NULL_STRING));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_BYTES_ERROR, vm.CallFunction("Bond.OutputStream.Write", &outputResult, stdOut, NULL_BYTES, uint32_t(1)));
 	vm.CallFunction("Bond.OutputStream.Write", &outputResult, stdOut, NULL_BYTES, uint32_t(0));
 	ASSERT_CAPTURED_OUTPUT(vm.GetStdOut(), "");
 
@@ -700,17 +700,17 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 
 	char buffer[4];
 	char *bufferPointer = buffer;
-	ASSERT_BOND_EXCEPTION(SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, NULL_BUFFER, uint32_t(4)));
-	ASSERT_BOND_EXCEPTION(SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, bufferPointer, uint32_t(0)));
-	ASSERT_BOND_EXCEPTION(NULL_BYTES_ERROR, vm.CallFunction("Bond.InputStream.Read", &uintResult, input, NULL_BYTES, uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, NULL_BUFFER, uint32_t(4)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, bufferPointer, uint32_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_BYTES_ERROR, vm.CallFunction("Bond.InputStream.Read", &uintResult, input, NULL_BYTES, uint32_t(1)));
 	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.InputStream.Read", uint32_t(0), input, NULL_BYTES, uint32_t(0));
 
 	vm.CallVoidFunction("Bond.FreeInputStream", input);
 
 	// Standard streams.
-	ASSERT_BOND_EXCEPTION(FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeInputStream", &vm.GetStdIn()));
-	ASSERT_BOND_EXCEPTION(FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeOutputStream", &vm.GetStdOut()));
-	ASSERT_BOND_EXCEPTION(FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeOutputStream", &vm.GetStdErr()));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeInputStream", &vm.GetStdIn()));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeOutputStream", &vm.GetStdOut()));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, FREE_STANDARD_STREAM_ERROR, vm.CallVoidFunction("Bond.FreeOutputStream", &vm.GetStdErr()));
 
 	// Null is accepted, and the VM's stdout still works after all of the above.
 	vm.CallVoidFunction("Bond.FreeInputStream", NULL_INPUT);
@@ -749,20 +749,20 @@ DEFINE_TEST(VMWithoutStreams)
 		Collector *const NULL_COLLECTOR = nullptr;
 
 		vm.CallFunction("Bond.StdIn", &input);
-		ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, input));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, input));
 
 		vm.CallFunction("Bond.StdOut", &output);
-		ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &output, output, int32_t(1)));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &output, output, int32_t(1)));
 
 		vm.CallFunction("Bond.StdErr", &output);
-		ASSERT_BOND_EXCEPTION(NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &output, output, int32_t(1)));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &output, output, int32_t(1)));
 
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStream", &input, INPUT_FILE_NAME));
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStreamCollected", &input, INPUT_FILE_NAME));
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStreamWithCollector", &input, NULL_COLLECTOR, INPUT_FILE_NAME));
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStream", &output, TEMP_FILE_NAME, false));
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStreamCollected", &output, TEMP_FILE_NAME, false));
-		ASSERT_BOND_EXCEPTION(NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStreamWithCollector", &output, NULL_COLLECTOR, TEMP_FILE_NAME, false));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStream", &input, INPUT_FILE_NAME));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStreamCollected", &input, INPUT_FILE_NAME));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateInputStreamWithCollector", &input, NULL_COLLECTOR, INPUT_FILE_NAME));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStream", &output, TEMP_FILE_NAME, false));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStreamCollected", &output, TEMP_FILE_NAME, false));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_FACTORY_ERROR, vm.CallFunction("Bond.CreateOutputStreamWithCollector", &output, NULL_COLLECTOR, TEMP_FILE_NAME, false));
 	}
 	catch (const Exception &e)
 	{
