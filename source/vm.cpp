@@ -29,6 +29,18 @@
 #define BOND_VM_OPCODE_HISTOGRAM 0
 #endif
 
+// 1 when GCC or Clang compile with AddressSanitizer. See GetNativeStackAddress.
+#define BOND_VM_ADDRESS_SANITIZER 0
+#if defined(__SANITIZE_ADDRESS__) && defined(__GNUC__)
+#undef BOND_VM_ADDRESS_SANITIZER
+#define BOND_VM_ADDRESS_SANITIZER 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#undef BOND_VM_ADDRESS_SANITIZER
+#define BOND_VM_ADDRESS_SANITIZER 1
+#endif
+#endif
+
 // When 1, ExecuteScriptFunction dispatches with computed goto (labels as values, a GCC and Clang
 // extension): each opcode handler ends with its own fetch and indirect jump through a table of
 // handler addresses. When 0, it uses a switch in a loop. Defaults to 1 on GCC and Clang (including
@@ -365,8 +377,30 @@ void Invocation::Initialize(VM &vm, const char *functionName, void *returnPointe
 }
 
 
+// Returns the address of the given local variable, as a measure of how much of the native stack is
+// in use. AddressSanitizer may move local variables to the heap, so the address of the frame is used
+// instead when it is enabled. The native stack grows down on every supported platform.
+BOND_FORCEINLINE uintptr_t GetNativeStackAddress(const void *local)
+{
+#if BOND_VM_ADDRESS_SANITIZER
+	(void)local;
+	return reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+#else
+	return reinterpret_cast<uintptr_t>(local);
+#endif
+}
+
+
 void Invocation::Initialize(VM &vm, const Function &function, void *returnPointer)
 {
+	if (GetNext() == &vm.mDummyFrame)
+	{
+		// This is the outermost call, so the native stack that the VM may use starts here.
+		const char local = 0;
+		const uintptr_t address = GetNativeStackAddress(&local);
+		vm.mNativeStackEnd = (address > vm.mNativeStackLimit) ? (address - vm.mNativeStackLimit) : 0;
+	}
+
 	// The arguments start at the top of the previous frame.
 	uint8_t *argBase = GetNext()->GetValue().mStackPointer;
 	uint8_t *framePointer = AlignPointerUp(argBase + function.mArgSize, function.mFramePointerAlignment);
@@ -383,6 +417,13 @@ void Invocation::Call()
 {
 	StackFrame &frame = GetValue();
 	const Function *function = frame.mFunction;
+
+	// Native functions that call back into Bond recurse through here.
+	const char local = 0;
+	if (GetNativeStackAddress(&local) < frame.mVm.mNativeStackEnd)
+	{
+		frame.mVm.RaiseNativeStackOverflow();
+	}
 
 #if BOND_RUNTIME_CHECKS_ENABLED
 	if (mNextArg < function->mParamListSignature.mParamCount)
@@ -422,6 +463,8 @@ VM::VM(
 	mUserData(userData),
 	mStack(allocator.AllocOwned<uint8_t>(stackSize)),
 	mStackEnd(mStack.get() + stackSize),
+	mNativeStackEnd(0),
+	mNativeStackLimit(DEFAULT_NATIVE_STACK_LIMIT),
 	mFunctionTable(codeSegment.GetFunctionTable())
 {
 	StackFrame &top = mDummyFrame.GetValue();
@@ -2795,6 +2838,13 @@ BOND_FORCEINLINE uint8_t *VM::InvokeFunction(const Function &function, uint8_t *
 	StackFrames::Element stackFrameElement(mStackFrames, *this, function, framePointer, stackPointer, returnPointer);
 	ValidateFrame(argBase, padding, function);
 
+	// Every call also recurses in C++, which can exhaust the native stack before the VM stack when
+	// frames are small. The StackFrame is a local variable, so its address tells how far it got.
+	if (GetNativeStackAddress(&stackFrameElement) < mNativeStackEnd)
+	{
+		RaiseNativeStackOverflow();
+	}
+
 	if (function.IsNative())
 	{
 		function.mNativeFunction(stackFrameElement.GetValue());
@@ -2831,6 +2881,12 @@ void VM::ValidateFrame(const uint8_t *argBase, size_t padding, const Function &f
 	{
 		RaiseError(Exception::STACK_OVERFLOW, "Stack overflow");
 	}
+}
+
+
+void VM::RaiseNativeStackOverflow() const
+{
+	RaiseError(Exception::STACK_OVERFLOW, "Native stack overflow");
 }
 
 

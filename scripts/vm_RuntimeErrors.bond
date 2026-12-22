@@ -18,6 +18,17 @@ int Recurse(int n)
 	return Recurse(n + 1) + 1;
 }
 
+// The frames are so small that calls exhaust the native stack before the VM stack.
+int RecurseSmall(int n)
+{
+	return RecurseSmall(n + 1) + 1;
+}
+
+int Countdown(int n)
+{
+	return (n <= 0) ? 0 : Countdown(n - 1) + 1;
+}
+
 // Larger than the VM stack, so that pushing it as an argument overflows the operand stack of
 // PassHuge, even though the frame of PassHuge itself is tiny.
 struct Huge

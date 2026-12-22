@@ -1,0 +1,45 @@
+// The compiler doesn't evaluate undefined integer divisions, which are harmless if never executed.
+
+const int ZERO = 0;
+const uint UZERO = 0u;
+const long LZERO = 0L;
+const int INT_MIN = -2147483647 - 1;
+const long LONG_MIN = -9223372036854775807L - 1L;
+
+int GuardedDivide()
+{
+	return (ZERO != 0) ? (10 / ZERO) : 1;
+}
+
+int GuardedRemainder()
+{
+	if (ZERO != 0)
+	{
+		return 10 % ZERO;
+	}
+	return 2;
+}
+
+int GuardedMinimum(bool divide)
+{
+	if (divide)
+	{
+		return INT_MIN / -1 + INT_MIN % -1;
+	}
+	return 3;
+}
+
+uint GuardedUnsigned()
+{
+	return (UZERO != 0u) ? (10u / UZERO + 10u % UZERO) : 4u;
+}
+
+long GuardedLong(bool divide)
+{
+	return divide ? (10L / LZERO + 10L % LZERO + LONG_MIN / -1L + LONG_MIN % -1L) : 5L;
+}
+
+int DefinedDivide()
+{
+	return 7 / -1 + 7 % 4 + INT_MIN / 1073741824;
+}

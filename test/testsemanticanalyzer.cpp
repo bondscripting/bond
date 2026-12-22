@@ -512,6 +512,27 @@ DEFINE_SEMANTICANALYZER_TEST(ValueEvaluationErrors2, "scripts/sanalyzer_ValueEva
 }
 
 
+DEFINE_SEMANTICANALYZER_TEST(UndefinedDivisionErrors, "scripts/sanalyzer_UndefinedDivisionErrors.bond")
+{
+	const TestFramework::ExpectedCompilerError EXPECTED_ERRORS[] =
+	{
+		{Bond::CompilerError::ENUMERATOR_VALUE_IS_NOT_CONST_INTEGER, Bond::Token::OP_DIV, 3},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NOT_CONST_INTEGER, Bond::Token::OP_MOD, 8},
+		{Bond::CompilerError::SWITCH_LABEL_IS_NOT_CONST_INTEGER, Bond::Token::OP_DIV, 14},
+	};
+
+	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
+
+	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
+}
+
+
+DEFINE_SEMANTICANALYZER_TEST(UndefinedDivision, "scripts/sanalyzer_UndefinedDivision.bond")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+}
+
+
 DEFINE_SEMANTICANALYZER_TEST(LossyConversions1, "scripts/sanalyzer_LossyConversions1.bond")
 {
 	const TestFramework::ExpectedCompilerError EXPECTED_ERRORS[] =
@@ -1057,6 +1078,8 @@ DEFINE_SEMANTICANALYZER_TEST(StructLayout, "scripts/sanalyzer_StructLayout.bond"
   TEST_ITEM(TypeEvaluation)                     \
   TEST_ITEM(ValueEvaluationErrors)              \
   TEST_ITEM(ValueEvaluationErrors2)             \
+  TEST_ITEM(UndefinedDivisionErrors)            \
+  TEST_ITEM(UndefinedDivision)                  \
   TEST_ITEM(LossyConversions1)                  \
   TEST_ITEM(LossyConversions2)                  \
   TEST_ITEM(LossyConversions3)                  \

@@ -17,7 +17,6 @@
   BOND_EXCEPTION_CODE(UNRESOLVED_SYMBOL)  \
   BOND_EXCEPTION_CODE(DUPLICATE_SYMBOL)   \
   BOND_EXCEPTION_CODE(STACK_OVERFLOW)     \
-  BOND_EXCEPTION_CODE(DIVISION_BY_ZERO)   \
   BOND_EXCEPTION_CODE(INTERRUPTED)        \
   BOND_EXCEPTION_CODE(SCRIPT_ERROR)       \
   BOND_EXCEPTION_CODE(API_MISUSE)         \
@@ -71,8 +70,8 @@ public:
 	///   pointer size.
 	/// - UNRESOLVED_SYMBOL: A function or global does not exist, or a native function is not bound.
 	/// - DUPLICATE_SYMBOL: A function or global is defined more than once.
-	/// - STACK_OVERFLOW: The frame of a function call does not fit on the VM stack.
-	/// - DIVISION_BY_ZERO: Reserved for integer division by zero. Not thrown yet.
+	/// - STACK_OVERFLOW: The frame of a function call does not fit on the VM stack, or the call would
+	///   exceed VM::GetNativeStackLimit().
 	/// - INTERRUPTED: Reserved for calls interrupted by the application. Not thrown yet.
 	/// - SCRIPT_ERROR: Bond code made an invalid request, such as passing a null string to a function
 	///   in the standard library. Native functions implemented by an application should also use it

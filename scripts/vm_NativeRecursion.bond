@@ -1,0 +1,14 @@
+native
+{
+	int CallReenter(int n);
+}
+
+int Reenter(int n)
+{
+	return CallReenter(n + 1) + 1;
+}
+
+int Countdown(int n)
+{
+	return (n <= 0) ? 0 : Countdown(n - 1) + 1;
+}

@@ -343,6 +343,37 @@ DEFINE_TEST(NativeUserData)
 
 namespace
 {
+void CallReenter(Bond::StackFrame &frame)
+{
+	int32_t result = 0;
+	frame.GetVM().CallFunction("Reenter", &result, frame.GetArg<int32_t>(0));
+	frame.SetReturnValue(result);
+}
+
+
+const Bond::NativeFunctionBinding NATIVE_RECURSION_BINDING_FUNCTIONS[] =
+{
+	{"CallReenter", CallReenter, nullptr},
+	{nullptr, nullptr, nullptr}
+};
+
+const Bond::NativeBindingCollection NATIVE_RECURSION_BINDING_COLLECTION = {NATIVE_RECURSION_BINDING_FUNCTIONS, 1};
+}
+
+
+// Recursion that alternates between Bond and native functions is measured from the outermost call.
+DEFINE_VM_TEST_WITH_BINDING(NativeRecursion, "scripts/vm_NativeRecursion.bond", &NATIVE_RECURSION_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	int32_t result = 0;
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Native stack overflow", vm.CallFunction("Reenter", &result, int32_t(0)));
+	VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(20), int32_t(20));
+}
+
+
+namespace
+{
 const size_t MAX_BINDING_FILE_SIZE = 4 * 1024;
 
 // Reads a file and strips carriage returns, so that a CRLF checkout compares equal to LF output.
@@ -445,6 +476,7 @@ DEFINE_TEST(NativeBindingGenerator)
   TEST_ITEM(NativeStructs)                      \
   TEST_ITEM(NativeTypes)                        \
   TEST_ITEM(NativeUserData)                     \
+  TEST_ITEM(NativeRecursion)                    \
   TEST_ITEM(NativeBindingGenerator)             \
 
 RUN_TESTS(Native, TEST_ITEMS)

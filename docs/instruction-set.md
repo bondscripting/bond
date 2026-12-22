@@ -102,9 +102,12 @@ for how the caller sets up the parameters.
 The VM does not verify types, alignment, memory bounds, stack underflow, or arithmetic exceptions
 at run time. Bytecode that misuses an instruction (for example, dividing by zero or loading through
 an invalid address) has undefined behaviour on the host, typically a crash. The only check is for
-stack overflow. When the VM sets up an invocation's frame, it checks that the locals and the
-function's maximum operand stack depth (the `stackSize` recorded in the CBO) fit in the remaining
-stack space.
+stack overflow, which raises an error. When the VM sets up an invocation's frame, it checks that:
+
+- the locals and the function's maximum operand stack depth (the `stackSize` recorded in the CBO) fit
+  in the remaining space of the VM stack;
+- the calls in progress have not used more of the native stack than the limit set with
+  `VM::SetNativeStackLimit`, since each invocation also uses some of the native stack.
 
 ---
 

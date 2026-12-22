@@ -16,6 +16,9 @@
 
 const size_t MIN_STACK_SIZE = 1;
 const size_t DEFAULT_STACK_SIZE = 256;
+
+// Leaves a quarter of the main thread's stack in reserve on Windows, where it is 1 MB.
+const size_t NATIVE_STACK_LIMIT = 768 * 1024;
 const char *const DEFAULT_ENTRY_POINT = "main";
 typedef Bond::Vector<const char *> StringList;
 typedef Bond::Vector<Bond::StdioInputStream> InputStreamList;
@@ -146,6 +149,7 @@ int main(int argc, const char *argv[])
 		Bond::StdErrOutputStream errStream;
 		Bond::StdioStreamFactory streamFactory(allocator, nullptr, nullptr, false);
 		Bond::VM vm(allocator, *codeSegmentHandle.get(), stackSize * 1024, &inStream, &outStream, &errStream, &streamFactory);
+		vm.SetNativeStackLimit(NATIVE_STACK_LIMIT);
 		codeSegmentHandle->CallStaticInitializers(vm);
 
 		const Bond::Function *entryFunction = codeSegmentHandle->FindFunction(entryPoint);

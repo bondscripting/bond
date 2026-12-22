@@ -1,0 +1,36 @@
+// Integer divisions that are undefined are not evaluated by the compiler. They are only an error
+// where a constant is required.
+
+const int ZERO = 0;
+const uint UZERO = 0u;
+const long LZERO = 0L;
+const int INT_MIN = -2147483647 - 1;
+const long LONG_MIN = -9223372036854775807L - 1L;
+
+const int DIV_ZERO = 1 / 0;
+const int DEPENDENT = DIV_ZERO + 1;
+
+int Divide()
+{
+	const int local = 10 / ZERO;
+	return (ZERO != 0) ? (10 / ZERO) : local;
+}
+
+int Remainder()
+{
+	if (ZERO != 0)
+	{
+		return 10 % ZERO;
+	}
+	return INT_MIN / -1 + INT_MIN % -1;
+}
+
+uint UnsignedDivide()
+{
+	return 10u / UZERO + 10u % UZERO;
+}
+
+long LongDivide()
+{
+	return 10L / LZERO + 10L % LZERO + LONG_MIN / -1L + LONG_MIN % -1L;
+}

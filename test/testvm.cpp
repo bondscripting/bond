@@ -1725,6 +1725,16 @@ DEFINE_VM_TEST(RuntimeErrors, "scripts/vm_RuntimeErrors.bond")
 	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Stack overflow", vm.CallFunction("Recurse", &intResult, int32_t(0)));
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
 
+	// The native stack runs out first, with the default limit and with a smaller one.
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Native stack overflow\nint RecurseSmall(", vm.CallFunction("RecurseSmall", &intResult, int32_t(0)));
+	VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(20), int32_t(20));
+
+	ASSERT_MESSAGE(vm.GetNativeStackLimit() == VM::DEFAULT_NATIVE_STACK_LIMIT, "Unexpected default native stack limit.");
+	vm.SetNativeStackLimit(4 * 1024);
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, "Native stack overflow\nint Countdown(", vm.CallFunction("Countdown", &intResult, int32_t(100)));
+	vm.SetNativeStackLimit(VM::DEFAULT_NATIVE_STACK_LIMIT);
+	VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(50), int32_t(50));
+
 	// The overflow must be detected when the frame of PassHuge is set up, before loadmem copies the
 	// struct past the end of the stack.
 	static uint8_t hugeBuffer[131072];
@@ -1738,6 +1748,19 @@ DEFINE_VM_TEST(RuntimeErrors, "scripts/vm_RuntimeErrors.bond")
 	vm.CallVoidFunction("DoNothing");
 	VALIDATE_FUNCTION_CALL(double, "GetDouble", 1.5);
 	VALIDATE_FUNCTION_CALL(int32_t, "AddInts", int32_t(3), int32_t(1), int32_t(2));
+}
+
+
+DEFINE_VM_TEST(UndefinedDivision, "scripts/vm_UndefinedDivision.bond")
+{
+	using namespace Bond;
+
+	VALIDATE_FUNCTION_CALL(int32_t, "GuardedDivide", int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "GuardedRemainder", int32_t(2));
+	VALIDATE_FUNCTION_CALL(int32_t, "GuardedMinimum", int32_t(3), false);
+	VALIDATE_FUNCTION_CALL(uint32_t, "GuardedUnsigned", uint32_t(4));
+	VALIDATE_FUNCTION_CALL(int64_t, "GuardedLong", int64_t(5), false);
+	VALIDATE_FUNCTION_CALL(int32_t, "DefinedDivide", int32_t(-6));
 }
 
 
@@ -3052,6 +3075,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(Enums)                              \
   TEST_ITEM(ArithmeticConversions)              \
   TEST_ITEM(RuntimeErrors)                      \
+  TEST_ITEM(UndefinedDivision)                  \
   TEST_ITEM(StackBoundary)                      \
   TEST_ITEM(MultiFileOneCbo)                    \
   TEST_ITEM(MultiFileTwoCbos)                   \

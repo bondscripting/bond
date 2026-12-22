@@ -148,6 +148,29 @@ inline Value BinaryMod(const TypeAndValue &lhs, const TypeAndValue &rhs, const T
 }
 
 
+// Returns whether an integer division or remainder is undefined. Evaluating it would crash the
+// compiler, so it is left for the VM to execute if it is ever reached.
+bool IsUndefinedIntegerDivision(const TypeAndValue &lhs, const TypeAndValue &rhs, const TypeDescriptor &type)
+{
+	const Value l = CastValue(lhs, type);
+	const Value r = CastValue(rhs, type);
+
+	switch (type.GetPrimitiveType())
+	{
+		case Token::KEY_INT:
+			return (r.mInt == 0) || ((r.mInt == -1) && (l.mInt == BOND_INT_MIN));
+		case Token::KEY_UINT:
+			return r.mUInt == 0;
+		case Token::KEY_LONG:
+			return (r.mLong == 0) || ((r.mLong == -1) && (l.mLong == BOND_LONG_MIN));
+		case Token::KEY_ULONG:
+			return r.mULong == 0;
+		default:
+			return false;
+	}
+}
+
+
 struct BinaryLeftOperator { template <typename T> T operator()(T a, T b) { return a << b; } };
 inline Value BinaryLeft(const TypeAndValue &lhs, const TypeAndValue &rhs, const TypeDescriptor &type)
 {
@@ -381,6 +404,14 @@ void ValueEvaluationPass::Visit(Enumerator *enumerator)
 				Resolve(tav);
 				const TypeDescriptor &resultType = tav.GetTypeDescriptor();
 				tav.SetValue(CastValue(valueTav, resultType));
+			}
+			else if (valueTav.IsResolved())
+			{
+				// The value is a constant expression that is undefined, e.g. a division by zero.
+				mErrorBuffer.PushError(
+					CompilerError::ENUMERATOR_VALUE_IS_NOT_CONST_INTEGER,
+					enumerator->GetValueExpression()->GetContextToken(),
+					enumerator->GetName());
 			}
 		}
 		else
@@ -750,10 +781,16 @@ void ValueEvaluationPass::Visit(BinaryExpression *binaryExpression)
 						tav.SetValue(BinaryMult(lhs, rhs, resultType));
 						break;
 					case Token::OP_DIV:
-						tav.SetValue(BinaryDiv(lhs, rhs, resultType));
+						if (!IsUndefinedIntegerDivision(lhs, rhs, resultType))
+						{
+							tav.SetValue(BinaryDiv(lhs, rhs, resultType));
+						}
 						break;
 					case Token::OP_MOD:
-						tav.SetValue(BinaryMod(lhs, rhs, resultType));
+						if (!IsUndefinedIntegerDivision(lhs, rhs, resultType))
+						{
+							tav.SetValue(BinaryMod(lhs, rhs, resultType));
+						}
 						break;
 					case Token::OP_SHIFT_LEFT:
 						tav.SetValue(BinaryLeft(lhs, rhs, resultType));

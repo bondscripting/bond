@@ -266,6 +266,9 @@ private:
 /// Native functions find the host objects that a VM runs on behalf of through GetUserData(), and
 /// the objects that a particular binding stands for through StackFrame::GetNativeUserData().
 ///
+/// Calls between Bond functions also use the native stack of the calling thread, so deep recursion
+/// is bounded by both the size of the VM stack and SetNativeStackLimit().
+///
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
 ///
@@ -273,6 +276,9 @@ private:
 class BOND_API VM
 {
 public:
+	/// \brief The initial value of GetNativeStackLimit(), in bytes.
+	static const size_t DEFAULT_NATIVE_STACK_LIMIT = 512 * 1024;
+
 	/// \brief Constructs a VM object.
 	/// \param allocator The memory allocator from which the VM stack is allocated. It is also
 	///        available to native functions via GetAllocator().
@@ -349,6 +355,22 @@ public:
 	/// nor dereferenced by the VM.
 	/// \param userData The new value.
 	void SetUserData(void *userData) { mUserData = userData; }
+
+	/// \brief Returns the number of bytes of the native stack that a call into the VM may use.
+	size_t GetNativeStackLimit() const { return mNativeStackLimit; }
+
+	/// \brief Sets the number of bytes of the native stack that a call into the VM may use before a
+	/// stack overflow is raised.
+	///
+	/// The amount is measured from the outermost call made by the application, and includes what is
+	/// used by native functions and by the Bond functions that they call. It must be less than what
+	/// remains of the calling thread's stack, with room to spare for native functions, which are not
+	/// interrupted, and for raising the error. Each call to a Bond function uses a few hundred bytes
+	/// in an optimized build and several kilobytes in a debug build.
+	///
+	/// A new limit takes effect at the next outermost call.
+	/// \param nativeStackLimit The new limit in bytes. Defaults to DEFAULT_NATIVE_STACK_LIMIT.
+	void SetNativeStackLimit(size_t nativeStackLimit) { mNativeStackLimit = nativeStackLimit; }
 
 	/// \brief Writes a description of every StackFrame on the call stack, from the top down, to
 	/// the given stream.
@@ -463,6 +485,7 @@ private:
 	BOND_FORCEINLINE uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
 	BOND_NOINLINE uint8_t *InvokeAlignedFunction(const Function &function, uint8_t *stackTop);
 	void ValidateFrame(const uint8_t *argBase, size_t padding, const Function &function) const;
+	[[noreturn]] BOND_NOINLINE void RaiseNativeStackOverflow() const;
 
 	StackFrames mStackFrames;
 	StackFrames::Element mDummyFrame;
@@ -477,6 +500,11 @@ private:
 
 	// One past the end of mStack. Every call checks its frame against it, so it is computed once.
 	uint8_t *mStackEnd;
+
+	// The lowest address of the native stack that calls may reach. Set by the outermost Invocation,
+	// since each may be made from a different thread.
+	uintptr_t mNativeStackEnd;
+	size_t mNativeStackLimit;
 
 	// mCodeSegment's function table. invoke reads it directly, rather than through mCodeSegment,
 	// which takes one load off the chain that every call waits on before it can read the callee.
