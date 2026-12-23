@@ -222,7 +222,27 @@
   </Type>
 
   <Type Name="Bond::DataEntry">
-    <DisplayString>{mName}</DisplayString>
+    <DisplayString Condition="mType == 13">{mName}: {(Bond::SignatureType)mType,en}&lt;{mSize}&gt;</DisplayString>
+    <DisplayString>{mName}: {(Bond::SignatureType)mType,en}</DisplayString>
+    <Expand>
+      <Item Name="name">mName</Item>
+      <Item Name="type">(Bond::SignatureType)mType</Item>
+      <Item Name="size">mSize</Item>
+      <Item Name="address">mData</Item>
+      <Item Name="value" Condition="mType == 1">*(bool *)mData</Item>
+      <Item Name="value" Condition="mType == 2">*(signed char *)mData</Item>
+      <Item Name="value" Condition="mType == 3">*(unsigned char *)mData</Item>
+      <Item Name="value" Condition="mType == 4">*(short *)mData</Item>
+      <Item Name="value" Condition="mType == 5">*(unsigned short *)mData</Item>
+      <Item Name="value" Condition="mType == 6">*(int *)mData</Item>
+      <Item Name="value" Condition="mType == 7">*(unsigned int *)mData</Item>
+      <Item Name="value" Condition="mType == 8">*(long long *)mData</Item>
+      <Item Name="value" Condition="mType == 9">*(unsigned long long *)mData</Item>
+      <Item Name="value" Condition="mType == 10">*(float *)mData</Item>
+      <Item Name="value" Condition="mType == 11">*(double *)mData</Item>
+      <Item Name="value" Condition="mType == 12">*(void **)mData</Item>
+      <Item Name="value" Condition="mType == 13">(unsigned char *)mData,[mSize]</Item>
+    </Expand>
   </Type>
 
   <!-- Operand stack slots and constants hold values of any type, so show the common views. -->

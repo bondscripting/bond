@@ -1,4 +1,7 @@
+#include "bond/io/memoryoutputstream.h"
 #include "bond/stl/algorithm.h"
+#include "bond/systems/error.h"
+#include "bond/systems/exception.h"
 #include "bond/vm/codesegment.h"
 #include "bond/vm/vm.h"
 
@@ -91,6 +94,42 @@ void CodeSegment::CallStaticInitializers(VM &vm) const
 	{
 		vm.CallVoidFunction(mStaticInitializerTable[i]);
 	}
+}
+
+
+const DataEntry &CodeSegment::GetExistingDataEntry(const QualifiedName &qualifiedName) const
+{
+	const DataEntry *dataEntry = FindDataEntry(qualifiedName);
+	if (dataEntry == nullptr)
+	{
+		char buffer[Exception::MESSAGE_BUFFER_LENGTH];
+		MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
+		qualifiedName.PrintTo(stream);
+		BOND_ERROR_FORMAT(Exception::UNRESOLVED_SYMBOL, "Failed to look up data '%s'.", buffer);
+	}
+	return *dataEntry;
+}
+
+
+const DataEntry &CodeSegment::GetExistingDataEntry(const char *qualifiedName) const
+{
+	const DataEntry *dataEntry = FindDataEntry(qualifiedName);
+	BOND_CHECK_FORMAT(dataEntry != nullptr, Exception::UNRESOLVED_SYMBOL, "Failed to look up data '%s'.", qualifiedName);
+	return *dataEntry;
+}
+
+
+void CodeSegment::ThrowDataTypeMismatch(const DataEntry &dataEntry)
+{
+	char nameBuffer[Exception::MESSAGE_BUFFER_LENGTH];
+	MemoryOutputStream stream(nameBuffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
+	dataEntry.mName.PrintTo(stream);
+	char typeBuffer[64];
+	BOND_ERROR_FORMAT(
+		Exception::API_MISUSE,
+		"Attempt to access data '%s' using wrong type. Expected '%s'.",
+		nameBuffer,
+		ExpandApiTypeMnemonic(typeBuffer, sizeof(typeBuffer), SignatureType(dataEntry.mType), dataEntry.mSize));
 }
 
 }

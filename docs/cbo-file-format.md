@@ -87,7 +87,7 @@ size = value >> 4
 | 3 | `uchar` | | 10 | `float` |
 | 4 | `short` | | 11 | `double` |
 | 5 | `ushort` | | 12 | pointer |
-| 6 | `int` | | 13 | aggregate (struct passed by value) |
+| 6 | `int` | | 13 | aggregate (struct passed by value, or struct or array global) |
 
 The values follow the order of `BOND_SIGNATURE_TYPE_LIST` in
 [`include/bond/types/types.h`](../include/bond/types/types.h). Values 14 and 15 are invalid.

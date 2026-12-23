@@ -1613,6 +1613,90 @@ DEFINE_VM_TEST(Initializers, "scripts/vm_Initializers.bond")
 }
 
 
+namespace
+{
+
+struct GlobalPoint
+{
+	int32_t x;
+	int32_t y;
+};
+
+
+enum GlobalColor: int32_t
+{
+	GLOBAL_RED,
+	GLOBAL_GREEN,
+	GLOBAL_BLUE
+};
+
+
+// Checks the type of a global, and its value as read by every overload of GetData.
+template <typename T>
+void ValidateGlobal(const Bond::CodeSegment &codeSegment, const char *name, Bond::SignatureType type, T expected)
+{
+	const Bond::DataEntry *entry = codeSegment.FindDataEntry(name);
+	ASSERT_FORMAT(entry != nullptr, "Global '%s' not found.", name);
+	ASSERT_FORMAT(entry->mType == uint32_t(type), "Global '%s' has type %d, expected %d.", name, int(entry->mType), int(type));
+	ASSERT_FORMAT(entry->mSize == sizeof(T), "Global '%s' has size %d, expected %d.", name, int(entry->mSize), int(sizeof(T)));
+	ASSERT_FORMAT(codeSegment.GetData<T>(name) == expected, "Global '%s' has the wrong value.", name);
+	ASSERT_FORMAT(&codeSegment.GetData<T>(entry->mName) == entry->mData, "Global '%s' has the wrong address by qualified name.", name);
+	ASSERT_FORMAT(&codeSegment.GetData<T>(*entry) == entry->mData, "Global '%s' has the wrong address by entry.", name);
+}
+
+}
+
+
+DEFINE_VM_TEST(GlobalData, "scripts/vm_GlobalData.bond")
+{
+	using namespace Bond;
+
+	const CodeSegment &codeSegment = vm.GetCodeSegment();
+
+	ValidateGlobal(codeSegment, "BOOL_VALUE", SIG_BOOL, true);
+	ValidateGlobal(codeSegment, "CHAR_VALUE", SIG_CHAR, int8_t(-12));
+	ValidateGlobal(codeSegment, "UCHAR_VALUE", SIG_UCHAR, uint8_t(212));
+	ValidateGlobal(codeSegment, "SHORT_VALUE", SIG_SHORT, int16_t(-1234));
+	ValidateGlobal(codeSegment, "USHORT_VALUE", SIG_USHORT, uint16_t(54321));
+	ValidateGlobal(codeSegment, "INT_VALUE", SIG_INT, int32_t(-123456));
+	ValidateGlobal(codeSegment, "UINT_VALUE", SIG_UINT, uint32_t(3456789012u));
+	ValidateGlobal(codeSegment, "LONG_VALUE", SIG_LONG, int64_t(-12345678901));
+	ValidateGlobal(codeSegment, "ULONG_VALUE", SIG_ULONG, uint64_t(12345678901u));
+	ValidateGlobal(codeSegment, "FLOAT_VALUE", SIG_FLOAT, 1.5f);
+	ValidateGlobal(codeSegment, "DOUBLE_VALUE", SIG_DOUBLE, -2.25);
+	ValidateGlobal(codeSegment, "ENUM_VALUE", SIG_INT, GLOBAL_BLUE);
+	ValidateGlobal(codeSegment, "COMPUTED_VALUE", SIG_INT, int32_t(144));
+	ValidateGlobal(codeSegment, "Outer.Inner.NESTED_VALUE", SIG_INT, int32_t(77));
+
+	const GlobalPoint &point = codeSegment.GetData<GlobalPoint>("POINT_VALUE");
+	ASSERT_MESSAGE((point.x == 3) && (point.y == 4), "POINT_VALUE has the wrong value.");
+	ValidateGlobal(codeSegment, "POINTER_VALUE", SIG_POINTER, &point);
+	ASSERT_MESSAGE(strcmp(codeSegment.GetData<const char *>("STRING_VALUE"), "global string") == 0, "STRING_VALUE has the wrong value.");
+
+	const int32_t (&values)[4] = codeSegment.GetData<int32_t[4]>("ARRAY_VALUE");
+	ASSERT_MESSAGE((values[0] == 10) && (values[1] == 20) && (values[2] == 30) && (values[3] == 40), "ARRAY_VALUE has the wrong value.");
+
+	// Integers match regardless of signedness.
+	ASSERT_MESSAGE(codeSegment.GetData<uint32_t>("INT_VALUE") == uint32_t(-123456), "INT_VALUE has the wrong unsigned value.");
+
+	const char *const missingElements[] = {"Outer", "MISSING", nullptr};
+	const QualifiedName missingName(missingElements);
+	ASSERT_BOND_EXCEPTION(Exception::UNRESOLVED_SYMBOL, "Failed to look up data 'Outer.MISSING'.", codeSegment.GetData<int32_t>("Outer.MISSING"));
+	ASSERT_BOND_EXCEPTION(Exception::UNRESOLVED_SYMBOL, "Failed to look up data 'Outer.MISSING'.", codeSegment.GetData<int32_t>(missingName));
+
+#if BOND_RUNTIME_CHECKS_ENABLED
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'INT_VALUE' using wrong type. Expected 'int32_t'.", codeSegment.GetData<int64_t>("INT_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'INT_VALUE' using wrong type.", codeSegment.GetData<float>("INT_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'FLOAT_VALUE' using wrong type.", codeSegment.GetData<int32_t>("FLOAT_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'LONG_VALUE' using wrong type.", codeSegment.GetData<const void *>("LONG_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'POINTER_VALUE' using wrong type.", codeSegment.GetData<uintptr_t>("POINTER_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'ARRAY_VALUE' using wrong type. Expected 'aggr<16>'.", codeSegment.GetData<GlobalPoint>("ARRAY_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'ARRAY_VALUE' using wrong type.", codeSegment.GetData<int32_t[3]>("ARRAY_VALUE"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to access data 'Outer.Inner.NESTED_VALUE' using wrong type.", codeSegment.GetData<int32_t[1]>("Outer.Inner.NESTED_VALUE"));
+#endif
+}
+
+
 DEFINE_VM_TEST(Enums, "scripts/vm_Enums.bond")
 {
 	using namespace Bond;
@@ -3072,6 +3156,7 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(Structs)                            \
   TEST_ITEM(BlockCopies)                        \
   TEST_ITEM(Initializers)                       \
+  TEST_ITEM(GlobalData)                         \
   TEST_ITEM(Enums)                              \
   TEST_ITEM(ArithmeticConversions)              \
   TEST_ITEM(RuntimeErrors)                      \

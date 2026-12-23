@@ -358,6 +358,7 @@ DEFINE_TEST(VmScripts)
 		"scripts/vm_FunctionCalls.bond",
 		"scripts/vm_FusedBranches.bond",
 		"scripts/vm_FusedLoads.bond",
+		"scripts/vm_GlobalData.bond",
 		"scripts/vm_IncrementThroughPointer.bond",
 		"scripts/vm_Initializers.bond",
 		"scripts/vm_InitOrderFirst.bond",

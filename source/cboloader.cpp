@@ -625,6 +625,8 @@ void CboLoaderCore::LoadDataBlob(size_t blobEnd)
 	uint32_t size;
 	SignatureType type;
 	DecodeSizeAndType(sizeAndType, size, type);
+	dataEntry->mSize = size;
+	dataEntry->mType = type;
 
 	const Value32 payload = ReadValue32();
 

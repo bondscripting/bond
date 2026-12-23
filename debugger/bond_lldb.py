@@ -149,7 +149,7 @@ def qualified_name_string(name):
 
 
 def signature_type_string(sig):
-	"""Formats a ReturnSignature or ParamSignature type, e.g. "int" or "aggregate<16>"."""
+	"""Formats a ReturnSignature, ParamSignature or DataEntry type, e.g. "int" or "aggregate<16>"."""
 	sig_type = _unsigned(sig, "mType")
 	name = SIG_NAMES[sig_type] if sig_type < len(SIG_NAMES) else "?%d" % sig_type
 	if sig_type == SIG_AGGREGATE:
@@ -278,7 +278,8 @@ def code_segment_summary(valobj, internal_dict):
 
 
 def data_entry_summary(valobj, internal_dict):
-	return qualified_name_string(_member(_raw(valobj), "mName"))
+	entry = _raw(valobj)
+	return "%s: %s" % (qualified_name_string(_member(entry, "mName")), signature_type_string(entry))
 
 
 def value32_summary(valobj, internal_dict):
@@ -299,6 +300,21 @@ def value64_summary(valobj, internal_dict):
 
 
 # Synthetic children.
+
+def typed_value(parent, name, address, sig):
+	"""Creates a child named name with the value at address, typed according to a ParamSignature or
+	DataEntry."""
+	sig_type = _unsigned(sig, "mType")
+	if sig_type == SIG_AGGREGATE:
+		size = max(_unsigned(sig, "mSize"), 1)
+		byte_type = _basic_type(parent, lldb.eBasicTypeUnsignedChar)
+		return _array_at(parent, name, address, byte_type, size)
+	if sig_type == SIG_POINTER:
+		return _at(parent, name, address, _void_pointer_type(parent))
+	if 0 < sig_type < len(SIG_BASIC_TYPES):
+		return _at(parent, name, address, _basic_type(parent, SIG_BASIC_TYPES[sig_type]))
+	return _at(parent, name, address, _basic_type(parent, lldb.eBasicTypeUnsignedChar))
+
 
 class ChildListProvider:
 	"""Base class for synthetic children that are computed in update() as a list of SBValues."""
@@ -434,18 +450,8 @@ class StackFrameProvider(ChildListProvider):
 	@staticmethod
 	def arg_value(frame, fp, index, sig):
 		"""Returns the value of an argument, typed according to its ParamSignature."""
-		sig_type = _unsigned(sig, "mType")
 		name = "args[%d] %s" % (index, signature_type_string(sig))
-		address = fp + _signed(sig, "mFramePointerOffset")
-		if sig_type == SIG_AGGREGATE:
-			size = max(_unsigned(sig, "mSize"), 1)
-			byte_type = _basic_type(frame, lldb.eBasicTypeUnsignedChar)
-			return _array_at(frame, name, address, byte_type, size)
-		if sig_type == SIG_POINTER:
-			return _at(frame, name, address, _void_pointer_type(frame))
-		if 0 < sig_type < len(SIG_BASIC_TYPES):
-			return _at(frame, name, address, _basic_type(frame, SIG_BASIC_TYPES[sig_type]))
-		return _at(frame, name, address, _basic_type(frame, lldb.eBasicTypeUnsignedChar))
+		return typed_value(frame, name, fp + _signed(sig, "mFramePointerOffset"), sig)
 
 
 class InvocationProvider(ChildListProvider):
@@ -522,6 +528,19 @@ class CodeSegmentProvider(ChildListProvider):
 		return children
 
 
+class DataEntryProvider(ChildListProvider):
+	def compute_children(self, entry):
+		data = _member(entry, "mData")
+		children = [
+			_renamed(entry, "name", _member(entry, "mName")),
+			_renamed(entry, "address", data),
+		]
+		address = data.GetValueAsUnsigned(0)
+		if address != 0:
+			children.append(typed_value(entry, "value", address, entry))
+		return children
+
+
 # Registration.
 
 SUMMARIES = (
@@ -555,6 +574,7 @@ SYNTHETICS = (
 	("AutoStackProvider", "^Bond::AutoStack<.+>$", True),
 	("VMProvider", "Bond::VM", False),
 	("CodeSegmentProvider", "Bond::CodeSegment", False),
+	("DataEntryProvider", "Bond::DataEntry", False),
 )
 
 

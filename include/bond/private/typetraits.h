@@ -9,6 +9,7 @@ namespace Bond
 using std::enable_if;
 using std::has_virtual_destructor;
 using std::is_arithmetic;
+using std::is_array_v;
 using std::is_class_v;
 using std::is_enum_v;
 using std::is_integral;

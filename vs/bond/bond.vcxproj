@@ -75,6 +75,7 @@
     <ClInclude Include="..\..\include\bond\private\types.h" />
     <ClInclude Include="..\..\include\bond\private\utility.h" />
     <ClInclude Include="..\..\include\bond\private\vector.h" />
+    <ClInclude Include="..\..\include\bond\private\codesegment.h" />
     <ClInclude Include="..\..\include\bond\private\vm.h" />
     <ClInclude Include="..\..\include\bond\stl\algorithm.h" />
     <ClInclude Include="..\..\include\bond\stl\autostack.h" />

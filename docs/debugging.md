@@ -70,7 +70,7 @@ top of the call stack. Both members are private and are meant for debuggers.
   `Documents\Visual Studio <version>\Visualizers`.
 
 The visualizers read private members, so they must be updated whenever the layouts of `VM`,
-`StackFrame`, `Function`, `CodeSegment`, `AutoStack` or `QualifiedName` change.
+`StackFrame`, `Function`, `CodeSegment`, `DataEntry`, `AutoStack` or `QualifiedName` change.
 
 ### What is shown
 
@@ -93,6 +93,8 @@ The visualizers read private members, so they must be updated whenever the layou
 - `Bond::Invocation`: the `StackFrame` it pushes, plus the index of the next argument.
 - `Bond::Function`: the name, signature, sizes, native function pointer and user data, or bytecode.
 - `Bond::CodeSegment`: the function, static initializer and data tables.
+- `Bond::DataEntry`: a global, summarized by its name and type. It expands to its address and its
+  value. Structs and arrays are shown as bytes.
 - `Bond::QualifiedName`: the dotted name, e.g. `Bond.SinD`. Static initializers have an empty
   name, shown as `<static initializer>`.
 - `Bond::Value32` and `Bond::Value64`: the common views of a constant or stack slot.
@@ -164,8 +166,8 @@ For example, when stopped in a native function called from Bond, such as `Bond::
 ```
 
 Like the visualizers, the pretty-printers read private members, so they must be updated whenever
-the layouts of `VM`, `StackFrame`, `Function`, `CodeSegment`, `AutoStack` or `QualifiedName`
-change.
+the layouts of `VM`, `StackFrame`, `Function`, `CodeSegment`, `DataEntry`, `AutoStack` or
+`QualifiedName` change.
 
 ## Stopping from a script: `debug.bond`
 

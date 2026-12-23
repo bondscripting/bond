@@ -1,6 +1,7 @@
 // Cross-module checks. They pass for static and shared builds of the runtime library; the
 // shared-only checks are compiled in when BOND_SHARED is defined.
 
+#include "framework/asserts.h"
 #include "framework/testframework.h"
 #include "bond/api/libdebug.h"
 #include "bond/api/libinclude.h"
@@ -54,6 +55,8 @@ const char TEST_SOURCE[] =
 	"	int ExeNativeAdd(int a, int b);\n"
 	"	int ExeNativeThrow(int x);\n"
 	"}\n"
+	"\n"
+	"const int GLOBAL_VALUE = 1234;\n"
 	"\n"
 	"int AddViaNative(int a, int b)\n"
 	"{\n"
@@ -376,6 +379,13 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 		result = CompileAndRun(allocator, [&sum](Bond::VM &vm)
 		{
 			vm.CallFunction("AddViaNative", &sum, int32_t(20), int32_t(22));
+
+			const Bond::CodeSegment &codeSegment = vm.GetCodeSegment();
+			ASSERT_MESSAGE(codeSegment.GetData<int32_t>("GLOBAL_VALUE") == 1234, "GLOBAL_VALUE has the wrong value.");
+			ASSERT_BOND_EXCEPTION(Bond::Exception::UNRESOLVED_SYMBOL, "Failed to look up data 'MISSING'.", codeSegment.GetData<int32_t>("MISSING"));
+#if BOND_RUNTIME_CHECKS_ENABLED
+			ASSERT_BOND_EXCEPTION(Bond::Exception::API_MISUSE, "Attempt to access data 'GLOBAL_VALUE' using wrong type.", codeSegment.GetData<double>("GLOBAL_VALUE"));
+#endif
 		});
 	}
 	catch (...)

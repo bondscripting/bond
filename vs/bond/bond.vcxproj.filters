@@ -384,6 +384,9 @@
     <ClInclude Include="..\..\include\bond\private\stringview.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\private\codesegment.h">
+      <Filter>Header Files\include\bond\private</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\private\vm.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>

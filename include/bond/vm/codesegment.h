@@ -199,8 +199,16 @@ struct DataEntry
 	/// \brief The fully qualified name of the global variable.
 	QualifiedName mName;
 
-	/// \brief Pointer to the storage of the global variable.
+	/// \brief Pointer to the storage of the global variable. CodeSegment::GetData() reads it with a
+	/// check of its type.
 	void *mData;
+
+	/// \brief Size of the global variable in bytes.
+	uint32_t mSize:28;
+
+	/// \brief The SignatureType of the global variable, which is SIG_AGGREGATE for structs and
+	/// arrays.
+	uint32_t mType:4;
 };
 
 
@@ -316,6 +324,38 @@ public:
 	/// \returns Data table size.
 	size_t GetDataEntryCount() const { return mDataCount; }
 
+	/// \brief Returns a reference to the value of a global variable.
+	///
+	/// A Bond::Exception is thrown if there is no such global. When BOND_RUNTIME_CHECKS_ENABLED is
+	/// non-zero, one is also thrown if DataType does not match the type of the global. Integer
+	/// types match any Bond integer type of the same size, regardless of signedness, and enums
+	/// match as their underlying type. Pointers match any pointer. Structs and arrays, e.g.
+	/// `GetData<int32_t[4]>("VALUES")`, match any struct or array of the same size, since the types
+	/// of members and elements are not known.
+	///
+	/// The reference is valid for the lifetime of the CodeSegment. Only globals of a primitive type
+	/// or enum with a constant initializer have their value as soon as the code segment is loaded.
+	/// All others are zero until CallStaticInitializers() has been called.
+	/// \tparam DataType The native type of the global.
+	/// \param qualifiedName Fully qualified name of the global.
+	template <typename DataType>
+	const DataType &GetData(const QualifiedName &qualifiedName) const;
+
+	/// \brief Returns a reference to the value of a global variable, with the same checks as the
+	/// overload that takes a QualifiedName.
+	/// \tparam DataType The native type of the global.
+	/// \param qualifiedName Fully qualified name of the global with its elements separated by the
+	///        '.' character.
+	template <typename DataType>
+	const DataType &GetData(const char *qualifiedName) const;
+
+	/// \brief Returns a reference to the value of a global variable that has already been looked
+	/// up, with the same check of its type as the overload that takes a QualifiedName.
+	/// \tparam DataType The native type of the global.
+	/// \param dataEntry The data entry of the global. It must belong to this CodeSegment.
+	template <typename DataType>
+	const DataType &GetData(const DataEntry &dataEntry) const;
+
 	/// \brief Calls all static initializer functions in this code segment.
 	///
 	/// Each CBO contributes at most one static initializer. They are called in the order the CBOs
@@ -325,6 +365,10 @@ public:
 	void CallStaticInitializers(VM &vm) const;
 
 private:
+	const DataEntry &GetExistingDataEntry(const QualifiedName &qualifiedName) const;
+	const DataEntry &GetExistingDataEntry(const char *qualifiedName) const;
+	[[noreturn]] static void ThrowDataTypeMismatch(const DataEntry &dataEntry);
+
 	const Function *mFunctionTable;
 	size_t mFunctionCount;
 	const Function *mStaticInitializerTable;
@@ -336,6 +380,8 @@ private:
 /// @}
 
 }
+
+#include "bond/private/codesegment.h"
 
 BOND_EXPORT_WARNINGS_POP()
 

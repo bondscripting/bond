@@ -73,7 +73,7 @@ def qualified_name_string(name):
 
 
 def signature_type_string(sig):
-	"""Formats a ReturnSignature or ParamSignature type, e.g. "int" or "aggregate<16>"."""
+	"""Formats a ReturnSignature, ParamSignature or DataEntry type, e.g. "int" or "aggregate<16>"."""
 	sig_type = int(sig["mType"])
 	name = SIG_NAMES[sig_type] if sig_type < len(SIG_NAMES) else "?%d" % sig_type
 	if sig_type == SIG_AGGREGATE:
@@ -122,8 +122,12 @@ def stack_frame_string(frame):
 
 def arg_value(frame_pointer, sig):
 	"""Returns the value of an argument, typed according to its ParamSignature."""
+	return typed_value(frame_pointer + int(sig["mFramePointerOffset"]), sig)
+
+
+def typed_value(address, sig):
+	"""Returns the value at an address, typed according to a ParamSignature or DataEntry."""
 	sig_type = int(sig["mType"])
-	address = frame_pointer + int(sig["mFramePointerOffset"])
 	if sig_type == SIG_AGGREGATE:
 		size = int(sig["mSize"])
 		if size == 0:
@@ -386,11 +390,13 @@ class DataEntryPrinter:
 		self.val = val
 
 	def to_string(self):
-		return qualified_name_string(self.val["mName"])
+		return "%s: %s" % (qualified_name_string(self.val["mName"]), signature_type_string(self.val))
 
 	def children(self):
 		yield "name", self.val["mName"]
-		yield "data", self.val["mData"]
+		yield "address", self.val["mData"]
+		if not _is_null(self.val["mData"]):
+			yield "value", typed_value(self.val["mData"], self.val)
 
 
 class Value32Printer:

@@ -66,11 +66,11 @@ enum PointerSize
   BOND_SIGNATURE_TYPE_ITEM(AGGREGATE, "aggr<%" BOND_PRIu32 ">", "aggr<%" BOND_PRIu32 ">") \
 
 
-/// \brief Enumeration of the types of function parameters and return values in CBO files.
+/// \brief Enumeration of the types of function parameters, return values and globals in CBO files.
 ///
 /// Its values are SIG_VOID, SIG_BOOL, SIG_CHAR, SIG_UCHAR, SIG_SHORT, SIG_USHORT, SIG_INT,
 /// SIG_UINT, SIG_LONG, SIG_ULONG, SIG_FLOAT, SIG_DOUBLE, SIG_POINTER and SIG_AGGREGATE, the last of
-/// which describes structs passed by value.
+/// which describes structs passed by value, and globals that are structs or arrays.
 enum SignatureType
 {
 #define BOND_SIGNATURE_TYPE_ITEM(type, bondType, apiType) SIG_ ## type,

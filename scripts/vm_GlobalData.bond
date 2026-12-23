@@ -1,0 +1,43 @@
+enum Color
+{
+	RED,
+	GREEN,
+	BLUE
+};
+
+struct Point
+{
+	int x;
+	int y;
+};
+
+int Square(int x)
+{
+	return x * x;
+}
+
+const bool BOOL_VALUE = true;
+const char CHAR_VALUE = -12;
+const uchar UCHAR_VALUE = 212;
+const short SHORT_VALUE = -1234;
+const ushort USHORT_VALUE = 54321;
+const int INT_VALUE = -123456;
+const uint UINT_VALUE = 3456789012u;
+const long LONG_VALUE = -12345678901L;
+const ulong ULONG_VALUE = 12345678901UL;
+const float FLOAT_VALUE = 1.5f;
+const double DOUBLE_VALUE = -2.25;
+const Color ENUM_VALUE = BLUE;
+const Point POINT_VALUE = {3, 4};
+const int[4] ARRAY_VALUE = {10, 20, 30, 40};
+const Point *const POINTER_VALUE = &POINT_VALUE;
+const char *const STRING_VALUE = "global string";
+const int COMPUTED_VALUE = Square(12);
+
+namespace Outer
+{
+	namespace Inner
+	{
+		const int NESTED_VALUE = 77;
+	}
+}
