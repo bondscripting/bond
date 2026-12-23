@@ -181,23 +181,23 @@ struct InputStream
 	InputStream *ClearFlags();
 
 	/// \brief Returns the stream's current position measured in bytes.
-	int GetPosition() const;
+	long GetPosition() const;
 
 	/// \brief Returns the position of the stream's end measured in bytes.
-	int GetEndPosition() const;
+	long GetEndPosition() const;
 
 	/// \brief Sets the stream's position relative to its beginning measured in bytes.
 	/// \param offset The number of bytes from the beginning to which the stream is repositioned.
-	void SetPosition(int offset);
+	void SetPosition(long offset);
 
 	/// \brief Sets the stream's position relative to its end measured in bytes.
 	/// \param offset The offset in bytes from the end to which the stream is repositioned. The new
 	/// position is the end position plus offset, so offset is normally zero or negative.
-	void SetPositionFromEnd(int offset);
+	void SetPositionFromEnd(long offset);
 
 	/// \brief Moves the stream by the specified number of bytes relative to its current position.
 	/// \param offset The number of bytes by which the stream is repositioned.
-	void AddOffset(int offset);
+	void AddOffset(long offset);
 
 	/// \brief Returns whether the end of the stream has been reached.
 	bool IsEof() const;
@@ -394,23 +394,23 @@ struct OutputStream
 	OutputStream *SetWidth(int width);
 
 	/// \brief Returns the stream's current position measured in bytes.
-	int GetPosition() const;
+	long GetPosition() const;
 
 	/// \brief Returns the position of the stream's end measured in bytes.
-	int GetEndPosition() const;
+	long GetEndPosition() const;
 
 	/// \brief Sets the stream's position relative to its beginning measured in bytes.
 	/// \param offset The number of bytes from the beginning to which the stream is repositioned.
-	void SetPosition(int offset);
+	void SetPosition(long offset);
 
 	/// \brief Sets the stream's position relative to its end measured in bytes.
 	/// \param offset The offset in bytes from the end to which the stream is repositioned. The new
 	/// position is the end position plus offset, so offset is normally zero or negative.
-	void SetPositionFromEnd(int offset);
+	void SetPositionFromEnd(long offset);
 
 	/// \brief Moves the stream by the specified number of bytes relative to its current position.
 	/// \param offset The number of bytes by which the stream is repositioned.
-	void AddOffset(int offset);
+	void AddOffset(long offset);
 
 	/// \brief Returns whether the end of the stream has been reached.
 	bool IsEof() const;

@@ -308,6 +308,42 @@ DEFINE_TEST(StdioUtf8FileName)
 }
 
 
+static_assert(sizeof(Bond::Stream::pos_t) == 8, "Stream positions must be 64-bit on every platform.");
+static_assert(sizeof(Bond::Stream::off_t) == 8, "Stream offsets must be 64-bit on every platform.");
+
+
+// Seeks beyond the range of 32 bits. Nothing is written there, so the file does not grow.
+void AssertLargePositions(Bond::Stream &stream, Bond::Stream::pos_t expectedEnd)
+{
+	const Bond::Stream::pos_t LARGE_POSITION = 5000000000;
+	stream.SetPosition(LARGE_POSITION);
+	ASSERT_FORMAT(stream.GetPosition() == LARGE_POSITION, "Unexpected position after SetPosition: %" BOND_PRId64 ".", stream.GetPosition());
+	stream.AddOffset(-1);
+	ASSERT_FORMAT(stream.GetPosition() == (LARGE_POSITION - 1), "Unexpected position after AddOffset: %" BOND_PRId64 ".", stream.GetPosition());
+	ASSERT_FORMAT(stream.GetEndPosition() == expectedEnd, "Unexpected end position: %" BOND_PRId64 ".", stream.GetEndPosition());
+	ASSERT_FORMAT(stream.GetPosition() == (LARGE_POSITION - 1), "GetEndPosition changed the position to %" BOND_PRId64 ".", stream.GetPosition());
+	stream.SetPositionFromEnd(LARGE_POSITION);
+	ASSERT_FORMAT(stream.GetPosition() == (expectedEnd + LARGE_POSITION), "Unexpected position after SetPositionFromEnd: %" BOND_PRId64 ".", stream.GetPosition());
+}
+
+
+DEFINE_TEST(StdioLargePositions)
+{
+	Utf8TempFileGuard tempFileGuard;
+
+	{
+		Bond::StdioOutputStream outputStream(UTF8_TEMP_FILE_NAME);
+		outputStream.Print("abc");
+		AssertLargePositions(outputStream, 3);
+	}
+
+	{
+		Bond::StdioInputStream inputStream(UTF8_TEMP_FILE_NAME);
+		AssertLargePositions(inputStream, 3);
+	}
+}
+
+
 DEFINE_TEST(StdioStreamFactoryLongPath)
 {
 	Bond::DefaultAllocator allocator;
@@ -329,18 +365,27 @@ DEFINE_TEST(MemoryStreams)
 	const char INPUT[] = "abcdefg";
 	Bond::MemoryInputStream inputStream(INPUT, Bond::Stream::pos_t(sizeof(INPUT) - 1));
 	inputStream.SetPositionFromEnd(-2);
-	ASSERT_FORMAT(inputStream.GetPosition() == 5, "Expected input position 5, but was %ld.", long(inputStream.GetPosition()));
+	ASSERT_FORMAT(inputStream.GetPosition() == 5, "Expected input position 5, but was %" BOND_PRId64 ".", inputStream.GetPosition());
 	ASSERT_MESSAGE(inputStream.Read() == 'f', "Expected to read 'f' two bytes before the end.");
 	inputStream.SetPositionFromEnd(1);
-	ASSERT_FORMAT(inputStream.GetPosition() == 7, "Expected input position to clamp to 7, but was %ld.", long(inputStream.GetPosition()));
+	ASSERT_FORMAT(inputStream.GetPosition() == 7, "Expected input position to clamp to 7, but was %" BOND_PRId64 ".", inputStream.GetPosition());
 
 	// Formatted output advances the end position, as unformatted output does.
 	char buffer[16];
 	Bond::MemoryOutputStream outputStream(buffer, Bond::Stream::pos_t(sizeof(buffer)));
 	outputStream.Print("abc");
-	ASSERT_FORMAT(outputStream.GetEndPosition() == 3, "Expected end position 3 after Print, but was %ld.", long(outputStream.GetEndPosition()));
+	ASSERT_FORMAT(outputStream.GetEndPosition() == 3, "Expected end position 3 after Print, but was %" BOND_PRId64 ".", outputStream.GetEndPosition());
 	outputStream.SetPositionFromEnd(-1);
-	ASSERT_FORMAT(outputStream.GetPosition() == 2, "Expected output position 2, but was %ld.", long(outputStream.GetPosition()));
+	ASSERT_FORMAT(outputStream.GetPosition() == 2, "Expected output position 2, but was %" BOND_PRId64 ".", outputStream.GetPosition());
+
+	// Positions beyond the range of 32 bits are clamped rather than wrapped.
+	const Bond::Stream::pos_t LARGE_POSITION = (Bond::Stream::pos_t(1) << 32) + 1;
+	inputStream.SetPosition(LARGE_POSITION);
+	ASSERT_FORMAT(inputStream.GetPosition() == 7, "Expected input position to clamp to 7, but was %" BOND_PRId64 ".", inputStream.GetPosition());
+	inputStream.AddOffset(-LARGE_POSITION);
+	ASSERT_FORMAT(inputStream.GetPosition() == 0, "Expected input position to clamp to 0, but was %" BOND_PRId64 ".", inputStream.GetPosition());
+	outputStream.SetPosition(LARGE_POSITION);
+	ASSERT_FORMAT(outputStream.GetPosition() == 16, "Expected output position to clamp to 16, but was %" BOND_PRId64 ".", outputStream.GetPosition());
 }
 
 
@@ -425,6 +470,7 @@ DEFINE_TEST(AllocationFailures)
   TEST_ITEM(GetPathDirectory)                   \
   TEST_ITEM(IsExactlyRepresentable)             \
   TEST_ITEM(StdioUtf8FileName)                  \
+  TEST_ITEM(StdioLargePositions)                \
   TEST_ITEM(StdioStreamFactoryLongPath)         \
   TEST_ITEM(MemoryStreams)                      \
   TEST_ITEM(MathAndConstants)                   \

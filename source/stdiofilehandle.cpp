@@ -1,3 +1,4 @@
+#include "private/stdioseek.h" // Must come first.
 #include "bond/io/stdiofilehandle.h"
 
 #if defined(_WIN32)

@@ -10,7 +10,7 @@ const char *LoadFile(Bond::Collector *collector, const char *fileName, int *leng
 	Bond::InputStream *stream = Bond::CreateInputStreamCollected(fileName);
 	if (stream != null)
 	{
-		const int len = stream->GetEndPosition();
+		const int len = cast<int>(stream->GetEndPosition());
 		if (len > 0)
 		{
 			buffer = Bond::AllocateWithCollector(collector, cast<ulong>(len + 1));

@@ -175,6 +175,29 @@ int ReadFile(const char *fileName)
 	return result;
 }
 
+// Positions are 64-bit. Seeking past the end of an input stream does not change the file.
+int LargePositions(const char *fileName)
+{
+	Bond::InputStream *stream = Bond::CreateInputStream(fileName);
+	if (stream == null) return 1;
+
+	int result = 0;
+	const long end = stream->GetEndPosition();
+	stream->SetPosition(5000000000l);
+	if (stream->GetPosition() != 5000000000l) result = 2;
+	stream->AddOffset(-1);
+	if (stream->GetPosition() != 4999999999l) result = 3;
+	if (stream->GetEndPosition() != end) result = 4;
+	if (stream->GetPosition() != 4999999999l) result = 5;
+	stream->AddOffset(-4999999999l);
+	if (stream->GetPosition() != 0) result = 6;
+	stream->SetPositionFromEnd(5000000000l);
+	if (stream->GetPosition() != (end + 5000000000l)) result = 7;
+
+	Bond::FreeInputStream(stream);
+	return result;
+}
+
 int AppendToFile(const char *fileName)
 {
 	Bond::OutputStream *stream = Bond::CreateOutputStream(fileName, true);

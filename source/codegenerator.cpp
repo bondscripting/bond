@@ -5597,7 +5597,7 @@ uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
 		}
 
 		// Cache the blob start position and skip 4 bytes for the blob size.
-		const int blobStartPos = mStream.GetPosition();
+		const Stream::pos_t blobStartPos = mStream.GetPosition();
 		mStream.AddOffset(sizeof(Value32));
 
 		WriteValue16(Value16(functionIndex));
@@ -5623,9 +5623,9 @@ uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
 		WriteValue32(Value32(compiledFunction.mFramePointerAlignment));
 
 		// Cache the code start position and skip 4 bytes for the code size.
-		const int codeSizePos = mStream.GetPosition();
+		const Stream::pos_t codeSizePos = mStream.GetPosition();
 		mStream.AddOffset(sizeof(Value32));
-		const int codeStartPos = mStream.GetPosition();
+		const Stream::pos_t codeStartPos = mStream.GetPosition();
 
 		const JumpList &jumpList = compiledFunction.mJumpList;
 
@@ -5696,7 +5696,7 @@ uint32_t GeneratorCore::WriteNativeMemberList(uint16_t functionIndex)
 		// Write the getter function.
 		{
 			// Cache the blob start position and skip 4 bytes for the blob size.
-			const int blobStartPos = mStream.GetPosition();
+			const Stream::pos_t blobStartPos = mStream.GetPosition();
 			mStream.AddOffset(sizeof(Value32));
 			WriteValue16(Value16(functionIndex));
 			WriteValue16(Value16(entry.mGetterNameIndex));
@@ -5726,7 +5726,7 @@ uint32_t GeneratorCore::WriteNativeMemberList(uint16_t functionIndex)
 			const Parameter parameter(&typeDescriptor, -int32_t(offset));
 
 			// Cache the blob start position and skip 4 bytes for the blob size.
-			const int blobStartPos = mStream.GetPosition();
+			const Stream::pos_t blobStartPos = mStream.GetPosition();
 			mStream.AddOffset(sizeof(Value32));
 			WriteValue16(Value16(functionIndex));
 			WriteValue16(Value16(entry.mSetterNameIndex));
@@ -5760,7 +5760,7 @@ uint32_t GeneratorCore::WriteDataList(uint16_t dataIndex)
 		const TypeDescriptor &typeDescriptor = typeAndValue->GetTypeDescriptor();
 
 		// Cache the blob start position and skip 4 bytes for the blob size.
-		const int blobStartPos = mStream.GetPosition();
+		const Stream::pos_t blobStartPos = mStream.GetPosition();
 		mStream.AddOffset(sizeof(Value32));
 
 		WriteValue16(Value16(dataIndex));

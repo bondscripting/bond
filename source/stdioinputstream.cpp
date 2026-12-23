@@ -1,3 +1,4 @@
+#include "private/stdioseek.h" // Must come first.
 #include "bond/io/stdioinputstream.h"
 #include "bond/systems/error.h"
 
@@ -27,13 +28,37 @@ void StdioInputStream::Close()
 }
 
 
+Stream::pos_t StdioInputStream::GetPosition() const
+{
+	return Private::TellStdioFile(mFile);
+}
+
+
 Stream::pos_t StdioInputStream::GetEndPosition() const
 {
-	const auto pos = ftell(mFile);
-	fseek(mFile, 0, SEEK_END);
-	const auto end = ftell(mFile);
-	fseek(mFile, pos, SEEK_SET);
-	return pos_t(end);
+	const pos_t pos = Private::TellStdioFile(mFile);
+	Private::SeekStdioFile(mFile, 0, SEEK_END);
+	const pos_t end = Private::TellStdioFile(mFile);
+	Private::SeekStdioFile(mFile, pos, SEEK_SET);
+	return end;
+}
+
+
+void StdioInputStream::SetPosition(pos_t position)
+{
+	Private::SeekStdioFile(mFile, position, SEEK_SET);
+}
+
+
+void StdioInputStream::SetPositionFromEnd(off_t offset)
+{
+	Private::SeekStdioFile(mFile, offset, SEEK_END);
+}
+
+
+void StdioInputStream::AddOffset(off_t offset)
+{
+	Private::SeekStdioFile(mFile, offset, SEEK_CUR);
 }
 
 

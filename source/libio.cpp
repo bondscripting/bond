@@ -234,7 +234,7 @@ void InputStream__ClearFlags(Bond::StackFrame &frame)
 void InputStream__GetPosition(Bond::StackFrame &frame)
 {
 	InputStreamAdaptor *stream = GetInputStream(frame);
-	int32_t pos = int32_t(stream->GetStream()->GetPosition());
+	const int64_t pos = stream->GetStream()->GetPosition();
 	frame.SetReturnValue(pos);
 }
 
@@ -242,7 +242,7 @@ void InputStream__GetPosition(Bond::StackFrame &frame)
 void InputStream__GetEndPosition(Bond::StackFrame &frame)
 {
 	InputStreamAdaptor *stream = GetInputStream(frame);
-	int32_t pos = int32_t(stream->GetStream()->GetEndPosition());
+	const int64_t pos = stream->GetStream()->GetEndPosition();
 	frame.SetReturnValue(pos);
 }
 
@@ -250,7 +250,7 @@ void InputStream__GetEndPosition(Bond::StackFrame &frame)
 void InputStream__SetPosition(Bond::StackFrame &frame)
 {
 	InputStreamAdaptor *stream = GetInputStream(frame);
-	const int32_t offset = frame.GetArg<int32_t>(1);
+	const int64_t offset = frame.GetArg<int64_t>(1);
 	stream->GetStream()->SetPosition(Stream::pos_t(offset));
 }
 
@@ -258,16 +258,16 @@ void InputStream__SetPosition(Bond::StackFrame &frame)
 void InputStream__SetPositionFromEnd(Bond::StackFrame &frame)
 {
 	InputStreamAdaptor *stream = GetInputStream(frame);
-	const int32_t offset = frame.GetArg<int32_t>(1);
-	stream->GetStream()->SetPositionFromEnd(Stream::pos_t(offset));
+	const int64_t offset = frame.GetArg<int64_t>(1);
+	stream->GetStream()->SetPositionFromEnd(Stream::off_t(offset));
 }
 
 
 void InputStream__AddOffset(Bond::StackFrame &frame)
 {
 	InputStreamAdaptor *stream = GetInputStream(frame);
-	const int32_t value = frame.GetArg<int32_t>(1);
-	stream->GetStream()->AddOffset(Stream::pos_t(value));
+	const int64_t offset = frame.GetArg<int64_t>(1);
+	stream->GetStream()->AddOffset(Stream::off_t(offset));
 }
 
 
@@ -498,7 +498,7 @@ void OutputStream__SetWidth(Bond::StackFrame &frame)
 void OutputStream__GetPosition(Bond::StackFrame &frame)
 {
 	OutputStreamAdaptor *stream = GetOutputStream(frame);
-	int32_t pos = int32_t(stream->GetStream()->GetPosition());
+	const int64_t pos = stream->GetStream()->GetPosition();
 	frame.SetReturnValue(pos);
 }
 
@@ -506,7 +506,7 @@ void OutputStream__GetPosition(Bond::StackFrame &frame)
 void OutputStream__GetEndPosition(Bond::StackFrame &frame)
 {
 	OutputStreamAdaptor *stream = GetOutputStream(frame);
-	int32_t pos = int32_t(stream->GetStream()->GetEndPosition());
+	const int64_t pos = stream->GetStream()->GetEndPosition();
 	frame.SetReturnValue(pos);
 }
 
@@ -514,7 +514,7 @@ void OutputStream__GetEndPosition(Bond::StackFrame &frame)
 void OutputStream__SetPosition(Bond::StackFrame &frame)
 {
 	OutputStreamAdaptor *stream = GetOutputStream(frame);
-	const int32_t offset = frame.GetArg<int32_t>(1);
+	const int64_t offset = frame.GetArg<int64_t>(1);
 	stream->GetStream()->SetPosition(Stream::pos_t(offset));
 }
 
@@ -522,16 +522,16 @@ void OutputStream__SetPosition(Bond::StackFrame &frame)
 void OutputStream__SetPositionFromEnd(Bond::StackFrame &frame)
 {
 	OutputStreamAdaptor *stream = GetOutputStream(frame);
-	const int32_t offset = frame.GetArg<int32_t>(1);
-	stream->GetStream()->SetPositionFromEnd(Stream::pos_t(offset));
+	const int64_t offset = frame.GetArg<int64_t>(1);
+	stream->GetStream()->SetPositionFromEnd(Stream::off_t(offset));
 }
 
 
 void OutputStream__AddOffset(Bond::StackFrame &frame)
 {
 	OutputStreamAdaptor *stream = GetOutputStream(frame);
-	const int32_t value = frame.GetArg<int32_t>(1);
-	stream->GetStream()->AddOffset(Stream::pos_t(value));
+	const int64_t offset = frame.GetArg<int64_t>(1);
+	stream->GetStream()->AddOffset(Stream::off_t(offset));
 }
 
 

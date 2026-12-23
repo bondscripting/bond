@@ -580,6 +580,7 @@ DEFINE_VM_TEST_WITH_BINDING(IOFile, "scripts/vm_LibIO.bond", &ALLOCATION_COUNT_B
 
 	VALIDATE_FUNCTION_CALL(int32_t, "WriteFile", int32_t(0), TEMP_FILE_NAME);
 	VALIDATE_FUNCTION_CALL(int32_t, "ReadFile", int32_t(0), TEMP_FILE_NAME);
+	VALIDATE_FUNCTION_CALL(int32_t, "LargePositions", int32_t(0), TEMP_FILE_NAME);
 	VALIDATE_FUNCTION_CALL(int32_t, "AppendToFile", int32_t(0), TEMP_FILE_NAME);
 	VALIDATE_FUNCTION_CALL(int32_t, "TruncateFile", int32_t(0), TEMP_FILE_NAME);
 }
@@ -632,6 +633,7 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 
 	uint32_t uintResult = 0;
 	int32_t intResult = 0;
+	int64_t longResult = 0;
 	InputStreamAdaptor *inputResult = nullptr;
 	OutputStreamAdaptor *outputResult = nullptr;
 	OutputStreamAdaptor *stdOut = &vm.GetStdOut();
@@ -662,12 +664,12 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.Get", &intResult, NULL_INPUT));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.ScanI", &intResult, NULL_INPUT));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetFlags", &intResult, NULL_INPUT));
-	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetPosition", &intResult, NULL_INPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.InputStream.GetPosition", &longResult, NULL_INPUT));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Close", NULL_OUTPUT));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.OutputStream.Flush", NULL_OUTPUT));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.PrintI", &outputResult, NULL_OUTPUT, int32_t(1)));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetFlags", &intResult, NULL_OUTPUT));
-	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetPosition", &intResult, NULL_OUTPUT));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallFunction("Bond.OutputStream.GetPosition", &longResult, NULL_OUTPUT));
 
 	// RunVMTest gives the VM stdout and stderr, but not stdin.
 	InputStreamAdaptor *stdIn = nullptr;

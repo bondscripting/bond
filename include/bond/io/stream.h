@@ -23,11 +23,13 @@ public:
 	/// \brief A special value returned by single-byte input functions to indicate end of stream.
 	static const int Eof = -1;
 
-	/// \brief A type used to represent absolute positions within a stream.
-	typedef long pos_t;
+	/// \brief A type used to represent absolute positions within a stream. It is 64-bit on every
+	/// platform.
+	typedef int64_t pos_t;
 
-	/// \brief A type used to represent relative offsets within a stream.
-	typedef long off_t;
+	/// \brief A type used to represent relative offsets within a stream. It is 64-bit on every
+	/// platform.
+	typedef int64_t off_t;
 
 	/// \brief Destroys a Stream object.
 	virtual ~Stream() {}

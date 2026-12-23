@@ -75,11 +75,11 @@ public:
 	virtual size_t Read(uint8_t *bytes, size_t numBytes) override { return fread(bytes, 1, numBytes, mFile); }
 	virtual int Read() override { const int value = fgetc(mFile); return (value == EOF) ? Eof : value; }
 
-	virtual pos_t GetPosition() const override { return ftell(mFile); }
+	virtual pos_t GetPosition() const override;
 	virtual pos_t GetEndPosition() const override;
-	virtual void SetPosition(pos_t position) override { fseek(mFile, position, SEEK_SET); }
-	virtual void SetPositionFromEnd(off_t offset) override { fseek(mFile, offset, SEEK_END); }
-	virtual void AddOffset(off_t offset) override { fseek(mFile, offset, SEEK_CUR); }
+	virtual void SetPosition(pos_t position) override;
+	virtual void SetPositionFromEnd(off_t offset) override;
+	virtual void AddOffset(off_t offset) override;
 
 	virtual bool IsEof() const override { return feof(mFile) != 0; }
 	virtual bool HasError() const override { return ferror(mFile) != 0; }

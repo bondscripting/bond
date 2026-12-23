@@ -20,7 +20,7 @@ void MemoryOutputStream::VPrint(const char *format, va_list argList)
 {
 	pos_t size = mSize - mCurrent;
 	char *buffer = reinterpret_cast<char *>(mBuffer + mCurrent);
-	const int n = Bond::vsnprintf(buffer, size, format, argList);
+	const int n = Bond::vsnprintf(buffer, size_t(size), format, argList);
 
 	if (n > 0)
 	{

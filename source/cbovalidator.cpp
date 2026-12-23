@@ -14,7 +14,7 @@ class CboValidatorCore
 public:
 	explicit CboValidatorCore(InputStream &stream):
 		mStream(stream),
-		mStreamEnd(stream.GetEndPosition())
+		mStreamEnd(size_t(stream.GetEndPosition()))
 	{}
 
 	CboValidatorCore(const CboValidatorCore &other) = delete;
