@@ -789,7 +789,7 @@ DEFINE_SEMANTICANALYZER_TEST(IncludeMissing, "scripts/sanalyzer_IncludeMissing.b
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_MESSAGE(
-		strcmp(errorBuffer.GetError(0).GetContext()->GetFileName(), "scripts/sanalyzer_IncludeMissing.bond") == 0,
+		strcmp(errorBuffer.GetEntry(0).GetContext()->GetFileName(), "scripts/sanalyzer_IncludeMissing.bond") == 0,
 		"Expected the error to be reported in the including file.");
 }
 
@@ -797,7 +797,7 @@ DEFINE_SEMANTICANALYZER_TEST(IncludeMissing, "scripts/sanalyzer_IncludeMissing.b
 DEFINE_SEMANTICANALYZER_TEST(InputFileMissing, "scripts/./does_not_exist.bond")
 {
 	ASSERT_FORMAT(errorBuffer.GetNumErrors() == 1, "Expected 1 error, but got %d.", int(errorBuffer.GetNumErrors()));
-	const Bond::CompilerError &error = errorBuffer.GetError(0);
+	const Bond::CompilerError &error = errorBuffer.GetEntry(0);
 	ASSERT_MESSAGE(error.GetType() == Bond::CompilerError::INPUT_FILE_NOT_FOUND, "Expected INPUT_FILE_NOT_FOUND.");
 	ASSERT_MESSAGE(error.GetContext() == nullptr, "Expected no context for a missing input file.");
 
@@ -805,7 +805,7 @@ DEFINE_SEMANTICANALYZER_TEST(InputFileMissing, "scripts/./does_not_exist.bond")
 	Bond::MemoryOutputStream stream(buffer, Bond::Stream::pos_t(sizeof(buffer)));
 	error.Print(stream);
 	const Bond::StringView actual(buffer, size_t(stream.GetPosition()));
-	const Bond::StringView expected("Failed to open input file 'scripts/does_not_exist.bond'.");
+	const Bond::StringView expected("error : Failed to open input file 'scripts/does_not_exist.bond'. [INPUT_FILE_NOT_FOUND]");
 	ASSERT_FORMAT(actual == expected, "Expected message \"%.*s\", but was \"%.*s\".",
 		int(expected.size()), expected.data(), int(actual.size()), actual.data());
 }
@@ -846,7 +846,7 @@ DEFINE_SEMANTICANALYZER_MULTI_TEST(MultiFileDuplicateErrors, "scripts/sanalyzer_
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_MESSAGE(
-		strcmp(errorBuffer.GetError(0).GetContext()->GetFileName(), "scripts/sanalyzer_DuplicateErrorsB.bond") == 0,
+		strcmp(errorBuffer.GetEntry(0).GetContext()->GetFileName(), "scripts/sanalyzer_DuplicateErrorsB.bond") == 0,
 		"Expected the error to be reported in the later file.");
 }
 
@@ -861,7 +861,7 @@ DEFINE_SEMANTICANALYZER_TEST(IncludeDuplicateErrors, "scripts/sanalyzer_IncludeD
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_MESSAGE(
-		strcmp(errorBuffer.GetError(0).GetContext()->GetFileName(), "scripts/sanalyzer_DuplicateErrorsB.bond") == 0,
+		strcmp(errorBuffer.GetEntry(0).GetContext()->GetFileName(), "scripts/sanalyzer_DuplicateErrorsB.bond") == 0,
 		"Expected the error to be reported in the included file.");
 }
 

@@ -223,6 +223,10 @@ int main(int argc, const char *argv[])
 				printf("%s\n", Bond::VERSION_STRING);
 				return 0;
 			}
+			else if (strcmp(argv[i], "-Werror") == 0)
+			{
+				errorBuffer.SetWarningsAsErrors(true);
+			}
 			else if (argv[i][0] == '-')
 			{
 				fprintf(stderr, "Unknown option '%s'\n", argv[i]);

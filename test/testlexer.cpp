@@ -485,7 +485,7 @@ static void AssertErrorMessage(
 {
 	char buffer[256];
 	Bond::MemoryOutputStream stream(buffer, Bond::Stream::pos_t(sizeof(buffer)));
-	errorBuffer.GetError(index).Print(stream);
+	errorBuffer.GetEntry(index).Print(stream);
 	const Bond::StringView actual(buffer, size_t(stream.GetPosition()));
 	const Bond::StringView expected(expectedMessage);
 	TestFramework::Assert(actual == expected, assertFile, assertLine, "Expected message \"%.*s\", but was \"%.*s\".",
@@ -520,7 +520,7 @@ DEFINE_LEXER_BUFFER_TEST(Utf8ByteOrderMarkNotAtStart, "x \xEF\xBB\xBF")
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
-	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "Utf8ByteOrderMarkNotAtStart (1, 3): Invalid character '\xEF\xBB\xBF' (U+FEFF).");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "Utf8ByteOrderMarkNotAtStart(1,3): error : Invalid character '\xEF\xBB\xBF' (U+FEFF). [INVALID_CHARACTER]");
 }
 
 
@@ -554,8 +554,8 @@ DEFINE_LEXER_BUFFER_TEST(Utf8InvalidCharacters, "a @ \xC3\xA9 x\xE2\x86\x92y 12\
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
-	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "Utf8InvalidCharacters (1, 3): Invalid character '@' (U+0040).");
-	ASSERT_ERROR_MESSAGE(errorBuffer, 1, "Utf8InvalidCharacters (1, 5): Invalid character '\xC3\xA9' (U+00E9).");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "Utf8InvalidCharacters(1,3): error : Invalid character '@' (U+0040). [INVALID_CHARACTER]");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 1, "Utf8InvalidCharacters(1,5): error : Invalid character '\xC3\xA9' (U+00E9). [INVALID_CHARACTER]");
 
 	// Columns count code points, so each multi-byte character occupies a single column.
 	Bond::TokenStream stream = tokenCollection.GetTokenStream();
@@ -650,8 +650,8 @@ DEFINE_LEXER_BUFFER_TEST(UnicodeEscapeErrors, "\"\\u12\" \"\\uD800\" \"\\U001100
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
-	ASSERT_ERROR_MESSAGE(errorBuffer, 3, "UnicodeEscapeErrors (1, 30): Character constant '\\u00E9' is U+00E9, "
-		"which is 2 bytes in UTF-8. A char holds a single byte; use a string literal.");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 3, "UnicodeEscapeErrors(1,30): error : Character constant '\\u00E9' is U+00E9, "
+		"which is 2 bytes in UTF-8. A char holds a single byte; use a string literal. [NON_ASCII_CHARACTER_CONSTANT]");
 }
 
 
@@ -667,10 +667,10 @@ DEFINE_LEXER_BUFFER_TEST(NonAsciiCharLiteral, "'\xC3\xA9' '\xE2\x82\xAC'")
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
-	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "NonAsciiCharLiteral (1, 1): Character constant '\xC3\xA9' is U+00E9, "
-		"which is 2 bytes in UTF-8. A char holds a single byte; use a string literal.");
-	ASSERT_ERROR_MESSAGE(errorBuffer, 1, "NonAsciiCharLiteral (1, 5): Character constant '\xE2\x82\xAC' is U+20AC, "
-		"which is 3 bytes in UTF-8. A char holds a single byte; use a string literal.");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 0, "NonAsciiCharLiteral(1,1): error : Character constant '\xC3\xA9' is U+00E9, "
+		"which is 2 bytes in UTF-8. A char holds a single byte; use a string literal. [NON_ASCII_CHARACTER_CONSTANT]");
+	ASSERT_ERROR_MESSAGE(errorBuffer, 1, "NonAsciiCharLiteral(1,5): error : Character constant '\xE2\x82\xAC' is U+20AC, "
+		"which is 3 bytes in UTF-8. A char holds a single byte; use a string literal. [NON_ASCII_CHARACTER_CONSTANT]");
 }
 
 
@@ -698,7 +698,7 @@ DEFINE_LEXER_BUFFER_TEST(Utf16LEByteOrderMark, "\xFF\xFE" "i\0n\0t\0")
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_ERROR_MESSAGE(errorBuffer, 0,
-		"Utf16LEByteOrderMark (1, 2): Source file is encoded as UTF-16LE. Bond source files must be UTF-8.");
+		"Utf16LEByteOrderMark(1,2): error : Source file is encoded as UTF-16LE. Bond source files must be UTF-8. [UNSUPPORTED_ENCODING]");
 
 	Bond::TokenStream stream = tokenCollection.GetTokenStream();
 	ASSERT_FORMAT(stream.GetLength() == 1, "Expected 1 token but found %d.", stream.GetLength());
@@ -716,7 +716,7 @@ DEFINE_LEXER_BUFFER_TEST(Utf16BEByteOrderMark, "\xFE\xFF" "\0i\0n\0t")
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_ERROR_MESSAGE(errorBuffer, 0,
-		"Utf16BEByteOrderMark (1, 2): Source file is encoded as UTF-16BE. Bond source files must be UTF-8.");
+		"Utf16BEByteOrderMark(1,2): error : Source file is encoded as UTF-16BE. Bond source files must be UTF-8. [UNSUPPORTED_ENCODING]");
 }
 
 
@@ -731,7 +731,130 @@ DEFINE_LEXER_BUFFER_TEST(Utf32LEByteOrderMark, "\xFF\xFE\0\0" "i\0\0\0")
 
 	ASSERT_COMPILER_ERRORS(errorBuffer, EXPECTED_ERRORS, NUM_ERRORS);
 	ASSERT_ERROR_MESSAGE(errorBuffer, 0,
-		"Utf32LEByteOrderMark (1, 2): Source file is encoded as UTF-32LE. Bond source files must be UTF-8.");
+		"Utf32LEByteOrderMark(1,2): error : Source file is encoded as UTF-32LE. Bond source files must be UTF-8. [UNSUPPORTED_ENCODING]");
+}
+
+
+DEFINE_LEXER_BUFFER_TEST(DiagnosticFormat, "x\n  foo")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+
+	Bond::TokenStream stream = tokenCollection.GetTokenStream();
+	stream.Next();
+	const Bond::Token *token = stream.Next();
+
+	Bond::CompilerErrorBuffer buffer;
+	buffer.PushError(Bond::CompilerError::PARSE_ERROR, token);
+	buffer.PushWarning(Bond::CompilerError::UNREACHABLE_CODE, token);
+	buffer.PushError(Bond::CompilerError::INPUT_FILE_NOT_FOUND, nullptr, "foo.bond");
+	ASSERT_ERROR_MESSAGE(buffer, 0, "DiagnosticFormat(2,3): error : Parse error near 'foo'. [PARSE_ERROR]");
+	ASSERT_ERROR_MESSAGE(buffer, 1, "DiagnosticFormat(2,3): warning : Unreachable code. [UNREACHABLE_CODE]");
+	ASSERT_ERROR_MESSAGE(buffer, 2, "error : Failed to open input file 'foo.bond'. [INPUT_FILE_NOT_FOUND]");
+}
+
+
+#define ASSERT_COUNTS(errorBuffer, numEntries, numErrors, numWarnings, numDropped) \
+  AssertCounts(__FILE__, __LINE__, (errorBuffer), (numEntries), (numErrors), (numWarnings), (numDropped))
+
+
+/// \brief Asserts the numbers of errors and warnings that a CompilerErrorBuffer reports.
+static void AssertCounts(
+	const char *assertFile,
+	int assertLine,
+	const Bond::CompilerErrorBuffer &errorBuffer,
+	size_t numEntries,
+	size_t numErrors,
+	size_t numWarnings,
+	size_t numDropped)
+{
+	TestFramework::Assert(
+		(errorBuffer.GetNumEntries() == numEntries) && (errorBuffer.GetNumErrors() == numErrors) &&
+		(errorBuffer.GetNumWarnings() == numWarnings) && (errorBuffer.GetNumDropped() == numDropped),
+		assertFile, assertLine,
+		"Expected %d entries, %d errors, %d warnings and %d dropped, but found %d, %d, %d and %d.",
+		int(numEntries), int(numErrors), int(numWarnings), int(numDropped),
+		int(errorBuffer.GetNumEntries()), int(errorBuffer.GetNumErrors()),
+		int(errorBuffer.GetNumWarnings()), int(errorBuffer.GetNumDropped()));
+	TestFramework::Assert(errorBuffer.HasErrors() == (numErrors > 0), assertFile, assertLine,
+		"Expected HasErrors() to depend on errors only.");
+}
+
+
+DEFINE_LEXER_BUFFER_TEST(ErrorBufferSeverity, "x")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+
+	Bond::CompilerErrorBuffer source;
+	source.PushWarning(Bond::CompilerError::UNREACHABLE_CODE);
+	ASSERT_COUNTS(source, 1, 0, 1, 0);
+	source.PushError(Bond::CompilerError::INTERNAL_ERROR);
+	source.PushErrorInt(Bond::CompilerError::DUPLICATE_CASE_IN_SWITCH, nullptr, 7);
+	ASSERT_COUNTS(source, 3, 2, 1, 0);
+
+	Bond::CompilerErrorBuffer buffer;
+	buffer.Append(source);
+	ASSERT_COUNTS(buffer, 3, 2, 1, 0);
+	ASSERT_MESSAGE(buffer.GetEntry(0).GetSeverity() == Bond::CompilerError::DIAGNOSTIC_WARNING, "Expected a warning.");
+	ASSERT_MESSAGE(buffer.GetEntry(1).GetSeverity() == Bond::CompilerError::DIAGNOSTIC_ERROR, "Expected an error.");
+
+	// Turning warnings into errors applies to pushed and appended warnings, and survives a reset.
+	buffer.SetWarningsAsErrors(true);
+	buffer.Reset();
+	ASSERT_COUNTS(buffer, 0, 0, 0, 0);
+	buffer.PushWarning(Bond::CompilerError::UNREACHABLE_CODE);
+	ASSERT_COUNTS(buffer, 1, 1, 0, 0);
+	ASSERT_ERROR_MESSAGE(buffer, 0, "error : Unreachable code. [UNREACHABLE_CODE]");
+	buffer.Append(source);
+	ASSERT_COUNTS(buffer, 4, 4, 0, 0);
+	ASSERT_ERROR_MESSAGE(buffer, 1, "error : Unreachable code. [UNREACHABLE_CODE]");
+}
+
+
+DEFINE_LEXER_BUFFER_TEST(ErrorBufferOverflow, "x")
+{
+	ASSERT_NO_COMPILER_ERRORS(errorBuffer);
+
+	const size_t CAPACITY = 64;
+	Bond::CompilerErrorBuffer source;
+	for (size_t i = 0; i < CAPACITY; ++i)
+	{
+		source.PushWarning(Bond::CompilerError::UNREACHABLE_CODE);
+	}
+	ASSERT_COUNTS(source, CAPACITY, 0, CAPACITY, 0);
+
+	// An error that is dropped because warnings filled the buffer must still stop compilation.
+	const Bond::CompilerErrorBuffer::Checkpoint checkpoint = source.SaveCheckpoint();
+	source.PushError(Bond::CompilerError::INTERNAL_ERROR);
+	ASSERT_COUNTS(source, CAPACITY, 1, CAPACITY, 1);
+
+	char text[8192];
+	Bond::MemoryOutputStream stream(text, Bond::Stream::pos_t(sizeof(text)));
+	source.Print(stream);
+	const size_t length = size_t(stream.GetPosition());
+	const Bond::StringView expected("[UNREACHABLE_CODE]\n1 more diagnostic was not shown.\n");
+	ASSERT_MESSAGE((length < sizeof(text)) && (length >= expected.size()) &&
+		(Bond::StringView(text + length - expected.size(), expected.size()) == expected),
+		"Expected the number of dropped diagnostics to be printed last.");
+
+	source.RestoreCheckpoint(checkpoint);
+	ASSERT_COUNTS(source, CAPACITY, 0, CAPACITY, 0);
+
+	source.PushError(Bond::CompilerError::INTERNAL_ERROR);
+	source.PushWarning(Bond::CompilerError::UNREACHABLE_CODE);
+	ASSERT_COUNTS(source, CAPACITY, 1, CAPACITY + 1, 2);
+
+	// What the other buffer dropped is still counted, even when this one has room.
+	Bond::CompilerErrorBuffer buffer;
+	buffer.Append(source);
+	ASSERT_COUNTS(buffer, CAPACITY, 1, CAPACITY + 1, 2);
+	buffer.Append(source);
+	ASSERT_COUNTS(buffer, CAPACITY, 2, 2 * (CAPACITY + 1), CAPACITY + 4);
+
+	buffer.Reset();
+	ASSERT_COUNTS(buffer, 0, 0, 0, 0);
+	buffer.SetWarningsAsErrors(true);
+	buffer.Append(source);
+	ASSERT_COUNTS(buffer, CAPACITY, CAPACITY + 2, 0, 2);
 }
 
 
@@ -761,6 +884,9 @@ DEFINE_LEXER_BUFFER_TEST(Utf32LEByteOrderMark, "\xFF\xFE\0\0" "i\0\0\0")
   TEST_ITEM(Utf16LEByteOrderMark)        \
   TEST_ITEM(Utf16BEByteOrderMark)        \
   TEST_ITEM(Utf32LEByteOrderMark)        \
+  TEST_ITEM(DiagnosticFormat)            \
+  TEST_ITEM(ErrorBufferSeverity)         \
+  TEST_ITEM(ErrorBufferOverflow)         \
 
 
 RUN_TESTS(Lexer, TEST_ITEMS)

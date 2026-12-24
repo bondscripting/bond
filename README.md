@@ -60,11 +60,23 @@ Usage: <code>bondc &lt;options&gt; &lt;source files&gt;</code>
       <td>Generate output that targets platforms having 64 bit pointers.</td>
     </tr>
     <tr>
+      <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-Werror</code></td>
+      <td>Treat warnings as errors. The compiler does not report any warnings yet, only errors.</td>
+    </tr>
+    <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-v</code></td>
       <td>Print the Bond version and exit.</td>
     </tr>
   </tbody>
 </table>
+
+Errors are printed to the standard error stream in the format of the Microsoft compilers, followed by the name of the error:
+
+```
+hello.bond(3,11): error : Possible loss of data in conversion from 'int' to 'char'. [LOSSY_CONVERSION]
+```
+
+Visual Studio and MSBuild recognize this format in the output of a build step, as does the `$msCompile` problem matcher of Visual Studio Code. At most 64 errors and warnings are printed, followed by the number of those that were left out.
 
 ### `bond`
 

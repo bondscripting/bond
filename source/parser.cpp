@@ -33,7 +33,7 @@ private:
 	{
 		int mStreamPos;
 		size_t mStorePos;
-		size_t mNumErrors;
+		CompilerErrorBuffer::Checkpoint mErrorBufferCheckpoint;
 		size_t mNumErrorsDetected;
 		bool mHasUnrecoveredError;
 	};
@@ -2104,7 +2104,7 @@ ParserCore::Checkpoint ParserCore::SaveCheckpoint() const
 	Checkpoint checkpoint;
 	checkpoint.mStreamPos = mStream.GetPosition();
 	checkpoint.mStorePos = mStore.size();
-	checkpoint.mNumErrors = mErrorBuffer.GetNumErrors();
+	checkpoint.mErrorBufferCheckpoint = mErrorBuffer.SaveCheckpoint();
 	checkpoint.mNumErrorsDetected = mNumErrorsDetected;
 	checkpoint.mHasUnrecoveredError = mHasUnrecoveredError;
 	return checkpoint;
@@ -2115,7 +2115,7 @@ void ParserCore::RestoreCheckpoint(const Checkpoint &checkpoint)
 {
 	mStream.SetPosition(checkpoint.mStreamPos);
 	mStore.resize(checkpoint.mStorePos);
-	mErrorBuffer.Truncate(checkpoint.mNumErrors);
+	mErrorBuffer.RestoreCheckpoint(checkpoint.mErrorBufferCheckpoint);
 	mNumErrorsDetected = checkpoint.mNumErrorsDetected;
 	mHasUnrecoveredError = checkpoint.mHasUnrecoveredError;
 }

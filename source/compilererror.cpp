@@ -52,8 +52,12 @@ void CompilerError::Print(OutputStream &stream) const
 	{
 		const char *fileName = mContext->GetFileName();
 		const Bond::StreamPos &pos = mContext->GetStartPos();
-		stream.Print("%s (%" BOND_PRIu32 ", %" BOND_PRIu32 "): ", fileName, uint32_t(pos.line), uint32_t(pos.column));
+		stream.Print("%s(%" BOND_PRIu32 ",%" BOND_PRIu32 "): ", fileName, uint32_t(pos.line), uint32_t(pos.column));
 	}
+
+	// VS Code's $msCompile problem matcher requires the space before the colon. It only accepts a code
+	// between them if the code ends in a digit, so the error's name follows the message instead.
+	stream.Print("%s : ", (mSeverity == DIAGNOSTIC_WARNING) ? "warning" : "error");
 
 	enum State
 	{
@@ -170,10 +174,13 @@ void CompilerError::Print(OutputStream &stream) const
 
 		++format;
 	}
+
+	stream.Print(" [%s]", GetErrorName());
 }
 
 
-CompilerErrorBuffer::CompilerErrorBuffer()
+CompilerErrorBuffer::CompilerErrorBuffer():
+	mWarningsAsErrors(false)
 {
 	Reset();
 }
@@ -181,54 +188,117 @@ CompilerErrorBuffer::CompilerErrorBuffer()
 
 void CompilerErrorBuffer::Reset()
 {
+	mNumEntries = 0;
 	mNumErrors = 0;
-	for (size_t i = 0; i < MAX_ERRORS; ++i)
+	mNumWarnings = 0;
+	for (size_t i = 0; i < MAX_ENTRIES; ++i)
 	{
-		mErrors[i] = CompilerError();
+		mEntries[i] = CompilerError();
 	}
 }
 
 
 void CompilerErrorBuffer::PushError(CompilerError::Type type, const Token *context, const void *arg0, const void *arg1)
 {
-	if (mNumErrors < MAX_ERRORS)
-	{
-		mErrors[mNumErrors] = CompilerError(type, context, reinterpret_cast<intptr_t>(arg0), reinterpret_cast<intptr_t>(arg1));
-		++mNumErrors;
-	}
+	Push(CompilerError(type, CompilerError::DIAGNOSTIC_ERROR, context, reinterpret_cast<intptr_t>(arg0), reinterpret_cast<intptr_t>(arg1)));
 }
 
 
 void CompilerErrorBuffer::PushErrorInt(CompilerError::Type type, const Token *context, intptr_t arg0, intptr_t arg1)
 {
-	if (mNumErrors < MAX_ERRORS)
-	{
-		mErrors[mNumErrors] = CompilerError(type, context, arg0, arg1);
-		++mNumErrors;
-	}
+	Push(CompilerError(type, CompilerError::DIAGNOSTIC_ERROR, context, arg0, arg1));
+}
+
+
+void CompilerErrorBuffer::PushWarning(CompilerError::Type type, const Token *context, const void *arg0, const void *arg1)
+{
+	Push(CompilerError(type, CompilerError::DIAGNOSTIC_WARNING, context, reinterpret_cast<intptr_t>(arg0), reinterpret_cast<intptr_t>(arg1)));
+}
+
+
+CompilerErrorBuffer::Checkpoint CompilerErrorBuffer::SaveCheckpoint() const
+{
+	Checkpoint checkpoint;
+	checkpoint.mNumEntries = mNumEntries;
+	checkpoint.mNumErrors = mNumErrors;
+	checkpoint.mNumWarnings = mNumWarnings;
+	return checkpoint;
+}
+
+
+void CompilerErrorBuffer::RestoreCheckpoint(const Checkpoint &checkpoint)
+{
+	mNumEntries = checkpoint.mNumEntries;
+	mNumErrors = checkpoint.mNumErrors;
+	mNumWarnings = checkpoint.mNumWarnings;
 }
 
 
 void CompilerErrorBuffer::Append(const CompilerErrorBuffer &other)
 {
-	for (size_t i = 0; i < other.mNumErrors; ++i)
+	size_t numDroppedErrors = other.mNumErrors;
+	size_t numDroppedWarnings = other.mNumWarnings;
+
+	for (size_t i = 0; i < other.mNumEntries; ++i)
 	{
-		if (mNumErrors < MAX_ERRORS)
+		const CompilerError &entry = other.mEntries[i];
+		if (entry.GetSeverity() == CompilerError::DIAGNOSTIC_WARNING)
 		{
-			mErrors[mNumErrors] = other.mErrors[i];
-			++mNumErrors;
+			--numDroppedWarnings;
 		}
+		else
+		{
+			--numDroppedErrors;
+		}
+		Push(entry);
+	}
+
+	mNumErrors += numDroppedErrors;
+	if (mWarningsAsErrors)
+	{
+		mNumErrors += numDroppedWarnings;
+	}
+	else
+	{
+		mNumWarnings += numDroppedWarnings;
 	}
 }
 
 
 void CompilerErrorBuffer::Print(OutputStream &stream) const
 {
-	for (size_t i = 0; i < mNumErrors; ++i)
+	for (size_t i = 0; i < mNumEntries; ++i)
 	{
-		const Bond::CompilerError &error = mErrors[i];
-		error.Print(stream);
+		mEntries[i].Print(stream);
 		stream.Print("\n");
+	}
+
+	const size_t numDropped = GetNumDropped();
+	if (numDropped > 0)
+	{
+		stream.Print("%" BOND_PRIu32 " more diagnostic%s not shown.\n", uint32_t(numDropped), (numDropped == 1) ? " was" : "s were");
+	}
+}
+
+
+void CompilerErrorBuffer::Push(const CompilerError &entry)
+{
+	const bool isWarning = (entry.GetSeverity() == CompilerError::DIAGNOSTIC_WARNING) && !mWarningsAsErrors;
+
+	if (mNumEntries < MAX_ENTRIES)
+	{
+		mEntries[mNumEntries] = entry;
+		mEntries[mNumEntries].SetSeverity(isWarning ? CompilerError::DIAGNOSTIC_WARNING : CompilerError::DIAGNOSTIC_ERROR);
+		++mNumEntries;
+	}
+
+	if (isWarning)
+	{
+		++mNumWarnings;
+	}
+	else
+	{
+		++mNumErrors;
 	}
 }
 
