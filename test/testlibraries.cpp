@@ -245,6 +245,7 @@ DEFINE_VM_TEST(Type, "scripts/sanalyzer_IncludeLibraries.bond")
 DEFINE_VM_TEST(Debug, "scripts/vm_LibDebug.bond")
 {
 	using namespace Bond;
+	using namespace TestFramework;
 
 	// The tests are not normally run under a debugger, in which case Break must return without
 	// trapping. Under a debugger, the script does not call Break, so the run is not interrupted.
@@ -252,6 +253,20 @@ DEFINE_VM_TEST(Debug, "scripts/vm_LibDebug.bond")
 	vm.CallFunction("Bond.Debug.IsDebuggerPresent", &attached);
 	ASSERT_MESSAGE((attached == 0) || (attached == 1), "Bond.Debug.IsDebuggerPresent returned a non-bool value.");
 	VALIDATE_FUNCTION_CALL(int32_t, "BreakWithoutDebugger", int32_t(1 - attached));
+
+	int32_t result = 0;
+	const char *const NULL_STRING = nullptr;
+	VALIDATE_FUNCTION_CALL(int32_t, "CheckPositive", int32_t(3), int32_t(3));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, "Assertion failed: 100% positive\nvoid Bond.Debug.Assert(false, ",
+		vm.CallFunction("CheckPositive", &result, int32_t(-3)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, "Assertion failed.\n", vm.CallFunction("AssertWithoutMessage", &result));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, "50% %s done\nvoid Bond.Debug.Fail(",
+		vm.CallFunction("FailWithMessage", &result, "50% %s done"));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, "Script failed.\n", vm.CallFunction("FailWithMessage", &result, NULL_STRING));
+
+	VALIDATE_FUNCTION_CALL(int32_t, "PrintStack", int32_t(7), int32_t(7));
+	const char *const stack = static_cast<const CapturedOutputStream *>(vm.GetStdErr().GetStream())->GetBuffer();
+	ASSERT_FORMAT(strncmp(stack, "void Bond.Debug.PrintCallStack()\nint PrintStack(7) @ pc ", 56) == 0, "Unexpected call stack: %s", stack);
 }
 
 
@@ -288,6 +303,59 @@ DEFINE_VM_TEST(String, "scripts/sanalyzer_IncludeLibraries.bond")
 	ASSERT_MESSAGE(strcmpResult("", "") == 0, "Expected \"\" == \"\".");
 	ASSERT_MESSAGE(strcmpResult("ab", "abc") < 0, "Expected \"ab\" < \"abc\".");
 	ASSERT_MESSAGE(strcmpResult("abc", "ab") > 0, "Expected \"abc\" > \"ab\".");
+
+	const auto strncmpResult = [&vm](const char *str1, const char *str2, uint32_t maxLength)
+	{
+		int32_t result = 0;
+		vm.CallFunction("Bond.Strncmp", &result, str1, str2, maxLength);
+		return result;
+	};
+	ASSERT_MESSAGE(strncmpResult("abc", "abd", 2) == 0, "Expected the first 2 bytes to be equal.");
+	ASSERT_MESSAGE(strncmpResult("abc", "abd", 3) < 0, "Expected \"abc\" < \"abd\".");
+	ASSERT_MESSAGE(strncmpResult("ab", "abc", 9) < 0, "Expected \"ab\" < \"abc\".");
+	ASSERT_MESSAGE(strncmpResult("a", "b", 0) == 0, "Expected empty prefixes to be equal.");
+
+	// The rest of the buffer must be left alone, so check all of it.
+	const auto validateCopy = [&vm](const char *function, const char *initial, const char *src, uint32_t bufferSize, uint32_t expectedLength, const char *expected)
+	{
+		char buffer[8];
+		char expectedBuffer[8];
+		memset(buffer, '#', sizeof(buffer));
+		memset(expectedBuffer, '#', sizeof(expectedBuffer));
+		memcpy(buffer, initial, strlen(initial) + 1);
+		memcpy(expectedBuffer, initial, strlen(initial) + 1);
+		memcpy(expectedBuffer, expected, strlen(expected) + 1);
+		uint32_t length = 99;
+		vm.CallFunction(function, &length, static_cast<char *>(buffer), src, bufferSize);
+		ASSERT_FORMAT(length == expectedLength, "%s: Expected length %" BOND_PRIu32 ", but was %" BOND_PRIu32 ".", function, expectedLength, length);
+		ASSERT_FORMAT(memcmp(buffer, expectedBuffer, sizeof(buffer)) == 0, "%s: Expected \"%s\", but was \"%.8s\".", function, expected, buffer);
+	};
+	validateCopy("Bond.Strlcpy", "", "abc", 8, 3, "abc");
+	validateCopy("Bond.Strlcpy", "", "abc", 4, 3, "abc");
+	validateCopy("Bond.Strlcpy", "", "abc", 3, 3, "ab");
+	validateCopy("Bond.Strlcpy", "xyz", "abc", 1, 3, "");
+	validateCopy("Bond.Strlcpy", "xyz", "abc", 0, 3, "xyz");
+	validateCopy("Bond.Strlcpy", "xyz", "", 8, 0, "");
+	validateCopy("Bond.Strlcat", "ab", "cd", 8, 4, "abcd");
+	validateCopy("Bond.Strlcat", "ab", "cd", 5, 4, "abcd");
+	validateCopy("Bond.Strlcat", "ab", "cd", 4, 4, "abc");
+	validateCopy("Bond.Strlcat", "ab", "cd", 3, 4, "ab");
+	validateCopy("Bond.Strlcat", "", "cd", 8, 2, "cd");
+	validateCopy("Bond.Strlcat", "abcd", "ef", 2, 4, "abcd"); // Not terminated within the buffer.
+	validateCopy("Bond.Strlcat", "ab", "cd", 0, 2, "ab");
+	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.Strlcpy", uint32_t(3), static_cast<char *>(nullptr), "abc", uint32_t(0));
+	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.Strlcat", uint32_t(3), static_cast<char *>(nullptr), "abc", uint32_t(0));
+
+	const char *const HAYSTACK = "abcabc";
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strchr", HAYSTACK + 1, HAYSTACK, int8_t('b'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strchr", HAYSTACK + 6, HAYSTACK, int8_t('\0'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strchr", NULL_STRING, HAYSTACK, int8_t('d'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strrchr", HAYSTACK + 4, HAYSTACK, int8_t('b'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strrchr", HAYSTACK + 6, HAYSTACK, int8_t('\0'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strrchr", NULL_STRING, HAYSTACK, int8_t('d'));
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strstr", HAYSTACK + 2, HAYSTACK, "cab");
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strstr", HAYSTACK, HAYSTACK, "");
+	VALIDATE_FUNCTION_CALL(const char *, "Bond.Strstr", NULL_STRING, HAYSTACK, "cb");
 
 	// Strlen counts bytes, and Strcmp orders UTF-8 strings by code point.
 	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.Strlen", uint32_t(5), "caf\xC3\xA9");
@@ -422,6 +490,24 @@ DEFINE_VM_TEST_WITH_BINDING(MemoryRoundTrip, "scripts/vm_LibMemory.bond", &ALLOC
 
 	VALIDATE_FUNCTION_CALL(int32_t, "AllocateWriteReadFree", int32_t(1));
 	VALIDATE_FUNCTION_CALL(int32_t, "CopyMemory", int32_t(1));
+	VALIDATE_FUNCTION_CALL(int32_t, "MoveSetCompare", int32_t(0));
+
+	// A size that does not fit in a size_t is an error rather than being truncated.
+	if (sizeof(size_t) < sizeof(uint64_t))
+	{
+		const char *const SIZE_ERROR = "Attempt to access a block of memory that is too large.";
+		const uint64_t LARGE_SIZE = (uint64_t(1) << 32) + 1;
+		char dest = 'd';
+		char src = 's';
+		void *destPointer = &dest;
+		const void *srcPointer = &src;
+		int32_t result = 0;
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SIZE_ERROR, vm.CallVoidFunction("Bond.Memcpy", destPointer, srcPointer, LARGE_SIZE));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SIZE_ERROR, vm.CallVoidFunction("Bond.Memmove", destPointer, srcPointer, LARGE_SIZE));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SIZE_ERROR, vm.CallVoidFunction("Bond.Memset", destPointer, int32_t(0), LARGE_SIZE));
+		ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SIZE_ERROR, vm.CallFunction("Bond.Memcmp", &result, srcPointer, srcPointer, LARGE_SIZE));
+		ASSERT_MESSAGE(dest == 'd', "A failed operation changed the destination.");
+	}
 }
 
 
@@ -606,10 +692,64 @@ DEFINE_VM_TEST_WITH_BINDING(IOCollectedStreams, "scripts/vm_LibIO.bond", &ALLOCA
 }
 
 
+DEFINE_VM_TEST_WITH_BINDING(IOMemoryStreams, "scripts/vm_LibIO.bond", &ALLOCATION_COUNT_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	const int32_t initialCount = GetNumVMAllocations(vm);
+	VALIDATE_FUNCTION_CALL(int32_t, "FormatToMemory", int32_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "ScanMemory", int32_t(0));
+	ASSERT_MESSAGE(GetNumVMAllocations(vm) == initialCount, "The memory streams were not freed.");
+
+	VALIDATE_RELEASED_ON_RETURN("MemoryInputCollected", "abc");
+	VALIDATE_RELEASED_ON_RETURN("MemoryOutputCollected", "abc");
+
+	// Nothing past the given size is read, and the memory does not need to be null terminated.
+	InputStreamAdaptor *stream = nullptr;
+	const void *digits = "1234";
+	vm.CallFunction("Bond.CreateMemoryInputStream", &stream, digits, uint64_t(2));
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.InputStream.ScanI", int32_t(12), stream);
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.InputStream.Get", int32_t(-1), stream);
+	vm.CallVoidFunction("Bond.FreeInputStream", stream);
+
+	const void *const NULL_POINTER = nullptr;
+	vm.CallFunction("Bond.CreateMemoryInputStream", &stream, NULL_POINTER, uint64_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.InputStream.ScanI", int32_t(0), stream);
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.InputStream.Get", int32_t(-1), stream);
+	vm.CallVoidFunction("Bond.FreeInputStream", stream);
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(IOScanLine, "scripts/vm_LibIO.bond", &ALLOCATION_COUNT_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	TempFileGuard tempFileGuard;
+
+	const char *const LINES = "ab\n\ncd\r\n12345678\n1234\n12345\nend";
+	VALIDATE_FUNCTION_CALL(int32_t, "ScanLinesFromMemory", int32_t(0), LINES);
+	VALIDATE_FUNCTION_CALL(int32_t, "WriteLines", int32_t(0), TEMP_FILE_NAME, LINES);
+	VALIDATE_FUNCTION_CALL(int32_t, "ScanLinesFromFile", int32_t(0), TEMP_FILE_NAME);
+
+	// The conversions of memory and file streams must agree.
+	uint64_t ulongResult = 0;
+	InputStreamAdaptor *stream = nullptr;
+	VALIDATE_FUNCTION_CALL(int32_t, "WriteLines", int32_t(0), TEMP_FILE_NAME, "18446744073709551615 010");
+	vm.CallFunction("Bond.CreateInputStream", &stream, TEMP_FILE_NAME);
+	vm.CallFunction("Bond.InputStream.ScanUL", &ulongResult, stream);
+	ASSERT_FORMAT(ulongResult == BOND_ULONG_MAX, "Expected ULONG_MAX, but was %" BOND_PRIu64 ".", ulongResult);
+	vm.CallFunction("Bond.InputStream.ScanUL", &ulongResult, stream);
+	ASSERT_FORMAT(ulongResult == 10, "Expected 10, but was %" BOND_PRIu64 ".", ulongResult);
+	vm.CallVoidFunction("Bond.FreeInputStream", stream);
+}
+
+
 #if BOND_RUNTIME_CHECKS_ENABLED
 
 const char *const NULL_STRING_ERROR = "Attempt to pass a null string.";
-const char *const NULL_MEMORY_ERROR = "Attempt to copy memory using a null pointer.";
+const char *const NULL_STRING_BUFFER_ERROR = "Attempt to write a string to a null buffer.";
+const char *const NULL_MEMORY_ERROR = "Attempt to access memory using a null pointer.";
+const char *const MEMORY_STREAM_ERROR = "Attempt to create a memory stream with an invalid buffer.";
 const char *const NULL_STREAM_ERROR = "Attempt to use a null or closed stream.";
 const char *const NULL_FACTORY_ERROR = "Attempt to open a stream without a stream factory.";
 const char *const NULL_FILE_NAME_ERROR = "Attempt to open a stream with a null file name.";
@@ -647,6 +787,20 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Utf8Decode", &uintResult, NULL_STRING, &uintResult));
 	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.Strlen", uint32_t(3), "abc");
 
+	const char *stringResult = nullptr;
+	char stringBuffer[4] = "xyz";
+	char *stringPointer = stringBuffer;
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strncmp", &intResult, NULL_STRING, "a", uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strncmp", &intResult, "a", NULL_STRING, uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strlcpy", &uintResult, stringPointer, NULL_STRING, uint32_t(4)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strlcat", &uintResult, stringPointer, NULL_STRING, uint32_t(4)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_BUFFER_ERROR, vm.CallFunction("Bond.Strlcpy", &uintResult, NULL_BUFFER, "a", uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_BUFFER_ERROR, vm.CallFunction("Bond.Strlcat", &uintResult, NULL_BUFFER, "a", uint32_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strchr", &stringResult, NULL_STRING, int8_t('a')));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strrchr", &stringResult, NULL_STRING, int8_t('a')));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strstr", &stringResult, NULL_STRING, "a"));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STRING_ERROR, vm.CallFunction("Bond.Strstr", &stringResult, "a", NULL_STRING));
+
 	// memory
 	char dest = 'd';
 	char src = 's';
@@ -658,6 +812,24 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	ASSERT_MESSAGE(dest == 'd', "Memcpy of zero bytes changed the destination.");
 	vm.CallVoidFunction("Bond.Memcpy", destPointer, srcPointer, uint64_t(1));
 	ASSERT_MESSAGE(dest == 's', "Memcpy did not copy.");
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memmove", NULL_POINTER, srcPointer, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memmove", destPointer, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallVoidFunction("Bond.Memset", NULL_POINTER, int32_t(0), uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallFunction("Bond.Memcmp", &intResult, NULL_POINTER, srcPointer, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_MEMORY_ERROR, vm.CallFunction("Bond.Memcmp", &intResult, srcPointer, NULL_POINTER, uint64_t(1)));
+	vm.CallVoidFunction("Bond.Memmove", NULL_POINTER, NULL_POINTER, uint64_t(0));
+	vm.CallVoidFunction("Bond.Memset", NULL_POINTER, int32_t(0), uint64_t(0));
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.Memcmp", int32_t(0), NULL_POINTER, NULL_POINTER, uint64_t(0));
+
+	// Memory streams.
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryInputStream", &inputResult, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryInputStream", &inputResult, srcPointer, BOND_ULONG_MAX));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryInputStreamCollected", &inputResult, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryInputStreamWithCollector", &inputResult, NULL_COLLECTOR, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryOutputStream", &outputResult, NULL_POINTER, uint64_t(1)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryOutputStream", &outputResult, destPointer, uint64_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryOutputStreamCollected", &outputResult, destPointer, uint64_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, MEMORY_STREAM_ERROR, vm.CallFunction("Bond.CreateMemoryOutputStreamWithCollector", &outputResult, NULL_COLLECTOR, destPointer, uint64_t(0)));
 
 	// Null streams.
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_STREAM_ERROR, vm.CallVoidFunction("Bond.InputStream.Close", NULL_INPUT));
@@ -704,6 +876,8 @@ DEFINE_VM_TEST_WITH_BINDING(RuntimeValidation, "scripts/vm_LibIO.bond", &ALLOCAT
 	char *bufferPointer = buffer;
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, NULL_BUFFER, uint32_t(4)));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallVoidFunction("Bond.InputStream.ScanStr", input, bufferPointer, uint32_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallFunction("Bond.InputStream.ScanLine", &intResult, input, NULL_BUFFER, uint32_t(4)));
+	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, SCAN_BUFFER_ERROR, vm.CallFunction("Bond.InputStream.ScanLine", &intResult, input, bufferPointer, uint32_t(1)));
 	ASSERT_BOND_EXCEPTION(Exception::SCRIPT_ERROR, NULL_BYTES_ERROR, vm.CallFunction("Bond.InputStream.Read", &uintResult, input, NULL_BYTES, uint32_t(1)));
 	VALIDATE_FUNCTION_CALL(uint32_t, "Bond.InputStream.Read", uint32_t(0), input, NULL_BYTES, uint32_t(0));
 
@@ -797,6 +971,8 @@ DEFINE_TEST(VMWithoutStreams)
   TEST_ITEM(IOMissingFile)                      \
   TEST_ITEM(IOFile)                             \
   TEST_ITEM(IOCollectedStreams)                 \
+  TEST_ITEM(IOMemoryStreams)                    \
+  TEST_ITEM(IOScanLine)                         \
   RUNTIME_CHECK_TEST_ITEMS                      \
 
 RUN_TESTS(Libraries, TEST_ITEMS)

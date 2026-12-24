@@ -1,4 +1,6 @@
 #include "bond/api/libdebug.h"
+#include "bond/io/outputstream.h"
+#include "bond/io/outputstreamadaptor.h"
 #include "bond/vm/vm.h"
 
 #if defined(_WIN32) || defined(__CYGWIN__)
@@ -105,6 +107,39 @@ void IsDebuggerPresent(Bond::StackFrame &frame)
 {
 	const bool result = DebuggerAttached();
 	frame.SetReturnValue(result);
+}
+
+
+void Assert(Bond::StackFrame &frame)
+{
+	const bool condition = frame.GetArg<bool>(0);
+	const char *message = frame.GetArg<const char *>(1);
+	if (!condition)
+	{
+		if (message != nullptr)
+		{
+			frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Assertion failed: %s", message);
+		}
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Assertion failed.");
+	}
+}
+
+
+void Fail(Bond::StackFrame &frame)
+{
+	const char *message = frame.GetArg<const char *>(0);
+	frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "%s", (message != nullptr) ? message : "Script failed.");
+}
+
+
+void PrintCallStack(Bond::StackFrame &frame)
+{
+	VM &vm = frame.GetVM();
+	OutputStream *stream = vm.GetStdErr().GetStream();
+	if (stream != nullptr)
+	{
+		vm.DumpCallStack(*stream);
+	}
 }
 
 }

@@ -79,6 +79,26 @@ void FreeAligned(void *ptr);
 /// \param size The number of bytes to copy. Both pointers must be non-null unless it is 0.
 void Memcpy(void *dest, const void *src, ulong size);
 
+/// \brief Copies bytes from one block of memory to another. The blocks may overlap.
+/// \param dest A pointer to the memory into which the bytes are copied.
+/// \param src A pointer to the memory from which the bytes are copied.
+/// \param size The number of bytes to copy. Both pointers must be non-null unless it is 0.
+void Memmove(void *dest, const void *src, ulong size);
+
+/// \brief Sets every byte in a block of memory to a value.
+/// \param dest A pointer to the memory to set.
+/// \param value The value to which the bytes are set, which is converted to a uchar.
+/// \param size The number of bytes to set. The pointer must be non-null unless it is 0.
+void Memset(void *dest, int value, ulong size);
+
+/// \brief Compares two blocks of memory byte by byte. The bytes are compared as uchars.
+/// \param ptr1 A pointer to the first block to compare.
+/// \param ptr2 A pointer to the second block to compare.
+/// \param size The number of bytes to compare. Both pointers must be non-null unless it is 0.
+/// \returns A negative value if the first block orders before the second one, zero if they are
+/// equal, or a positive value if the first block orders after the second one.
+int Memcmp(const void *ptr1, const void *ptr2, ulong size);
+
 /// @}
 
 }

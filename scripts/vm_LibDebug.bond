@@ -11,3 +11,27 @@ int BreakWithoutDebugger()
 	}
 	return 0;
 }
+
+int CheckPositive(int value)
+{
+	Bond::Debug::Assert(value > 0, "100% positive");
+	return value;
+}
+
+int AssertWithoutMessage()
+{
+	Bond::Debug::Assert(false, null);
+	return 1;
+}
+
+int FailWithMessage(const char *message)
+{
+	Bond::Debug::Fail(message);
+	return 1;
+}
+
+int PrintStack(int value)
+{
+	Bond::Debug::PrintCallStack();
+	return value;
+}

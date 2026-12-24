@@ -31,7 +31,15 @@ public:
 	/// \brief Destroys a MemoryInputStream object.
 	virtual ~MemoryInputStream() {}
 
-	/// \brief Not implemented. Always throws a Bond::Exception.
+	/// \brief Reads formatted input from the buffer, which does not need to be null terminated.
+	///
+	/// The conversions d, i, u, x, o, c, s, n, %, f, e, g and a are supported, with an optional '*',
+	/// width and length modifier. Any other conversion, including scan sets, wide characters and long
+	/// doubles, throws a Bond::Exception. As with scanf, scanning stops at the first input that does
+	/// not match, leaving the remaining arguments unchanged. At most 511 characters of a number are
+	/// read.
+	/// \param format A scanf-style format string describing the values to be read.
+	/// \param argList A variable argument list containing pointers to storage for the parsed values.
 	virtual void VScan(const char *format, va_list argList) override;
 
 	virtual size_t Read(uint8_t *bytes, size_t numBytes) override;
@@ -58,6 +66,10 @@ public:
 	virtual void ClearError() override {}
 
 private:
+	void SkipWhitespace();
+	bool MatchCharacter(char c);
+	size_t PeekNumber(char *number, size_t numberSize, size_t width) const;
+
 	const uint8_t *mBuffer;
 	pos_t mSize;
 	pos_t mCurrent;

@@ -22,6 +22,9 @@ BOND_API void AllocateAlignedWithCollector(Bond::StackFrame &frame);
 BOND_API void Free(Bond::StackFrame &frame);
 BOND_API void FreeAligned(Bond::StackFrame &frame);
 BOND_API void Memcpy(Bond::StackFrame &frame);
+BOND_API void Memmove(Bond::StackFrame &frame);
+BOND_API void Memset(Bond::StackFrame &frame);
+BOND_API void Memcmp(Bond::StackFrame &frame);
 }
 
 #endif

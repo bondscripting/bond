@@ -8,6 +8,7 @@
 #include "bond/io/stdiooutputstream.h"
 #include "bond/io/stdiostreamfactory.h"
 #include "bond/systems/defaultallocator.h"
+#include "bond/systems/exception.h"
 #include "bond/systems/math.h"
 #include <cstdio>
 #include <cstring>
@@ -389,6 +390,135 @@ DEFINE_TEST(MemoryStreams)
 }
 
 
+// Scans text that is followed by characters that would match if they were read.
+struct TextScanner
+{
+	explicit TextScanner(const char *text): mBuffer(), mStream(mBuffer, Bond::Stream::pos_t(strlen(text)))
+	{
+		memset(mBuffer, '7', sizeof(mBuffer));
+		memcpy(mBuffer, text, strlen(text));
+	}
+
+	char mBuffer[1024];
+	Bond::MemoryInputStream mStream;
+};
+
+
+DEFINE_TEST(MemoryStreamScan)
+{
+	using namespace Bond;
+
+	{
+		TextScanner scanner(" -12 34 ff 17 0x1F 010 5");
+		int d = 0;
+		unsigned int u = 0;
+		unsigned int x = 0;
+		unsigned int o = 0;
+		int i1 = 0;
+		int i2 = 0;
+		int i3 = 0;
+		int n = 0;
+		scanner.mStream.Scan("%d%u%x%o%i%i%i%n", &d, &u, &x, &o, &i1, &i2, &i3, &n);
+		ASSERT_FORMAT((d == -12) && (u == 34) && (x == 255) && (o == 15) && (i1 == 31) && (i2 == 8) && (i3 == 5) && (n == 24),
+			"Unexpected values: %d %u %u %u %d %d %d %d.", d, u, x, o, i1, i2, i3, n);
+	}
+
+	{
+		// The macros expand to different length modifiers on different platforms.
+		TextScanner scanner("-2147483648 4294967295 -9223372036854775808 18446744073709551615 -1 -2 -3");
+		int32_t i32 = 0;
+		uint32_t u32 = 0;
+		int64_t i64 = 0;
+		uint64_t u64 = 0;
+		signed char c = 0;
+		short s = 0;
+		long l = 0;
+		scanner.mStream.Scan("%" BOND_SCNd32 "%" BOND_SCNu32 "%" BOND_SCNd64 "%" BOND_SCNu64 "%hhd%hd%ld", &i32, &u32, &i64, &u64, &c, &s, &l);
+		ASSERT_MESSAGE((i32 == BOND_INT_MIN) && (u32 == 4294967295u) && (i64 == BOND_LONG_MIN) && (u64 == BOND_ULONG_MAX), "Unexpected fixed size values.");
+		ASSERT_FORMAT((c == -1) && (s == -2) && (l == -3), "Unexpected values: %d %d %ld.", int(c), int(s), l);
+	}
+
+	{
+		TextScanner scanner("1.5 -2.5e2 x");
+		float f = 0.0f;
+		double lf = 0.0;
+		double unchanged = 99.0;
+		scanner.mStream.Scan("%f %lf %lf", &f, &lf, &unchanged);
+		ASSERT_FORMAT((f == 1.5f) && (lf == -250.0) && (unchanged == 99.0), "Unexpected values: %f %f %f.", double(f), lf, unchanged);
+		ASSERT_FORMAT(scanner.mStream.Read() == 'x', "%s", "Expected the mismatched character to be left in the stream.");
+	}
+
+	{
+		// Widths limit numbers and strings, and strings can end at the end of the stream.
+		TextScanner scanner("12345abcdef gh");
+		int a = 0;
+		int b = 0;
+		char s1[4] = "";
+		char s2[8] = "";
+		char s3[8] = "";
+		scanner.mStream.Scan("%2d%3d%3s%7s%7s", &a, &b, s1, s2, s3);
+		ASSERT_FORMAT((a == 12) && (b == 345), "Unexpected values: %d %d.", a, b);
+		ASSERT_FORMAT((strcmp(s1, "abc") == 0) && (strcmp(s2, "def") == 0) && (strcmp(s3, "gh") == 0), "Unexpected strings: %s %s %s.", s1, s2, s3);
+	}
+
+	{
+		// Characters are not terminated and whitespace is only skipped when the format says so.
+		TextScanner scanner(" a  bcd");
+		char c1 = '\0';
+		char c2 = '\0';
+		char c3[4] = "xyz";
+		scanner.mStream.Scan("%c%*c %c%2c", &c1, &c2, c3);
+		ASSERT_FORMAT((c1 == ' ') && (c2 == 'b') && (strcmp(c3, "cdz") == 0), "Unexpected characters: '%c' '%c' '%s'.", c1, c2, c3);
+	}
+
+	{
+		// Suppressed conversions take no argument, and literals must match.
+		TextScanner scanner("7,skip:50% end");
+		int percent = 0;
+		int n = -1;
+		scanner.mStream.Scan("%*d,%*4s:%d%% en%n!%n", &percent, &n, &percent);
+		ASSERT_FORMAT((percent == 50) && (n == 13), "Unexpected values: %d %d.", percent, n);
+		ASSERT_FORMAT(scanner.mStream.GetPosition() == 13, "Unexpected position: %" BOND_PRId64 ".", scanner.mStream.GetPosition());
+	}
+
+	{
+		// A width of 0 matches nothing, so nothing is written.
+		TextScanner scanner("abc");
+		char s[4] = "xyz";
+		scanner.mStream.Scan("%0s", s);
+		ASSERT_FORMAT((strcmp(s, "xyz") == 0) && (scanner.mStream.GetPosition() == 0), "Expected no change, but was \"%s\".", s);
+	}
+
+	{
+		// Long numbers are read in pieces rather than overflowing the internal buffer.
+		char text[601];
+		memset(text, '0', 600);
+		text[600] = '\0';
+		TextScanner scanner(text);
+		int value = 99;
+		scanner.mStream.Scan("%d", &value);
+		ASSERT_FORMAT((value == 0) && (scanner.mStream.GetPosition() == 511), "Unexpected value %d.", value);
+	}
+
+	const char *const UNSUPPORTED[] = {"%[a-z]", "%p", "%ls", "%Lf", "%hf", "%", "%5", "%l", "%y"};
+	for (const char *format: UNSUPPORTED)
+	{
+		TextScanner scanner("abc");
+		char dest[16];
+		bool thrown = false;
+		try
+		{
+			scanner.mStream.Scan(format, dest);
+		}
+		catch (const Exception &e)
+		{
+			thrown = e.GetCode() == Exception::API_MISUSE;
+		}
+		ASSERT_FORMAT(thrown, "Expected the format \"%s\" to be rejected.", format);
+	}
+}
+
+
 DEFINE_TEST(MathAndConstants)
 {
 	ASSERT_MESSAGE(!Bond::IsPowerOfTwo(0u), "Expected 0 not to be a power of two.");
@@ -473,6 +603,7 @@ DEFINE_TEST(AllocationFailures)
   TEST_ITEM(StdioLargePositions)                \
   TEST_ITEM(StdioStreamFactoryLongPath)         \
   TEST_ITEM(MemoryStreams)                      \
+  TEST_ITEM(MemoryStreamScan)                   \
   TEST_ITEM(MathAndConstants)                   \
   TEST_ITEM(AllocationFailures)                 \
 

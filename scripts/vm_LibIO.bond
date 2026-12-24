@@ -1,5 +1,6 @@
 include "io.bond";
 include "memory.bond";
+include "string.bond";
 
 native
 {
@@ -333,4 +334,142 @@ void UseClosedOutput(const char *fileName)
 	Bond::OutputStream *stream = Bond::CreateOutputStreamCollected(fileName, false);
 	stream->Close();
 	stream->Put(cast<uchar>('x'));
+}
+
+// The memory stream tests return the number of the first failed check, or 0 on success.
+int FormatToMemory()
+{
+	char[8] buffer = {};
+	const char *str = &buffer[0];
+	Bond::OutputStream *stream = Bond::CreateMemoryOutputStream(&buffer[0], 8);
+	if (str[0] != '\0') return 1;
+
+	stream->PrintStr("ab")->PrintI(-42);
+	if (Bond::Strcmp(str, "ab-42") != 0) return 2;
+	if (stream->GetPosition() != 5) return 3;
+
+	// The string and its null terminator fit exactly.
+	stream->PrintStr("cd");
+	if ((Bond::Strcmp(str, "ab-42cd") != 0) || stream->IsEof()) return 4;
+
+	stream->PrintC('e');
+	if ((Bond::Strcmp(str, "ab-42cd") != 0) || !stream->IsEof()) return 5;
+	if (stream->HasError()) return 6;
+
+	// Unformatted output overwrites the null terminator.
+	stream->SetPosition(0);
+	stream->Put(cast<uchar>('x'))->Write("yz", 2u);
+	if (Bond::Strcmp(str, "xyz42cd") != 0) return 7;
+
+	Bond::FreeOutputStream(stream);
+	return 0;
+}
+
+int ScanMemory()
+{
+	const char *text = "  word -12 0x1f 34 0xff -5000000000 18446744073709551615 010 1.5 -2.25e2 true false z!";
+	Bond::InputStream *stream = Bond::CreateMemoryInputStream(text, Bond::Strlen(text));
+	char[16] buffer = {};
+	int result = 0;
+
+	stream->ScanStr(&buffer[0], 16u);
+	if (Bond::Strcmp(&buffer[0], "word") != 0) result = 1;
+	if (stream->ScanI() != -12) result = 2;
+	if (stream->ScanI() != 31) result = 3;
+	if (stream->ScanUI() != 34u) result = 4;
+	stream->SetFlags(Bond::IO::Hex);
+	if (stream->ScanUI() != 255u) result = 5;
+	stream->ClearFlags();
+	if (stream->ScanL() != -5000000000l) result = 6;
+	if (stream->ScanUL() != 18446744073709551615lu) result = 7;
+	if (stream->ScanUL() != 10lu) result = 8;
+	if (stream->ScanF() != 1.5f) result = 9;
+	if (stream->ScanD() != -225.0) result = 10;
+	stream->SetFlags(Bond::IO::BoolAlpha | Bond::IO::SkipWhite);
+	if (!stream->ScanB()) result = 11;
+	if (stream->ScanB()) result = 12;
+	if (stream->ScanC() != 'z') result = 13;
+
+	// Input that does not match is left in the stream.
+	if (stream->ScanI() != 0) result = 14;
+	if (stream->Get() != '!') result = 15;
+	if (stream->Get() != Bond::IO::Eof) result = 16;
+	if (!stream->IsEof()) result = 17;
+
+	Bond::FreeInputStream(stream);
+	return result;
+}
+
+int WriteLines(const char *fileName, const char *text)
+{
+	Bond::OutputStream *stream = Bond::CreateOutputStream(fileName, false);
+	if (stream == null) return 1;
+	stream->PrintStr(text);
+	Bond::FreeOutputStream(stream);
+	return 0;
+}
+
+bool IsNextLine(Bond::InputStream *stream, const char *expected)
+{
+	char[6] buffer = {};
+	return stream->ScanLine(&buffer[0], 6u) && (Bond::Strcmp(&buffer[0], expected) == 0);
+}
+
+// Expects the text "ab\n\ncd\r\n12345678\n1234\n12345\nend".
+int CheckLines(Bond::InputStream *stream)
+{
+	if (!IsNextLine(stream, "ab\n")) return 1;
+	if (!IsNextLine(stream, "\n")) return 2;
+	if (!IsNextLine(stream, "cd\r\n")) return 3;
+
+	// A long line is continued by the next call.
+	if (!IsNextLine(stream, "12345")) return 4;
+	if (!IsNextLine(stream, "678\n")) return 5;
+
+	// The newline either just fits, or is all that is left for the next call.
+	if (!IsNextLine(stream, "1234\n")) return 6;
+	if (!IsNextLine(stream, "12345")) return 7;
+	if (!IsNextLine(stream, "\n")) return 8;
+
+	if (!IsNextLine(stream, "end")) return 9;
+	char[4] buffer = {};
+	buffer[0] = 'x';
+	if (stream->ScanLine(&buffer[0], 4u)) return 10;
+	if (buffer[0] != '\0') return 11;
+	return 0;
+}
+
+int ScanLinesFromFile(const char *fileName)
+{
+	Bond::InputStream *stream = Bond::CreateInputStreamCollected(fileName);
+	return (stream != null) ? CheckLines(stream) : 20;
+}
+
+int ScanLinesFromMemory(const char *text)
+{
+	return CheckLines(Bond::CreateMemoryInputStreamCollected(text, Bond::Strlen(text)));
+}
+
+int MemoryInputCollected(const char *text)
+{
+	const int baseline = GetNumAllocations();
+	Bond::InputStream *stream1 = Bond::CreateMemoryInputStreamCollected(text, 1);
+	Bond::InputStream *stream2 = Bond::CreateMemoryInputStreamWithCollector(Bond::GetCollector(), text, 1);
+	Bond::InputStream *stream3 = Bond::CreateMemoryInputStreamWithCollector(null, text, 1);
+	if ((stream1->Get() != text[0]) || (stream2->Get() != text[0]) || (stream3->Get() != text[0])) return 1;
+	return (GetNumAllocations() > baseline) ? 0 : 2;
+}
+
+int MemoryOutputCollected(const char *text)
+{
+	const int baseline = GetNumAllocations();
+	char[32] buffer = {};
+	char *str = &buffer[0];
+	Bond::CreateMemoryOutputStreamCollected(str, 32)->PrintStr(text);
+	if (Bond::Strcmp(str, text) != 0) return 1;
+	Bond::CreateMemoryOutputStreamWithCollector(Bond::GetCollector(), str, 32)->PrintI(1);
+	if (Bond::Strcmp(str, "1") != 0) return 2;
+	Bond::CreateMemoryOutputStreamWithCollector(null, str, 32)->PrintI(2);
+	if (Bond::Strcmp(str, "2") != 0) return 3;
+	return (GetNumAllocations() > baseline) ? 0 : 4;
 }

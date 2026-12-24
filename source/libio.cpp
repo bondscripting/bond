@@ -1,6 +1,8 @@
 #include "bond/api/libio.h"
 #include "bond/io/inputstream.h"
 #include "bond/io/inputstreamadaptor.h"
+#include "bond/io/memoryinputstream.h"
+#include "bond/io/memoryoutputstream.h"
 #include "bond/io/outputstream.h"
 #include "bond/io/outputstreamadaptor.h"
 #include "bond/io/streamfactory.h"
@@ -80,6 +82,79 @@ static const char *GetFileName(Bond::StackFrame &frame, size_t index)
 }
 
 
+// Returns the Collector passed as the given argument, or the one of the calling function if it is null.
+static Collector &GetCollectorArg(Bond::StackFrame &frame, size_t index)
+{
+	Collector *collector = frame.GetArg<Collector *>(index);
+	return (collector != nullptr) ? *collector : frame.GetVM().GetCallerStackFrame().GetCollector();
+}
+
+
+// Validates the size of the memory accessed by a memory stream, and its address when runtime checks
+// are enabled. An input stream may be empty, but an output stream needs space for a null terminator.
+static Stream::pos_t GetMemoryStreamSize(Bond::StackFrame &frame, const void *buffer, uint64_t size, uint64_t minSize)
+{
+	if ((size > uint64_t(BOND_SIZE_MAX)) || (size > uint64_t(BOND_LONG_MAX)))
+	{
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to create a memory stream with an invalid buffer.");
+	}
+#if BOND_RUNTIME_CHECKS_ENABLED
+	if ((size < minSize) || ((buffer == nullptr) && (size > 0)))
+	{
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to create a memory stream with an invalid buffer.");
+	}
+#else
+	(void)buffer;
+	(void)minSize;
+#endif
+	return Stream::pos_t(size);
+}
+
+
+static InputStreamHandle OpenMemoryInputStream(Bond::StackFrame &frame, size_t firstArg)
+{
+	const void *buffer = frame.GetArg<const void *>(firstArg);
+	const Stream::pos_t size = GetMemoryStreamSize(frame, buffer, frame.GetArg<uint64_t>(firstArg + 1), 0);
+	return frame.GetVM().GetAllocator().AllocOwnedObject<MemoryInputStream>(buffer, size);
+}
+
+
+static OutputStreamHandle OpenMemoryOutputStream(Bond::StackFrame &frame, size_t firstArg)
+{
+	void *buffer = frame.GetArg<void *>(firstArg);
+	const Stream::pos_t size = GetMemoryStreamSize(frame, buffer, frame.GetArg<uint64_t>(firstArg + 1), 1);
+	return frame.GetVM().GetAllocator().AllocOwnedObject<MemoryOutputStream>(buffer, size);
+}
+
+
+// Returns null if the handle is null, which means that the stream failed to open.
+static InputStreamAdaptor *CollectInputStream(Allocator &allocator, Collector &collector, InputStreamHandle &&streamHandle)
+{
+	InputStreamAdaptor *adaptor = nullptr;
+	if (streamHandle)
+	{
+		auto collectableHandle = allocator.AllocOwnedObject<InputStreamCollectable>(Bond::move(streamHandle));
+		adaptor = &collectableHandle->GetContent().mAdaptor;
+		collector.Register(Bond::move(collectableHandle));
+	}
+	return adaptor;
+}
+
+
+// Returns null if the handle is null, which means that the stream failed to open.
+static OutputStreamAdaptor *CollectOutputStream(Allocator &allocator, Collector &collector, OutputStreamHandle &&streamHandle)
+{
+	OutputStreamAdaptor *adaptor = nullptr;
+	if (streamHandle)
+	{
+		auto collectableHandle = allocator.AllocOwnedObject<OutputStreamCollectable>(Bond::move(streamHandle));
+		adaptor = &collectableHandle->GetContent().mAdaptor;
+		collector.Register(Bond::move(collectableHandle));
+	}
+	return adaptor;
+}
+
+
 void InputStream__Close(Bond::StackFrame &frame)
 {
 	// Unlike other operations, closing a stream that is already closed is allowed.
@@ -106,6 +181,23 @@ void InputStream__ScanStr(Bond::StackFrame &frame)
 	}
 #endif
 	stream->ScanStr(str, bufferSize);
+}
+
+
+void InputStream__ScanLine(Bond::StackFrame &frame)
+{
+	InputStreamAdaptor *stream = GetInputStream(frame);
+	char *str = frame.GetArg<char *>(1);
+	const uint32_t bufferSize = frame.GetArg<uint32_t>(2);
+#if BOND_RUNTIME_CHECKS_ENABLED
+	// Only the null terminator fits in a buffer of size 1, so reading lines would never progress.
+	if ((str == nullptr) || (bufferSize < 2))
+	{
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to scan into an invalid buffer.");
+	}
+#endif
+	const bool result = stream->ScanLine(str, bufferSize);
+	frame.SetReturnValue(result);
 }
 
 
@@ -594,24 +686,6 @@ void CreateInputStream(Bond::StackFrame &frame)
 }
 
 
-InputStreamAdaptor *CreateInputStreamCollected(
-	StreamFactory &streamFactory,
-	Allocator &allocator,
-	Collector &collector,
-	const char *fileName)
-{
-	InputStreamAdaptor *adaptor = nullptr;
-	auto streamHandle = streamFactory.CreateInputStream(fileName);
-	if (streamHandle)
-	{
-		auto collectableHandle = allocator.AllocOwnedObject<InputStreamCollectable>(Bond::move(streamHandle));
-		adaptor = &collectableHandle->GetContent().mAdaptor;
-		collector.Register(Bond::move(collectableHandle));
-	}
-	return adaptor;
-}
-
-
 void CreateInputStreamCollected(Bond::StackFrame &frame)
 {
 	VM &vm = frame.GetVM();
@@ -619,7 +693,7 @@ void CreateInputStreamCollected(Bond::StackFrame &frame)
 	Allocator &allocator = vm.GetAllocator();
 	Collector &collector = vm.GetCallerStackFrame().GetCollector();
 	const char *fileName = GetFileName(frame, 0);
-	auto adaptor = CreateInputStreamCollected(streamFactory, allocator, collector, fileName);
+	auto adaptor = CollectInputStream(allocator, collector, streamFactory.CreateInputStream(fileName));
 	frame.SetReturnValue(adaptor);
 }
 
@@ -629,13 +703,34 @@ void CreateInputStreamWithCollector(Bond::StackFrame &frame)
 	VM &vm = frame.GetVM();
 	StreamFactory &streamFactory = GetStreamFactory(frame);
 	Allocator &allocator = vm.GetAllocator();
-	Collector *collector = frame.GetArg<Collector *>(0);
+	Collector &collector = GetCollectorArg(frame, 0);
 	const char *fileName = GetFileName(frame, 1);
-	if (collector == nullptr)
-	{
-		collector = &vm.GetCallerStackFrame().GetCollector();
-	}
-	auto adaptor = CreateInputStreamCollected(streamFactory, allocator, *collector, fileName);
+	auto adaptor = CollectInputStream(allocator, collector, streamFactory.CreateInputStream(fileName));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryInputStream(Bond::StackFrame &frame)
+{
+	Allocator &allocator = frame.GetVM().GetAllocator();
+	void *adaptor = allocator.AllocObject<InputStreamPair>(OpenMemoryInputStream(frame, 0));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryInputStreamCollected(Bond::StackFrame &frame)
+{
+	VM &vm = frame.GetVM();
+	Collector &collector = vm.GetCallerStackFrame().GetCollector();
+	auto adaptor = CollectInputStream(vm.GetAllocator(), collector, OpenMemoryInputStream(frame, 0));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryInputStreamWithCollector(Bond::StackFrame &frame)
+{
+	Collector &collector = GetCollectorArg(frame, 0);
+	auto adaptor = CollectInputStream(frame.GetVM().GetAllocator(), collector, OpenMemoryInputStream(frame, 1));
 	frame.SetReturnValue(adaptor);
 }
 
@@ -670,25 +765,6 @@ void CreateOutputStream(Bond::StackFrame &frame)
 }
 
 
-OutputStreamAdaptor *CreateOutputStreamCollected(
-	StreamFactory &streamFactory,
-	Allocator &allocator,
-	Collector &collector,
-	const char *fileName,
-	bool append)
-{
-	OutputStreamAdaptor *adaptor = nullptr;
-	auto streamHandle = streamFactory.CreateOutputStream(fileName, append);
-	if (streamHandle)
-	{
-		auto collectableHandle = allocator.AllocOwnedObject<OutputStreamCollectable>(Bond::move(streamHandle));
-		adaptor = &collectableHandle->GetContent().mAdaptor;
-		collector.Register(Bond::move(collectableHandle));
-	}
-	return adaptor;
-}
-
-
 void CreateOutputStreamCollected(Bond::StackFrame &frame)
 {
 	VM &vm = frame.GetVM();
@@ -697,7 +773,7 @@ void CreateOutputStreamCollected(Bond::StackFrame &frame)
 	Collector &collector = vm.GetCallerStackFrame().GetCollector();
 	const char *fileName = GetFileName(frame, 0);
 	const bool append = frame.GetArg<bool>(1);
-	auto adaptor = CreateOutputStreamCollected(streamFactory, allocator, collector, fileName, append);
+	auto adaptor = CollectOutputStream(allocator, collector, streamFactory.CreateOutputStream(fileName, append));
 	frame.SetReturnValue(adaptor);
 }
 
@@ -707,14 +783,35 @@ void CreateOutputStreamWithCollector(Bond::StackFrame &frame)
 	VM &vm = frame.GetVM();
 	StreamFactory &streamFactory = GetStreamFactory(frame);
 	Allocator &allocator = vm.GetAllocator();
-	Collector *collector = frame.GetArg<Collector *>(0);
+	Collector &collector = GetCollectorArg(frame, 0);
 	const char *fileName = GetFileName(frame, 1);
 	const bool append = frame.GetArg<bool>(2);
-	if (collector == nullptr)
-	{
-		collector = &vm.GetCallerStackFrame().GetCollector();
-	}
-	auto adaptor = CreateOutputStreamCollected(streamFactory, allocator, *collector, fileName, append);
+	auto adaptor = CollectOutputStream(allocator, collector, streamFactory.CreateOutputStream(fileName, append));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryOutputStream(Bond::StackFrame &frame)
+{
+	Allocator &allocator = frame.GetVM().GetAllocator();
+	void *adaptor = allocator.AllocObject<OutputStreamPair>(OpenMemoryOutputStream(frame, 0));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryOutputStreamCollected(Bond::StackFrame &frame)
+{
+	VM &vm = frame.GetVM();
+	Collector &collector = vm.GetCallerStackFrame().GetCollector();
+	auto adaptor = CollectOutputStream(vm.GetAllocator(), collector, OpenMemoryOutputStream(frame, 0));
+	frame.SetReturnValue(adaptor);
+}
+
+
+void CreateMemoryOutputStreamWithCollector(Bond::StackFrame &frame)
+{
+	Collector &collector = GetCollectorArg(frame, 0);
+	auto adaptor = CollectOutputStream(frame.GetVM().GetAllocator(), collector, OpenMemoryOutputStream(frame, 1));
 	frame.SetReturnValue(adaptor);
 }
 

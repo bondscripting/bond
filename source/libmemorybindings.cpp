@@ -15,13 +15,16 @@ const Bond::NativeFunctionBinding MEMORY_BINDING_COLLECTION_FUNCTIONS[] =
 	{"Bond.Free", Bond::Free, nullptr},
 	{"Bond.FreeAligned", Bond::FreeAligned, nullptr},
 	{"Bond.Memcpy", Bond::Memcpy, nullptr},
+	{"Bond.Memmove", Bond::Memmove, nullptr},
+	{"Bond.Memset", Bond::Memset, nullptr},
+	{"Bond.Memcmp", Bond::Memcmp, nullptr},
 	{nullptr, nullptr, nullptr}
 };
 
 const Bond::NativeBindingCollection MEMORY_BINDING_COLLECTION =
 {
 	MEMORY_BINDING_COLLECTION_FUNCTIONS,
-	10
+	13
 };
 
 }

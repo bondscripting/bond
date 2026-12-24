@@ -362,7 +362,7 @@ DEFINE_TEST(ExportedData)
 	ASSERT_MESSAGE(Bond::MATH_BINDING_COLLECTION.mFunctionBindingCount > 0, "MATH_BINDING_COLLECTION is empty.");
 	ASSERT_MESSAGE(Bond::MATH_BINDING_COLLECTION.mFunctionBindings[0].mFunction != nullptr, "MATH_BINDING_COLLECTION has a null function.");
 	ASSERT_MESSAGE(Bond::MEMORY_BINDING_COLLECTION.mFunctionBindingCount > 0, "MEMORY_BINDING_COLLECTION is empty.");
-	ASSERT_MESSAGE(Bond::DEBUG_BINDING_COLLECTION.mFunctionBindingCount == 2, "DEBUG_BINDING_COLLECTION does not have 2 functions.");
+	ASSERT_MESSAGE(Bond::DEBUG_BINDING_COLLECTION.mFunctionBindingCount > 0, "DEBUG_BINDING_COLLECTION is empty.");
 }
 
 

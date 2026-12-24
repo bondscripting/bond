@@ -16,6 +16,9 @@ namespace Debug
 {
 BOND_API void Break(Bond::StackFrame &frame);
 BOND_API void IsDebuggerPresent(Bond::StackFrame &frame);
+BOND_API void Assert(Bond::StackFrame &frame);
+BOND_API void Fail(Bond::StackFrame &frame);
+BOND_API void PrintCallStack(Bond::StackFrame &frame);
 }
 }
 

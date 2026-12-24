@@ -28,6 +28,38 @@ size_t GetAllocationSize(uint64_t size)
 	return size_t(size);
 }
 
+
+// Returns the size argument at the given index. Raises an error if it does not fit in a size_t,
+// which can happen on hosts with 32-bit pointers, rather than truncating it.
+size_t GetSizeArg(StackFrame &frame, size_t index)
+{
+	const uint64_t size = frame.GetArg<uint64_t>(index);
+	if constexpr (sizeof(size_t) < sizeof(uint64_t))
+	{
+		if (size > uint64_t(BOND_SIZE_MAX))
+		{
+			frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to access a block of memory that is too large.");
+		}
+	}
+	return size_t(size);
+}
+
+
+// Raises an error if a block of memory that is not empty has a null address.
+void ValidateBlock(StackFrame &frame, const void *ptr, size_t size)
+{
+#if BOND_RUNTIME_CHECKS_ENABLED
+	if ((ptr == nullptr) && (size > 0))
+	{
+		frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to access memory using a null pointer.");
+	}
+#else
+	(void)frame;
+	(void)ptr;
+	(void)size;
+#endif
+}
+
 }
 
 
@@ -159,17 +191,52 @@ void Memcpy(Bond::StackFrame &frame)
 {
 	void *dest = frame.GetArg<void *>(0);
 	const void *src = frame.GetArg<const void *>(1);
-	size_t size = size_t(frame.GetArg<uint64_t>(2));
+	const size_t size = GetSizeArg(frame, 2);
+	ValidateBlock(frame, dest, size);
+	ValidateBlock(frame, src, size);
 	if (size > 0)
 	{
-#if BOND_RUNTIME_CHECKS_ENABLED
-		if ((dest == nullptr) || (src == nullptr))
-		{
-			frame.GetVM().RaiseError(Exception::SCRIPT_ERROR, "Attempt to copy memory using a null pointer.");
-		}
-#endif
 		memcpy(dest, src, size);
 	}
+}
+
+
+void Memmove(Bond::StackFrame &frame)
+{
+	void *dest = frame.GetArg<void *>(0);
+	const void *src = frame.GetArg<const void *>(1);
+	const size_t size = GetSizeArg(frame, 2);
+	ValidateBlock(frame, dest, size);
+	ValidateBlock(frame, src, size);
+	if (size > 0)
+	{
+		memmove(dest, src, size);
+	}
+}
+
+
+void Memset(Bond::StackFrame &frame)
+{
+	void *dest = frame.GetArg<void *>(0);
+	const int value = int(frame.GetArg<int32_t>(1));
+	const size_t size = GetSizeArg(frame, 2);
+	ValidateBlock(frame, dest, size);
+	if (size > 0)
+	{
+		memset(dest, value, size);
+	}
+}
+
+
+void Memcmp(Bond::StackFrame &frame)
+{
+	const void *ptr1 = frame.GetArg<const void *>(0);
+	const void *ptr2 = frame.GetArg<const void *>(1);
+	const size_t size = GetSizeArg(frame, 2);
+	ValidateBlock(frame, ptr1, size);
+	ValidateBlock(frame, ptr2, size);
+	const int32_t result = (size > 0) ? int32_t(memcmp(ptr1, ptr2, size)) : 0;
+	frame.SetReturnValue(result);
 }
 
 }

@@ -7,6 +7,7 @@ const Bond::NativeFunctionBinding IO_BINDING_COLLECTION_FUNCTIONS[] =
 {
 	{"Bond.InputStream.Close", Bond::InputStream__Close, nullptr},
 	{"Bond.InputStream.ScanStr", Bond::InputStream__ScanStr, nullptr},
+	{"Bond.InputStream.ScanLine", Bond::InputStream__ScanLine, nullptr},
 	{"Bond.InputStream.ScanB", Bond::InputStream__ScanB, nullptr},
 	{"Bond.InputStream.ScanC", Bond::InputStream__ScanC, nullptr},
 	{"Bond.InputStream.ScanI", Bond::InputStream__ScanI, nullptr},
@@ -64,10 +65,16 @@ const Bond::NativeFunctionBinding IO_BINDING_COLLECTION_FUNCTIONS[] =
 	{"Bond.CreateInputStream", Bond::CreateInputStream, nullptr},
 	{"Bond.CreateInputStreamCollected", Bond::CreateInputStreamCollected, nullptr},
 	{"Bond.CreateInputStreamWithCollector", Bond::CreateInputStreamWithCollector, nullptr},
+	{"Bond.CreateMemoryInputStream", Bond::CreateMemoryInputStream, nullptr},
+	{"Bond.CreateMemoryInputStreamCollected", Bond::CreateMemoryInputStreamCollected, nullptr},
+	{"Bond.CreateMemoryInputStreamWithCollector", Bond::CreateMemoryInputStreamWithCollector, nullptr},
 	{"Bond.FreeInputStream", Bond::FreeInputStream, nullptr},
 	{"Bond.CreateOutputStream", Bond::CreateOutputStream, nullptr},
 	{"Bond.CreateOutputStreamCollected", Bond::CreateOutputStreamCollected, nullptr},
 	{"Bond.CreateOutputStreamWithCollector", Bond::CreateOutputStreamWithCollector, nullptr},
+	{"Bond.CreateMemoryOutputStream", Bond::CreateMemoryOutputStream, nullptr},
+	{"Bond.CreateMemoryOutputStreamCollected", Bond::CreateMemoryOutputStreamCollected, nullptr},
+	{"Bond.CreateMemoryOutputStreamWithCollector", Bond::CreateMemoryOutputStreamWithCollector, nullptr},
 	{"Bond.FreeOutputStream", Bond::FreeOutputStream, nullptr},
 	{nullptr, nullptr, nullptr}
 };
@@ -75,7 +82,7 @@ const Bond::NativeFunctionBinding IO_BINDING_COLLECTION_FUNCTIONS[] =
 const Bond::NativeBindingCollection IO_BINDING_COLLECTION =
 {
 	IO_BINDING_COLLECTION_FUNCTIONS,
-	64
+	71
 };
 
 }

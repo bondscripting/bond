@@ -188,6 +188,15 @@ int Inner(int x)
   otherwise, so calls can be left in scripts that run without a debugger.
 - `Bond::Debug::IsDebuggerPresent()` returns whether a native debugger is attached.
 
+The library can also report errors without a debugger:
+
+- `Bond::Debug::Assert(condition, message)` stops the script if the condition is false. The host
+  receives a `Bond::Exception` with the code `SCRIPT_ERROR`, the message and the Bond call stack.
+  The condition is checked in every build.
+- `Bond::Debug::Fail(message)` does the same unconditionally.
+- `Bond::Debug::PrintCallStack()` writes the Bond call stack to the VM's stderr stream, if it has
+  one, and carries on.
+
 The libraries are added to a `CboLoader` with `AddAllLibs()` or `AddLibDebug()`
 ([`bond/api/libruntime.h`](../include/bond/api/libruntime.h)).
 

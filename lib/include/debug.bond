@@ -6,11 +6,11 @@ namespace Bond
 {
 
 /// \defgroup debug debug.bond
-/// \brief Functions for interacting with a native debugger, such as the Visual Studio debugger, gdb
-/// or lldb, that is attached to the process running the VM.
+/// \brief Functions for reporting errors and for interacting with a native debugger, such as the
+/// Visual Studio debugger, gdb or lldb, that is attached to the process running the VM.
 ///
-/// Bond does not have its own debugger. These functions let a script stop the native debugger at
-/// a chosen point, from where the Bond call stack, arguments and locals can be inspected with the
+/// Bond does not have its own debugger. Break lets a script stop the native debugger at a chosen
+/// point, from where the Bond call stack, arguments and locals can be inspected with the
 /// visualizers and debugger-callable functions described in docs/debugging.md.
 ///
 /// \code
@@ -33,6 +33,26 @@ namespace Debug
 	/// Detection is supported on Windows, Cygwin, Linux and macOS. On other platforms, false is
 	/// always returned and Break does nothing.
 	bool IsDebuggerPresent();
+
+	/// \brief Raises an error if a condition is false.
+	///
+	/// The error stops the script, and the host receives an exception with the message and the Bond
+	/// call stack. The condition is checked in every build of Bond.
+	/// \param condition The condition that is expected to be true.
+	/// \param message A description of the error. May be null.
+	void Assert(bool condition, const char *message);
+
+	/// \brief Raises an error unconditionally.
+	///
+	/// The error stops the script, and the host receives an exception with the message and the Bond
+	/// call stack. This function never returns, but the compiler does not know that, so a function
+	/// that is not void still needs a return statement after a call to it.
+	/// \param message A description of the error. May be null.
+	void Fail(const char *message);
+
+	/// \brief Writes the Bond call stack to the virtual machine's standard error stream, starting with
+	/// this function. Does nothing if there is no standard error stream.
+	void PrintCallStack();
 }
 
 /// @}

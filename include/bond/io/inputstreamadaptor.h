@@ -38,6 +38,13 @@ public:
 	///        characters are scanned.
 	void ScanStr(char *str, uint32_t bufferSize);
 
+	/// \brief Reads a line of text from the wrapped InputStream, up to and including its newline.
+	/// \param str Buffer where the line is written, followed by a null terminator.
+	/// \param bufferSize The size of the destination buffer, in bytes. At most bufferSize - 1
+	///        characters are read, and the rest of a longer line is left in the stream.
+	/// \returns False if the end of the stream was reached before any character was read.
+	bool ScanLine(char *str, uint32_t bufferSize);
+
 	/// \brief Scans a boolean value from the wrapped InputStream.
 	/// \returns The scanned boolean value.
 	bool ScanBool();

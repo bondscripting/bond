@@ -79,6 +79,20 @@ struct InputStream
 	/// \param bufferSize Length of the buffer pointed to by str. It must be at least 1.
 	void ScanStr(char *str, uint bufferSize);
 
+	/// \brief Reads a line of text from the input stream into a character buffer.
+	///
+	/// Characters are read up to and including the next newline character, which is stored in the
+	/// buffer. The string is null terminated. At most bufferSize-1 characters are read, so a string
+	/// that does not end with a newline is either the beginning of a longer line, which the next call
+	/// continues, or the last line of a stream that does not end with a newline. The carriage return
+	/// of a line that ends with "\r\n" is kept. The format flags are ignored.
+	/// \param str Pointer to a character buffer where characters are stored. It holds an empty string
+	/// if false is returned.
+	/// \param bufferSize Length of the buffer pointed to by str. It must be at least 2.
+	/// \returns False if the end of the stream was reached before any character was read, or true
+	/// otherwise.
+	bool ScanLine(char *str, uint bufferSize);
+
 	/// \brief Reads and returns a formatted Boolean value from the input stream.
 	///
 	/// If the IO::BoolAlpha flag is set, an attempt is made to read the string "true" or "false",
@@ -124,9 +138,8 @@ struct InputStream
 	///
 	/// If the IO::Dec, IO::Hex or IO::Oct flag is set, the integer is read in base 10, 16 or 8
 	/// respectively, checked in that order. If none of those flags are set, the integer is read in base
-	/// 16 if it begins with 0x, in base 8 if it begins with 0, or in base 10 otherwise. Leading
-	/// whitespace is skipped. If no integer can be read, 0 is returned and the stream is left at the
-	/// first character that did not match.
+	/// 10. Leading whitespace is skipped. If no integer can be read, 0 is returned and the stream is
+	/// left at the first character that did not match.
 	ulong ScanUL();
 
 	/// \brief Reads and returns a formatted floating-point number as a float from the input stream.
@@ -462,7 +475,32 @@ InputStream *CreateInputStreamCollected(const char *fileName);
 /// opened.
 InputStream *CreateInputStreamWithCollector(Collector *collector, const char *fileName);
 
-/// \brief Closes and frees a stream returned by CreateInputStream.
+/// \brief Creates a stream that reads from a block of memory. The stream must be freed manually.
+/// \param buffer The memory from which the stream reads. It is not copied, so it must outlive the
+/// stream. It does not need to be null terminated. It may be null if size is 0.
+/// \param size The size of the memory in bytes.
+/// \returns The stream, which must be freed with FreeInputStream.
+InputStream *CreateMemoryInputStream(const void *buffer, ulong size);
+
+/// \brief Creates a stream that reads from a block of memory. The stream is freed automatically when
+/// the calling function returns.
+/// \param buffer The memory from which the stream reads. It is not copied, so it must outlive the
+/// stream. It does not need to be null terminated. It may be null if size is 0.
+/// \param size The size of the memory in bytes.
+/// \returns The stream, which must not be freed manually.
+InputStream *CreateMemoryInputStreamCollected(const void *buffer, ulong size);
+
+/// \brief Creates a stream that reads from a block of memory. The stream is freed automatically along
+/// with a given Collector.
+/// \param collector The Collector with which the stream is registered. If null, the Collector of the
+/// calling function is used.
+/// \param buffer The memory from which the stream reads. It is not copied, so it must outlive the
+/// stream. It does not need to be null terminated. It may be null if size is 0.
+/// \param size The size of the memory in bytes.
+/// \returns The stream, which must not be freed manually.
+InputStream *CreateMemoryInputStreamWithCollector(Collector *collector, const void *buffer, ulong size);
+
+/// \brief Closes and frees a stream returned by CreateInputStream or CreateMemoryInputStream.
 ///
 /// The stream must not have been returned by StdIn or by one of the collected creation functions.
 /// \param stream The stream to free.
@@ -499,7 +537,40 @@ OutputStream *CreateOutputStreamCollected(const char *fileName, bool append);
 /// opened.
 OutputStream *CreateOutputStreamWithCollector(Collector *collector, const char *fileName, bool append);
 
-/// \brief Flushes, closes and frees a stream returned by CreateOutputStream.
+/// \brief Creates a stream that writes to a block of memory. The stream must be freed manually.
+///
+/// It can be used to format a string. The Print functions keep the string in the buffer null
+/// terminated, but Put and Write do not. Output that does not fit is discarded without an error. If
+/// only the Print functions are used, OutputStream::IsEof returns whether the string was truncated.
+/// \param buffer The memory to which the stream writes. It must outlive the stream. A null terminator
+/// is written at its start.
+/// \param size The size of the memory in bytes, including the space for the null terminator. It must
+/// be at least 1.
+/// \returns The stream, which must be freed with FreeOutputStream.
+OutputStream *CreateMemoryOutputStream(void *buffer, ulong size);
+
+/// \brief Creates a stream that writes to a block of memory, as CreateMemoryOutputStream does. The
+/// stream is freed automatically when the calling function returns.
+/// \param buffer The memory to which the stream writes. It must outlive the stream. A null terminator
+/// is written at its start.
+/// \param size The size of the memory in bytes, including the space for the null terminator. It must
+/// be at least 1.
+/// \returns The stream, which must not be freed manually.
+OutputStream *CreateMemoryOutputStreamCollected(void *buffer, ulong size);
+
+/// \brief Creates a stream that writes to a block of memory, as CreateMemoryOutputStream does. The
+/// stream is freed automatically along with a given Collector.
+/// \param collector The Collector with which the stream is registered. If null, the Collector of the
+/// calling function is used.
+/// \param buffer The memory to which the stream writes. It must outlive the stream. A null terminator
+/// is written at its start.
+/// \param size The size of the memory in bytes, including the space for the null terminator. It must
+/// be at least 1.
+/// \returns The stream, which must not be freed manually.
+OutputStream *CreateMemoryOutputStreamWithCollector(Collector *collector, void *buffer, ulong size);
+
+/// \brief Flushes, closes and frees a stream returned by CreateOutputStream or
+/// CreateMemoryOutputStream.
 ///
 /// The stream must not have been returned by StdOut, StdErr or by one of the collected creation
 /// functions.

@@ -14,6 +14,12 @@ namespace Bond
 {
 BOND_API void Strlen(Bond::StackFrame &frame);
 BOND_API void Strcmp(Bond::StackFrame &frame);
+BOND_API void Strncmp(Bond::StackFrame &frame);
+BOND_API void Strlcpy(Bond::StackFrame &frame);
+BOND_API void Strlcat(Bond::StackFrame &frame);
+BOND_API void Strchr(Bond::StackFrame &frame);
+BOND_API void Strrchr(Bond::StackFrame &frame);
+BOND_API void Strstr(Bond::StackFrame &frame);
 BOND_API void Utf8Length(Bond::StackFrame &frame);
 BOND_API void Utf8IsValid(Bond::StackFrame &frame);
 BOND_API void Utf8Decode(Bond::StackFrame &frame);

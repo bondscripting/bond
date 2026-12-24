@@ -28,6 +28,31 @@ void InputStreamAdaptor::ScanStr(char *str, uint32_t bufferSize)
 }
 
 
+bool InputStreamAdaptor::ScanLine(char *str, uint32_t bufferSize)
+{
+	uint32_t length = 0;
+	if (bufferSize > 0)
+	{
+		const uint32_t maxLength = bufferSize - 1;
+		while (length < maxLength)
+		{
+			const int value = mStream->Read();
+			if (value == Stream::Eof)
+			{
+				break;
+			}
+			str[length++] = char(value);
+			if (value == int('\n'))
+			{
+				break;
+			}
+		}
+		str[length] = '\0';
+	}
+	return length > 0;
+}
+
+
 bool InputStreamAdaptor::ScanBool()
 {
 	int32_t value = 0;
@@ -116,7 +141,7 @@ uint64_t InputStreamAdaptor::ScanULong()
 		((mFlags & IO::Dec) != 0) ? BOND_SCNu64 :
 		((mFlags & IO::Hex) != 0) ? BOND_SCNx64 :
 		((mFlags & IO::Oct) != 0) ? BOND_SCNo64 :
-		BOND_SCNi64;
+		BOND_SCNu64;
 	char format[16];
 	Format(format, sizeof(format), specifier);
 	mStream->Scan(format, &value);

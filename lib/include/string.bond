@@ -30,6 +30,62 @@ uint Strlen(const char *str);
 /// value if str1 orders after str2.
 int Strcmp(const char *str1, const char *str2);
 
+/// \brief Compares the beginnings of two strings byte by byte, as Strcmp does.
+/// \param str1 The first string to compare.
+/// \param str2 The second string to compare.
+/// \param maxLength The maximum number of bytes to compare.
+/// \returns A negative value if str1 orders before str2, zero if they are equal, or a positive
+/// value if str1 orders after str2.
+int Strncmp(const char *str1, const char *str2, uint maxLength);
+
+/// \brief Copies a string into a buffer, truncating it if it does not fit.
+///
+/// The result is always null terminated unless bufferSize is 0. Truncation can split a multi-byte
+/// UTF-8 character.
+/// \param dest The buffer into which the string is copied. It must not overlap the source string.
+/// It may be null if bufferSize is 0.
+/// \param src The string to copy.
+/// \param bufferSize The size in bytes of the destination buffer, including the space for the null
+/// terminator.
+/// \returns The length of src in bytes. The string was truncated if it is greater than or equal to
+/// bufferSize.
+uint Strlcpy(char *dest, const char *src, uint bufferSize);
+
+/// \brief Appends a string to the one in a buffer, truncating it if it does not fit.
+///
+/// The result is always null terminated, unless there is no null terminator within the first
+/// bufferSize bytes of the buffer, in which case the buffer is left unchanged. Truncation can split a
+/// multi-byte UTF-8 character.
+/// \param dest The buffer that holds the string to which src is appended. It must not overlap the
+/// source string. It may be null if bufferSize is 0.
+/// \param src The string to append.
+/// \param bufferSize The total size in bytes of the destination buffer, including the space for the
+/// null terminator.
+/// \returns The length in bytes that the whole string would have if it was not truncated. The string
+/// was truncated if it is greater than or equal to bufferSize.
+uint Strlcat(char *dest, const char *src, uint bufferSize);
+
+/// \brief Finds the first occurrence of a byte in a string.
+/// \param str The string to search.
+/// \param c The byte to find, which can be an ASCII character but only a part of any other UTF-8
+/// character. Use Strstr to find those. The null terminator can be found too.
+/// \returns A pointer to the byte within str, or null if it was not found.
+const char *Strchr(const char *str, char c);
+
+/// \brief Finds the last occurrence of a byte in a string.
+/// \param str The string to search.
+/// \param c The byte to find, which can be an ASCII character but only a part of any other UTF-8
+/// character. The null terminator can be found too.
+/// \returns A pointer to the byte within str, or null if it was not found.
+const char *Strrchr(const char *str, char c);
+
+/// \brief Finds the first occurrence of a string within another one.
+/// \param str The string to search.
+/// \param substring The string to find.
+/// \returns A pointer to the start of the occurrence within str, or null if it was not found. If
+/// substring is empty, str is returned.
+const char *Strstr(const char *str, const char *substring);
+
 /// \brief Returns the number of code points in a UTF-8 string. Each invalid byte sequence counts as
 /// one, as if it were replaced with U+FFFD.
 /// \param str The string whose length is returned.

@@ -35,6 +35,7 @@ enum Constants
 }
 BOND_API void InputStream__Close(Bond::StackFrame &frame);
 BOND_API void InputStream__ScanStr(Bond::StackFrame &frame);
+BOND_API void InputStream__ScanLine(Bond::StackFrame &frame);
 BOND_API void InputStream__ScanB(Bond::StackFrame &frame);
 BOND_API void InputStream__ScanC(Bond::StackFrame &frame);
 BOND_API void InputStream__ScanI(Bond::StackFrame &frame);
@@ -92,10 +93,16 @@ BOND_API void StdErr(Bond::StackFrame &frame);
 BOND_API void CreateInputStream(Bond::StackFrame &frame);
 BOND_API void CreateInputStreamCollected(Bond::StackFrame &frame);
 BOND_API void CreateInputStreamWithCollector(Bond::StackFrame &frame);
+BOND_API void CreateMemoryInputStream(Bond::StackFrame &frame);
+BOND_API void CreateMemoryInputStreamCollected(Bond::StackFrame &frame);
+BOND_API void CreateMemoryInputStreamWithCollector(Bond::StackFrame &frame);
 BOND_API void FreeInputStream(Bond::StackFrame &frame);
 BOND_API void CreateOutputStream(Bond::StackFrame &frame);
 BOND_API void CreateOutputStreamCollected(Bond::StackFrame &frame);
 BOND_API void CreateOutputStreamWithCollector(Bond::StackFrame &frame);
+BOND_API void CreateMemoryOutputStream(Bond::StackFrame &frame);
+BOND_API void CreateMemoryOutputStreamCollected(Bond::StackFrame &frame);
+BOND_API void CreateMemoryOutputStreamWithCollector(Bond::StackFrame &frame);
 BOND_API void FreeOutputStream(Bond::StackFrame &frame);
 }
 
