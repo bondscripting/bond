@@ -10,6 +10,9 @@
 #include "bond/systems/exception.h"
 #include "bond/vm/codesegment.h"
 #include "bond/vm/collector.h"
+#if BOND_INTERRUPTS_ENABLED
+#include "bond/stl/atomic.h"
+#endif
 
 BOND_EXPORT_WARNINGS_PUSH()
 
@@ -269,6 +272,9 @@ private:
 /// Calls between Bond functions also use the native stack of the calling thread, so deep recursion
 /// is bounded by both the size of the VM stack and SetNativeStackLimit().
 ///
+/// When BOND_INTERRUPTS_ENABLED is non-zero, RequestInterrupt() stops the code that a VM is
+/// executing, such as an infinite loop.
+///
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
 ///
@@ -371,6 +377,38 @@ public:
 	/// A new limit takes effect at the next outermost call.
 	/// \param nativeStackLimit The new limit in bytes. Defaults to DEFAULT_NATIVE_STACK_LIMIT.
 	void SetNativeStackLimit(size_t nativeStackLimit) { mNativeStackLimit = nativeStackLimit; }
+
+#if BOND_INTERRUPTS_ENABLED
+	/// \brief Requests that the code executed by the VM be interrupted, e.g. by a watchdog thread
+	/// when a script runs for too long.
+	///
+	/// RequestInterrupt() and IsInterruptRequested() are the only functions that may be called while
+	/// another thread is using the VM. They may also be called from a native function.
+	/// The VM must outlive the call, so stop a watchdog thread before destroying the VM.
+	///
+	/// The running code notices the request at its next function call or loop iteration, and a
+	/// Bond::Exception with the code Exception::INTERRUPTED then propagates out of the call into the
+	/// VM. As with any other exception, the call stack is unwound. Native functions are not
+	/// interrupted while they run or block, but they can poll IsInterruptRequested(). A loop made only
+	/// of brz, brnz, nbrz, nbrnz or switch instructions, which the compiler never emits, is not
+	/// interrupted either.
+	///
+	/// The request stays pending until ClearInterrupt() is called, and every call into the VM fails in
+	/// the meantime. So a request made just before a call is not lost, nor can a native function that
+	/// catches the exception defeat it. Destructors that run while the stack is unwound, such as those
+	/// of Collectable objects, must not call into the VM while a request is pending.
+	void RequestInterrupt() { mNativeStackGuard.store(INTERRUPT_GUARD, memory_order_release); }
+
+	/// \brief Withdraws a request made with RequestInterrupt(), so that the VM can be used again.
+	///
+	/// It must be called from the thread that is using the VM. A watchdog thread may make its request
+	/// just after the call that it watches has returned, so stop the watchdog before clearing it.
+	void ClearInterrupt() { mNativeStackGuard.store(mNativeStackEnd, memory_order_relaxed); }
+
+	/// \brief Returns whether a request made with RequestInterrupt() is pending. Native functions that
+	/// run for a long time can poll it and return early.
+	bool IsInterruptRequested() const { return mNativeStackGuard.load(memory_order_acquire) == INTERRUPT_GUARD; }
+#endif
 
 	/// \brief Writes a description of every StackFrame on the call stack, from the top down, to
 	/// the given stream.
@@ -485,6 +523,8 @@ private:
 	BOND_FORCEINLINE uint8_t *InvokeFunction(const Function &function, uint8_t *stackTop);
 	BOND_NOINLINE uint8_t *InvokeAlignedFunction(const Function &function, uint8_t *stackTop);
 	void ValidateFrame(const uint8_t *argBase, size_t padding, const Function &function) const;
+	void SetNativeStackEnd(uintptr_t nativeStackEnd);
+	uintptr_t GetNativeStackGuard() const;
 	[[noreturn]] BOND_NOINLINE void RaiseNativeStackOverflow() const;
 
 	StackFrames mStackFrames;
@@ -509,6 +549,14 @@ private:
 	// mCodeSegment's function table. invoke reads it directly, rather than through mCodeSegment,
 	// which takes one load off the chain that every call waits on before it can read the callee.
 	const Function *mFunctionTable;
+
+#if BOND_INTERRUPTS_ENABLED
+	// Calls check it instead of mNativeStackEnd, which it is equal to unless an interrupt is requested.
+	// It is then INTERRUPT_GUARD, which no native stack address reaches, so the stack check of every
+	// call also detects interrupts. Unlike mNativeStackEnd, it may be accessed by any thread.
+	static constexpr uintptr_t INTERRUPT_GUARD = ~uintptr_t(0);
+	Atomic<uintptr_t> mNativeStackGuard;
+#endif
 };
 
 /// @}

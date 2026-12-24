@@ -5,19 +5,20 @@
 /// \brief Detection of mismatches between the configuration of the Bond library and that of the
 /// code that uses it.
 ///
-/// The version of Bond, BOND_RUNTIME_CHECKS_ENABLED and the BOND_USER_*_HEADER macros that replace
-/// the containers used by Bond must be the same in the Bond library and in all of the code that
-/// uses it, since they change the code and the layout of Bond's classes. A mismatch is undefined
-/// behaviour that typically corrupts memory. An application can detect most mismatches at run
-/// time by invoking BOND_CHECK_LIBRARY_CONFIGURATION() from its own code, e.g. at startup:
+/// The version of Bond, BOND_RUNTIME_CHECKS_ENABLED, BOND_INTERRUPTS_ENABLED and the
+/// BOND_USER_*_HEADER macros that replace the containers and the atomic type used by Bond must be
+/// the same in the Bond library and in all of the code that uses it, since they change the code and
+/// the layout of Bond's classes. A mismatch is undefined behaviour that typically corrupts memory.
+/// An application can detect most mismatches at run time by invoking
+/// BOND_CHECK_LIBRARY_CONFIGURATION() from its own code, e.g. at startup:
 ///
 /// <code>BOND_CHECK_LIBRARY_CONFIGURATION();</code>
 ///
-/// It compares a fingerprint of the version, of BOND_RUNTIME_CHECKS_ENABLED and of the sizes of
-/// the containers as seen by the calling code with the one computed when the library was compiled.
-/// Replacement containers that have the same size as the ones they replace are not detected.
-/// BOND_ASSERTS_ENABLED is not part of the fingerprint, since a mismatch only changes which asserts
-/// run.
+/// It compares a fingerprint of the version, of BOND_RUNTIME_CHECKS_ENABLED, of
+/// BOND_INTERRUPTS_ENABLED and of the sizes of these types as seen by the calling code with the one
+/// computed when the library was compiled. Replacement types that have the same size as the ones they
+/// replace are not detected. BOND_ASSERTS_ENABLED is not part of the fingerprint, since a mismatch
+/// only changes which asserts run.
 ///
 /// \ingroup systems
 
@@ -31,6 +32,15 @@
 #include "bond/types/types.h"
 #include "bond/version.h"
 
+/// \brief Implementation detail of BOND_CONFIGURATION_FINGERPRINT. The size of the atomic type that
+/// a VM contains, or 0 if it does not contain any.
+#if BOND_INTERRUPTS_ENABLED
+#include "bond/stl/atomic.h"
+#define BOND_CONFIGURATION_ATOMIC_SIZE sizeof(Bond::Atomic<uintptr_t>)
+#else
+#define BOND_CONFIGURATION_ATOMIC_SIZE size_t(0)
+#endif
+
 /// \brief Evaluates to the configuration fingerprint as seen by the code in which it is expanded.
 ///
 /// It is a macro rather than an inline function because the linker keeps a single copy of an
@@ -41,6 +51,8 @@
     size_t(Bond::MAJOR_VERSION),                       \
     size_t(Bond::MINOR_VERSION),                       \
     size_t(BOND_RUNTIME_CHECKS_ENABLED),               \
+    size_t(BOND_INTERRUPTS_ENABLED),                   \
+    BOND_CONFIGURATION_ATOMIC_SIZE,                    \
     sizeof(void *),                                    \
     sizeof(Bond::Vector<int32_t>),                     \
     sizeof(Bond::List<int32_t>),                       \

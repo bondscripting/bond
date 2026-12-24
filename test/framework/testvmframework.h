@@ -96,7 +96,8 @@ void RunVMTest(
 
 
 /// \brief Compiles the given in-memory source, which must not include the standard library, loads
-/// it without the standard library and calls validationFunction. Unlike RunVMTest, the size of the
+/// it without the standard library, but with nativeBinding unless it is null, and calls
+/// validationFunction. Unlike RunVMTest, the size of the
 /// CBO is not limited by MAX_CBO_SIZE, so it suits generated sources with very large functions.
 void RunVMTestOnSource(
 	const char *assertFile,
@@ -104,7 +105,8 @@ void RunVMTestOnSource(
 	const char *sourceName,
 	const char *source,
 	size_t sourceLength,
-	VMValidationFunction *validationFunction);
+	VMValidationFunction *validationFunction,
+	const Bond::NativeBindingCollection *nativeBinding = nullptr);
 
 
 /// \brief Compiles scriptName into cboBuffer and returns the size of the CBO. Throws an

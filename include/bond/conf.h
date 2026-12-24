@@ -9,12 +9,13 @@
 /// their default values. The older name USER_BOND_CONFIG_HEADER is still accepted. Bond only
 /// supports little endian targets.
 ///
-/// BOND_RUNTIME_CHECKS_ENABLED and the BOND_USER_*_HEADER macros that replace the containers used
-/// by Bond change the code and the layout of Bond's classes, so the Bond library and all of the
-/// code that uses it must be compiled with the same values. With CMake, set them with the
-/// BOND_RUNTIME_CHECKS and BOND_USER_CONFIG_HEADER options, which apply them to every target that
-/// links Bond. BOND_CHECK_LIBRARY_CONFIGURATION() in bond/systems/configuration.h detects most
-/// mismatches at run time, and MSVC detects them when linking with a static Bond library.
+/// BOND_RUNTIME_CHECKS_ENABLED, BOND_INTERRUPTS_ENABLED and the BOND_USER_*_HEADER macros that
+/// replace the containers and the atomic type used by Bond change the code and the layout of Bond's
+/// classes, so the Bond library and all of the code that uses it must be compiled with the same
+/// values. With CMake, set them with the BOND_RUNTIME_CHECKS, BOND_INTERRUPTS and
+/// BOND_USER_CONFIG_HEADER options, which apply them to every target that links Bond.
+/// BOND_CHECK_LIBRARY_CONFIGURATION() in bond/systems/configuration.h detects most mismatches at run
+/// time, and MSVC detects them when linking with a static Bond library.
 
 #include <cstddef>
 #include <new>
@@ -175,6 +176,14 @@
 #define BOND_RUNTIME_CHECKS_ENABLED 1
 #endif
 
+#ifndef BOND_INTERRUPTS_ENABLED
+/// \brief Whether an application can interrupt running Bond code with VM::RequestInterrupt(), e.g.
+/// to stop an infinite loop. It adds a check to the branch instructions that loops are made of, so
+/// it is opt-in. The functions that control interrupts are only declared when it is non-zero.
+/// Defaults to 0.
+#define BOND_INTERRUPTS_ENABLED 0
+#endif
+
 #ifndef BOND_ASSERTS_ENABLED
 /// \brief Whether the BOND_ASSERT* macros are enabled. Defaults to 1.
 /// \sa assert
@@ -187,6 +196,8 @@
 // BOND_ASSERTS_ENABLED is not checked, since a mismatch only changes which asserts run.
 #if defined(_MSC_VER)
   #pragma detect_mismatch("bond_runtime_checks_enabled", BOND_STRINGIFY(BOND_RUNTIME_CHECKS_ENABLED))
+  #pragma detect_mismatch("bond_interrupts_enabled", BOND_STRINGIFY(BOND_INTERRUPTS_ENABLED))
+  #pragma detect_mismatch("bond_user_atomic_header", BOND_STRINGIFY(BOND_USER_ATOMIC_HEADER))
   #pragma detect_mismatch("bond_user_list_header", BOND_STRINGIFY(BOND_USER_LIST_HEADER))
   #pragma detect_mismatch("bond_user_map_header", BOND_STRINGIFY(BOND_USER_MAP_HEADER))
   #pragma detect_mismatch("bond_user_memory_header", BOND_STRINGIFY(BOND_USER_MEMORY_HEADER))

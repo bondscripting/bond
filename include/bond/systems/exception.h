@@ -72,7 +72,8 @@ public:
 	/// - DUPLICATE_SYMBOL: A function or global is defined more than once.
 	/// - STACK_OVERFLOW: The frame of a function call does not fit on the VM stack, or the call would
 	///   exceed VM::GetNativeStackLimit().
-	/// - INTERRUPTED: Reserved for calls interrupted by the application. Not thrown yet.
+	/// - INTERRUPTED: The application interrupted the call with VM::RequestInterrupt(), which is only
+	///   available when BOND_INTERRUPTS_ENABLED is non-zero.
 	/// - SCRIPT_ERROR: Bond code made an invalid request, such as passing a null string to a function
 	///   in the standard library. Native functions implemented by an application should also use it
 	///   to reject invalid arguments.

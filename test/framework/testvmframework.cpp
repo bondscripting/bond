@@ -80,7 +80,8 @@ void RunVMTestOnSource(
 	const char *sourceName,
 	const char *source,
 	size_t sourceLength,
-	VMValidationFunction *validationFunction)
+	VMValidationFunction *validationFunction,
+	const Bond::NativeBindingCollection *nativeBinding)
 {
 	Assert(validationFunction != nullptr, assertFile, assertLine, "Validation function is NULL.");
 
@@ -139,6 +140,10 @@ void RunVMTestOnSource(
 		}
 
 		Bond::CboLoader cboLoader(cboLoaderAllocator);
+		if (nativeBinding != nullptr)
+		{
+			cboLoader.AddNativeBindingCollection(*nativeBinding);
+		}
 		cboLoader.AddCboFile(cboBuffer.get(), cboSize);
 		Bond::CodeSegmentHandle codeSegmentHandle = cboLoader.Load();
 		Bond::StdioStreamFactory vmStreamFactory(vmAllocator, nullptr, nullptr, false);

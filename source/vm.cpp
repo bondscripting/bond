@@ -323,6 +323,26 @@ inline void ZeroWordPair(void *dest, size_t size)
 #endif
 
 
+// Raises an error if an interrupt is requested. Used in the handlers of the branches that
+// can close a loop: goto, the if instructions and ext. The compiler only emits the brz family and the
+// switches as forward branches. Calls are covered by their native stack check.
+//
+// The if instructions check after they load their operands and offset, and before they update pc and
+// sp. The position matters:
+// - GCC and Clang compile them to a conditional move of pc. GCC emits a real branch instead, which is
+//   mispredicted when the condition depends on the data, if the check comes before the loads. So would
+//   any compiler if only the taken path had a check.
+// - MSVC adds an instruction to almost every handler if the check comes after the updates. A check
+//   after the branch would also make its paths join before the dispatch (see BOND_VM_COPY_BLOCK_AND).
+//
+// Checking only when the offset is negative would cost as much as the check itself.
+#if BOND_INTERRUPTS_ENABLED
+#define BOND_VM_POLL_INTERRUPT() if (GetNativeStackGuard() == INTERRUPT_GUARD) { RaiseNativeStackOverflow(); }
+#else
+#define BOND_VM_POLL_INTERRUPT()
+#endif
+
+
 // Copies size bytes from source to dest, with the semantics of memmove: overlapping blocks of up to
 // 16 bytes are handled by CopyWordPair, larger ones by memmove. Used by InvokeFunction<true>, which
 // MSVC compiles out of line, with CopyBlock inlined.
@@ -391,6 +411,31 @@ BOND_FORCEINLINE uintptr_t GetNativeStackAddress(const void *local)
 }
 
 
+// Sets the lowest address of the native stack that calls may reach, unless an interrupt is requested.
+// The compare and exchange keeps it from overwriting a request made by another thread.
+inline void VM::SetNativeStackEnd(uintptr_t nativeStackEnd)
+{
+	mNativeStackEnd = nativeStackEnd;
+#if BOND_INTERRUPTS_ENABLED
+	uintptr_t guard = mNativeStackGuard.load(memory_order_relaxed);
+	while ((guard != INTERRUPT_GUARD) &&
+	       !mNativeStackGuard.compare_exchange_weak(guard, nativeStackEnd, memory_order_relaxed)) {}
+#endif
+}
+
+
+// Returns the address below which a call raises an error: the end of the native stack that the VM may
+// use, or INTERRUPT_GUARD if an interrupt is requested.
+BOND_FORCEINLINE uintptr_t VM::GetNativeStackGuard() const
+{
+#if BOND_INTERRUPTS_ENABLED
+	return mNativeStackGuard.load(memory_order_relaxed);
+#else
+	return mNativeStackEnd;
+#endif
+}
+
+
 void Invocation::Initialize(VM &vm, const Function &function, void *returnPointer)
 {
 	if (GetNext() == &vm.mDummyFrame)
@@ -398,7 +443,7 @@ void Invocation::Initialize(VM &vm, const Function &function, void *returnPointe
 		// This is the outermost call, so the native stack that the VM may use starts here.
 		const char local = 0;
 		const uintptr_t address = GetNativeStackAddress(&local);
-		vm.mNativeStackEnd = (address > vm.mNativeStackLimit) ? (address - vm.mNativeStackLimit) : 0;
+		vm.SetNativeStackEnd((address > vm.mNativeStackLimit) ? (address - vm.mNativeStackLimit) : 0);
 	}
 
 	// The arguments start at the top of the previous frame.
@@ -420,7 +465,7 @@ void Invocation::Call()
 
 	// Native functions that call back into Bond recurse through here.
 	const char local = 0;
-	if (GetNativeStackAddress(&local) < frame.mVm.mNativeStackEnd)
+	if (GetNativeStackAddress(&local) < frame.mVm.GetNativeStackGuard())
 	{
 		frame.mVm.RaiseNativeStackOverflow();
 	}
@@ -466,6 +511,9 @@ VM::VM(
 	mNativeStackEnd(0),
 	mNativeStackLimit(DEFAULT_NATIVE_STACK_LIMIT),
 	mFunctionTable(codeSegment.GetFunctionTable())
+#if BOND_INTERRUPTS_ENABLED
+	, mNativeStackGuard(0)
+#endif
 {
 	StackFrame &top = mDummyFrame.GetValue();
 	top.mFunction = nullptr;
@@ -2332,6 +2380,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition == 0)
@@ -2345,6 +2394,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 			{
 				const int32_t condition = *reinterpret_cast<int32_t *>(sp - BOND_SLOT_SIZE);
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition != 0)
@@ -2358,6 +2408,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 			{
 				const int64_t condition = *reinterpret_cast<int64_t *>(sp - BOND_SLOT_SIZE);
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition == 0)
@@ -2371,6 +2422,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 			{
 				const int64_t condition = *reinterpret_cast<int64_t *>(sp - BOND_SLOT_SIZE);
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= BOND_SLOT_SIZE;
 				if (condition != 0)
@@ -2385,6 +2437,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a == b)
@@ -2399,6 +2452,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a != b)
@@ -2413,6 +2467,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a < b)
@@ -2427,6 +2482,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a >= b)
@@ -2441,6 +2497,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a > b)
@@ -2455,6 +2512,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 				const int32_t a = *reinterpret_cast<int32_t *>(sp - (2 * BOND_SLOT_SIZE));
 				const int32_t b = *reinterpret_cast<int32_t *>(sp - (1 * BOND_SLOT_SIZE));
 				const int16_t offset = LoadValue<int16_t>(code + pc);
+				BOND_VM_POLL_INTERRUPT();
 				pc += sizeof(Value16);
 				sp -= 2 * BOND_SLOT_SIZE;
 				if (a <= b)
@@ -2466,6 +2524,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 
 			BOND_VM_CASE(GOTO)
 			{
+				BOND_VM_POLL_INTERRUPT();
 				const int16_t offset = LoadValue<int16_t>(code + pc);
 				pc += sizeof(Value16) + offset;
 			}
@@ -2553,6 +2612,7 @@ void VM::ExecuteScriptFunction(StackFrame &frame, const Function &scriptFunction
 
 			BOND_VM_CASE(EXT)
 			{
+				BOND_VM_POLL_INTERRUPT();
 				const uint16_t extIndex = LoadValue<uint16_t>(code + pc);
 				pc += sizeof(Value16);
 				const Function &function = *frame.mFunction;
@@ -2840,7 +2900,7 @@ BOND_FORCEINLINE uint8_t *VM::InvokeFunction(const Function &function, uint8_t *
 
 	// Every call also recurses in C++, which can exhaust the native stack before the VM stack when
 	// frames are small. The StackFrame is a local variable, so its address tells how far it got.
-	if (GetNativeStackAddress(&stackFrameElement) < mNativeStackEnd)
+	if (GetNativeStackAddress(&stackFrameElement) < GetNativeStackGuard())
 	{
 		RaiseNativeStackOverflow();
 	}
@@ -2884,8 +2944,15 @@ void VM::ValidateFrame(const uint8_t *argBase, size_t padding, const Function &f
 }
 
 
+// Raises the error of a failed native stack check, which is also how calls detect interrupts.
 void VM::RaiseNativeStackOverflow() const
 {
+#if BOND_INTERRUPTS_ENABLED
+	if (IsInterruptRequested())
+	{
+		RaiseError(Exception::INTERRUPTED, "Interrupted");
+	}
+#endif
 	RaiseError(Exception::STACK_OVERFLOW, "Native stack overflow");
 }
 

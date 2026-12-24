@@ -32,6 +32,7 @@ option(BOND_INSTALL "Generate the install rules and CMake package files of the B
 # These settings change the code and the layout of Bond's classes, so they are applied to Bond and
 # to every target that links it. See bond/conf.h.
 option(BOND_RUNTIME_CHECKS "Validate the use of the VM API at run time (BOND_RUNTIME_CHECKS_ENABLED)" ON)
+option(BOND_INTERRUPTS "Let applications interrupt running Bond code (BOND_INTERRUPTS_ENABLED)" OFF)
 set(BOND_USER_CONFIG_HEADER "" CACHE STRING
   "Header included by bond/conf.h to configure Bond, e.g. to replace its containers. It must be found on the include path of Bond and of every target that links it, or be an absolute path.")
 
@@ -111,6 +112,9 @@ target_compile_features(bond_lib PUBLIC cxx_std_17)
 target_compile_definitions(bond_lib PUBLIC $<$<NOT:$<CONFIG:Debug>>:BOND_ASSERTS_ENABLED=0>)
 if(NOT BOND_RUNTIME_CHECKS)
   target_compile_definitions(bond_lib PUBLIC BOND_RUNTIME_CHECKS_ENABLED=0)
+endif()
+if(BOND_INTERRUPTS)
+  target_compile_definitions(bond_lib PUBLIC BOND_INTERRUPTS_ENABLED=1)
 endif()
 if(BOND_USER_CONFIG_HEADER)
   target_compile_definitions(bond_lib PUBLIC "BOND_USER_CONFIG_HEADER=\"${BOND_USER_CONFIG_HEADER}\"")
@@ -203,12 +207,18 @@ if(BOND_BUILD_TEST_FRAMEWORK)
 endif()
 
 if(BOND_BUILD_TESTS)
+  # The interrupt tests interrupt a VM from a second thread.
+  if(BOND_INTERRUPTS)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+    set(BOND_TEST_THREAD_LIBS Threads::Threads)
+  endif()
   set(BOND_TEST_TARGETS)
   foreach(test_src IN LISTS TEST_SOURCES)
     get_filename_component(test_name ${test_src} NAME_WE)
     bond_target_name(test_target ${test_name})
     add_executable(${test_target} ${test_src})
-    target_link_libraries(${test_target} PRIVATE bond_lib bond_framework ${CMAKE_DL_LIBS})
+    target_link_libraries(${test_target} PRIVATE bond_lib bond_framework ${CMAKE_DL_LIBS} ${BOND_TEST_THREAD_LIBS})
     set_target_properties(${test_target} PROPERTIES
       OUTPUT_NAME ${test_name}
       RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/testbin"

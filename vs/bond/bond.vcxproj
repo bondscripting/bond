@@ -62,6 +62,7 @@
     <ClInclude Include="..\..\include\bond\io\streamfactory.h" />
     <ClInclude Include="..\..\include\bond\private\algorithm.h" />
     <ClInclude Include="..\..\include\bond\private\assert.h" />
+    <ClInclude Include="..\..\include\bond\private\atomic.h" />
     <ClInclude Include="..\..\include\bond\private\cmath.h" />
     <ClInclude Include="..\..\include\bond\private\cstdio.h" />
     <ClInclude Include="..\..\include\bond\private\cstdlib.h" />
@@ -78,6 +79,7 @@
     <ClInclude Include="..\..\include\bond\private\codesegment.h" />
     <ClInclude Include="..\..\include\bond\private\vm.h" />
     <ClInclude Include="..\..\include\bond\stl\algorithm.h" />
+    <ClInclude Include="..\..\include\bond\stl\atomic.h" />
     <ClInclude Include="..\..\include\bond\stl\autostack.h" />
     <ClInclude Include="..\..\include\bond\stl\cmath.h" />
     <ClInclude Include="..\..\include\bond\stl\cstdio.h" />

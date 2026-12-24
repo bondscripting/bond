@@ -111,6 +111,9 @@
     <ClInclude Include="..\..\include\bond\stl\algorithm.h">
       <Filter>Header Files\include\bond\stl</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\stl\atomic.h">
+      <Filter>Header Files\include\bond\stl</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\stl\autostack.h">
       <Filter>Header Files\include\bond\stl</Filter>
     </ClInclude>
@@ -217,6 +220,9 @@
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\bond\private\assert.h">
+      <Filter>Header Files\include\bond\private</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\include\bond\private\atomic.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\bond\private\cmath.h">

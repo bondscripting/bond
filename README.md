@@ -200,6 +200,7 @@ These options configure Bond:
 | Option | Default | Description |
 | --- | --- | --- |
 | `BOND_RUNTIME_CHECKS` | `ON` | Validates the use of the VM API at run time (`BOND_RUNTIME_CHECKS_ENABLED`). |
+| `BOND_INTERRUPTS` | `OFF` | Lets an application stop running Bond code, such as an infinite loop, with `VM::RequestInterrupt()` (`BOND_INTERRUPTS_ENABLED`). It adds a check to the branch instructions that loops are made of. |
 | `BOND_USER_CONFIG_HEADER` | empty | A header included by `bond/conf.h` to configure Bond, e.g. to replace its containers. |
 | `BOND_BUILD_TOOLS`, `BOND_BUILD_TESTS`, `BOND_BUILD_TEST_FRAMEWORK`, `BOND_BUILD_UTILS` | `ON` only when top-level | Define the developer targets. |
 | `BOND_ENABLE_DEFAULT_WARNINGS` | `ON` only when top-level | Compiles Bond's own targets with extra warnings. They are never applied to the application's targets. |
@@ -217,7 +218,7 @@ find_package(Bond 0.9 CONFIG REQUIRED)
 target_link_libraries(myapp PRIVATE Bond::bond)
 ```
 
-Bond reports errors by throwing `Bond::Exception` and, when memory cannot be allocated, `std::bad_alloc`, so an application should catch both. `Bond::Exception::GetCode()` identifies the kind of error, e.g. `STACK_OVERFLOW` or `INVALID_CBO`, and `GetMessageText()` describes it. `BOND_RUNTIME_CHECKS_ENABLED` and the `BOND_USER_*_HEADER` macros that replace Bond's containers must be the same in Bond and in the application. Invoking `BOND_CHECK_LIBRARY_CONFIGURATION()` from `bond/systems/configuration.h` at startup detects most mismatches.
+Bond reports errors by throwing `Bond::Exception` and, when memory cannot be allocated, `std::bad_alloc`, so an application should catch both. `Bond::Exception::GetCode()` identifies the kind of error, e.g. `STACK_OVERFLOW` or `INVALID_CBO`, and `GetMessageText()` describes it. `BOND_RUNTIME_CHECKS_ENABLED`, `BOND_INTERRUPTS_ENABLED` and the `BOND_USER_*_HEADER` macros that replace Bond's containers and atomic type must be the same in Bond and in the application. Invoking `BOND_CHECK_LIBRARY_CONFIGURATION()` from `bond/systems/configuration.h` at startup detects most mismatches.
 
 ### With make
 

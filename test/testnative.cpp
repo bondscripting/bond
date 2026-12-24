@@ -13,6 +13,12 @@
 #include "bond/tools/nativebindinggenerator.h"
 #include "bond/vm/cboloader.h"
 #include "nativestructs.inl"
+#if BOND_INTERRUPTS_ENABLED
+#include "bond/types/opcodes.h"
+#include "framework/farbranchsource.h"
+#include <chrono>
+#include <thread>
+#endif
 
 class Vector3
 {
@@ -372,6 +378,247 @@ DEFINE_VM_TEST_WITH_BINDING(NativeRecursion, "scripts/vm_NativeRecursion.bond", 
 }
 
 
+#if BOND_INTERRUPTS_ENABLED
+namespace
+{
+void RequestInterrupt(Bond::StackFrame &frame)
+{
+	frame.GetVM().RequestInterrupt();
+}
+
+
+void SwallowInterrupt(Bond::StackFrame &frame)
+{
+	Bond::VM &vm = frame.GetVM();
+	bool interrupted = false;
+	vm.RequestInterrupt();
+	try
+	{
+		int32_t result = 0;
+		vm.CallFunction("Countdown", &result, int32_t(3));
+	}
+	catch (const Bond::Exception &e)
+	{
+		interrupted = e.GetCode() == Bond::Exception::INTERRUPTED;
+	}
+	frame.SetReturnValue(interrupted);
+}
+
+
+void DoNothing(Bond::StackFrame &) {}
+
+
+const Bond::NativeFunctionBinding INTERRUPT_BINDING_FUNCTIONS[] =
+{
+	{"RequestInterrupt", RequestInterrupt, nullptr},
+	{"SwallowInterrupt", SwallowInterrupt, nullptr},
+	{"DoNothing", DoNothing, nullptr},
+	{nullptr, nullptr, nullptr}
+};
+
+const Bond::NativeBindingCollection INTERRUPT_BINDING_COLLECTION = {INTERRUPT_BINDING_FUNCTIONS, 3};
+
+// The first binding only, for sources that declare no other native function.
+const Bond::NativeBindingCollection REQUEST_BINDING_COLLECTION = {INTERRUPT_BINDING_FUNCTIONS, 1};
+
+
+// Returns the number of bytes of operands at pc, which follows the opcode.
+size_t GetOperandSize(const uint8_t *code, size_t pc, Bond::OpCode opCode)
+{
+	using namespace Bond;
+	switch (GetOpCodeParamType(opCode))
+	{
+		case OC_PARAM_NONE: return 0;
+		case OC_PARAM_CHAR:
+		case OC_PARAM_UCHAR: return 1;
+		case OC_PARAM_SHORT_CHAR: return 3;
+		case OC_PARAM_SHORT_SHORT: return 4;
+		case OC_PARAM_SHORT_SHORT_CHAR: return 5;
+		case OC_PARAM_LOOKUPSWITCH:
+		{
+			const size_t start = AlignUp(pc, sizeof(Value32));
+			uint32_t numMatches = 0;
+			memcpy(&numMatches, code + start + sizeof(Value32), sizeof(numMatches));
+			return (start - pc) + ((2 + (2 * size_t(numMatches))) * sizeof(Value32));
+		}
+		case OC_PARAM_TABLESWITCH:
+		{
+			const size_t start = AlignUp(pc, sizeof(Value32));
+			int32_t range[2] = {0, 0};
+			memcpy(range, code + start + sizeof(Value32), sizeof(range));
+			return (start - pc) + (size_t(4 + range[1] - range[0]) * sizeof(Value32));
+		}
+		default: return 2;
+	}
+}
+
+
+// Asserts that every backward branch of the function, and at least one, has the given opcode. For ext, the
+// branch is in the function's extended instruction table.
+void AssertBackEdge(const Bond::VM &vm, const char *functionName, Bond::OpCode expectedOpCode)
+{
+	using namespace Bond;
+	const Function *function = vm.GetCodeSegment().FindFunction(functionName);
+	ASSERT_FORMAT(function != nullptr, "Failed to look up '%s'.", functionName);
+
+	size_t numBackEdges = 0;
+	size_t pc = 0;
+	while (pc < function->mCodeSize)
+	{
+		const OpCode opCode = OpCode(function->mCode[pc++]);
+		int32_t offset = 0;
+		if (GetOpCodeParamType(opCode) == OC_PARAM_OFF16)
+		{
+			int16_t shortOffset = 0;
+			memcpy(&shortOffset, function->mCode + pc, sizeof(shortOffset));
+			offset = shortOffset;
+		}
+		else if (opCode == OPCODE_EXT)
+		{
+			uint16_t extIndex = 0;
+			memcpy(&extIndex, function->mCode + pc, sizeof(extIndex));
+			offset = function->mExtTable[extIndex].mOperand;
+		}
+		if (offset < 0)
+		{
+			++numBackEdges;
+			ASSERT_FORMAT(opCode == expectedOpCode, "Expected '%s' to loop with %s, but it does with %s.",
+				functionName, GetOpCodeMnemonic(expectedOpCode), GetOpCodeMnemonic(opCode));
+		}
+		pc += GetOperandSize(function->mCode, pc, opCode);
+	}
+	ASSERT_FORMAT(numBackEdges > 0, "Expected '%s' to have a backward branch.", functionName);
+}
+
+
+// Calls a function that requests an interrupt and then reaches the branch that closes its loop.
+template <typename... Args>
+void ValidateLoopInterrupt(Bond::VM &vm, const char *functionName, Bond::OpCode opCode, Args... args)
+{
+	using namespace Bond;
+	AssertBackEdge(vm, functionName, opCode);
+
+	int32_t result = 0;
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted\nint Loop", vm.CallFunction(functionName, &result, args...));
+	ASSERT_FORMAT(vm.IsInterruptRequested(), "The interrupt of '%s' is no longer pending.", functionName);
+	vm.ClearInterrupt();
+}
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(Interrupts, "scripts/vm_Interrupts.bond", &INTERRUPT_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	int32_t result = 0;
+	ASSERT_MESSAGE(!vm.IsInterruptRequested(), "An interrupt is pending in a new VM.");
+	VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(5), int32_t(5));
+
+	// Every branch that the compiler uses to close a loop.
+	ValidateLoopInterrupt(vm, "LoopIfzi", OPCODE_IFZI, true);
+	ValidateLoopInterrupt(vm, "LoopIfnzi", OPCODE_IFNZI, int32_t(3));
+	ValidateLoopInterrupt(vm, "LoopIfzl", OPCODE_IFZL, int64_t(-1));
+	ValidateLoopInterrupt(vm, "LoopIfnzl", OPCODE_IFNZL, int64_t(3));
+	ValidateLoopInterrupt(vm, "LoopIfeqi", OPCODE_IFEQI, int32_t(0), int32_t(1));
+	ValidateLoopInterrupt(vm, "LoopIfnei", OPCODE_IFNEI, int32_t(0), int32_t(3));
+	ValidateLoopInterrupt(vm, "LoopIflti", OPCODE_IFLTI, int32_t(0), int32_t(3));
+	ValidateLoopInterrupt(vm, "LoopIfgei", OPCODE_IFGEI, int32_t(3), int32_t(0));
+	ValidateLoopInterrupt(vm, "LoopIfgti", OPCODE_IFGTI, int32_t(3), int32_t(0));
+	ValidateLoopInterrupt(vm, "LoopIflei", OPCODE_IFLEI, int32_t(0), int32_t(3));
+	ValidateLoopInterrupt(vm, "LoopGoto", OPCODE_GOTO, int32_t(3));
+
+	// Calls to Bond and native functions, from Bond code.
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted\nint Countdown(", vm.CallFunction("CallAfterRequest", &result));
+	vm.ClearInterrupt();
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted\nvoid DoNothing(", vm.CallFunction("CallNativeAfterRequest", &result));
+	vm.ClearInterrupt();
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted\nint Countdown(", vm.CallFunction("SwallowInNative", &result));
+	vm.ClearInterrupt();
+	VALIDATE_FUNCTION_CALL(uint32_t, "SwallowInterrupt", uint32_t(1));
+	vm.ClearInterrupt();
+
+	// A request made before a call isn't lost, and stays pending until it is cleared.
+	vm.RequestInterrupt();
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted", vm.CallFunction("Countdown", &result, int32_t(0)));
+	ASSERT_BOND_EXCEPTION(Exception::INTERRUPTED, "Interrupted", vm.CallVoidFunction("DoNothing"));
+	vm.ClearInterrupt();
+	ASSERT_MESSAGE(!vm.IsInterruptRequested(), "ClearInterrupt() did not withdraw the request.");
+	VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(5), int32_t(5));
+
+	// The stack limit is restored.
+	ASSERT_BOND_EXCEPTION(Exception::STACK_OVERFLOW, nullptr, vm.CallFunction("Recurse", &result, int32_t(0)));
+
+	// A second thread interrupts an infinite loop. Without the delay, the request often coincides with
+	// the start of the call, which must not overwrite it.
+	for (int32_t i = 0; i < 200; ++i)
+	{
+		std::thread watchdog([&vm, i]()
+			{
+				if (i == 0)
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(50));
+				}
+				vm.RequestInterrupt();
+			});
+		bool interrupted = false;
+		try
+		{
+			vm.CallVoidFunction("Forever");
+		}
+		catch (const Exception &e)
+		{
+			interrupted = e.GetCode() == Exception::INTERRUPTED;
+		}
+		watchdog.join();
+		ASSERT_MESSAGE(interrupted, "The infinite loop was not interrupted.");
+		vm.ClearInterrupt();
+		VALIDATE_FUNCTION_CALL(int32_t, "Countdown", int32_t(5), int32_t(5));
+	}
+}
+
+
+namespace
+{
+void ValidateInterruptFarBranch(Bond::VM &vm)
+{
+	ValidateLoopInterrupt(vm, "LoopFar", Bond::OPCODE_EXT, int32_t(3), int32_t(1));
+}
+}
+
+
+// A loop whose body is too large for a 16-bit branch offset is closed by an ext instruction.
+DEFINE_TEST(InterruptFarBranch)
+{
+	Bond::DefaultAllocator allocator;
+	{
+		TestFramework::SourceBuffer source((TestFramework::SourceBuffer::allocator_type(&allocator)));
+		auto append = [&source](const char *text)
+		{
+			for (; *text != '\0'; ++text)
+			{
+				source.push_back(*text);
+			}
+		};
+		append("native { void RequestInterrupt(); }\nint LoopFar(int n, int c) { int x = 0; RequestInterrupt(); do {\n");
+		for (int32_t i = 0; i < (TestFramework::FAR_BRANCH_PAD_TERMS / 8); ++i)
+		{
+			append("x = x + ((c+c+c+c)+(c+c+c+c));\n");
+		}
+		append("n = n - 1; } while (n != 0); return x; }\n");
+		TestFramework::RunVMTestOnSource(
+			__FILE__, __LINE__, "InterruptFarBranch", source.data(), source.size(),
+			&ValidateInterruptFarBranch, &REQUEST_BINDING_COLLECTION);
+	}
+}
+#else
+// Interrupts are opt-in: configure CMake with -DBOND_INTERRUPTS=ON to run these tests.
+DEFINE_TEST(Interrupts) {}
+
+
+DEFINE_TEST(InterruptFarBranch) {}
+#endif
+
+
 namespace
 {
 const size_t MAX_BINDING_FILE_SIZE = 4 * 1024;
@@ -478,5 +725,7 @@ DEFINE_TEST(NativeBindingGenerator)
   TEST_ITEM(NativeUserData)                     \
   TEST_ITEM(NativeRecursion)                    \
   TEST_ITEM(NativeBindingGenerator)             \
+  TEST_ITEM(Interrupts)                         \
+  TEST_ITEM(InterruptFarBranch)                 \
 
 RUN_TESTS(Native, TEST_ITEMS)

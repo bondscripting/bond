@@ -13,6 +13,7 @@
 #else
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cinttypes>
 #include <cmath>
@@ -94,6 +95,7 @@
 #include "bond/io/stream.h"
 #include "bond/io/streamfactory.h"
 #include "bond/stl/algorithm.h"
+#include "bond/stl/atomic.h"
 #include "bond/stl/autostack.h"
 #include "bond/stl/cmath.h"
 #include "bond/stl/cstdio.h"

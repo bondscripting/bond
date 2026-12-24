@@ -109,6 +109,12 @@ stack overflow, which raises an error. When the VM sets up an invocation's frame
 - the calls in progress have not used more of the native stack than the limit set with
   `VM::SetNativeStackLimit`, since each invocation also uses some of the native stack.
 
+When Bond is built with `BOND_INTERRUPTS_ENABLED`, an application can also interrupt running bytecode
+with `VM::RequestInterrupt`, which raises an error. The VM notices the request at invocations and at
+the instructions that the compiler closes loops with: `goto`, `ext` and the `if` branches, such as
+`ifnzi` and `iflti`. It does not check for one at `brz`, `brnz`, `nbrz`, `nbrnz`, `lookupswitch` or
+`tableswitch`, which the compiler only emits as forward branches.
+
 ---
 
 ## 2. Notation and encoding

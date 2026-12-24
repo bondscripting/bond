@@ -1,0 +1,146 @@
+native
+{
+	// Requests an interrupt of the VM that executes it.
+	void RequestInterrupt();
+
+	// Requests an interrupt, calls Countdown(3), swallows the interrupt and returns whether there was one.
+	bool SwallowInterrupt();
+
+	void DoNothing();
+}
+
+
+// The loops below are finite and make no calls after the request, so the branch that closes the loop
+// is the first instruction that can notice the interrupt. If it does not, the function returns. Each
+// is named after the opcode of that branch.
+int LoopIfzi(bool b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; b = !b; } while (!b);
+	return i;
+}
+
+int LoopIfnzi(int n)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; --n; } while (n != 0);
+	return i;
+}
+
+int LoopIfzl(long n)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; ++n; } while (n == 0l);
+	return i;
+}
+
+int LoopIfnzl(long n)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; --n; } while (n != 0l);
+	return i;
+}
+
+int LoopIfeqi(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; ++a; } while (a == b);
+	return i;
+}
+
+int LoopIfnei(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; ++a; } while (a != b);
+	return i;
+}
+
+int LoopIflti(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; ++a; } while (a < b);
+	return i;
+}
+
+int LoopIfgei(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; --a; } while (a >= b);
+	return i;
+}
+
+int LoopIfgti(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; --a; } while (a > b);
+	return i;
+}
+
+int LoopIflei(int a, int b)
+{
+	int i = 0;
+	RequestInterrupt();
+	do { ++i; ++a; } while (a <= b);
+	return i;
+}
+
+// The switch does not notice the interrupt, so the goto of the continue is the first to do so.
+int LoopGoto(int n)
+{
+	int i = 0;
+	RequestInterrupt();
+	while (true)
+	{
+		switch (n)
+		{
+			case 0: return i;
+			default: --n; ++i; continue;
+		}
+	}
+	return i;
+}
+
+
+void Forever()
+{
+	while (true) {}
+}
+
+int Countdown(int n)
+{
+	return (n <= 0) ? 0 : Countdown(n - 1) + 1;
+}
+
+int Recurse(int n)
+{
+	return Recurse(n + 1) + 1;
+}
+
+int CallAfterRequest()
+{
+	RequestInterrupt();
+	return Countdown(0);
+}
+
+int CallNativeAfterRequest()
+{
+	RequestInterrupt();
+	DoNothing();
+	return 1;
+}
+
+// The request outlives the exception that the native function swallows, so Countdown fails too.
+int SwallowInNative()
+{
+	SwallowInterrupt();
+	return Countdown(1);
+}
