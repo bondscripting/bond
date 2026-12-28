@@ -133,6 +133,7 @@
 #include "bond/vm/cboloader.h"
 #include "bond/vm/codesegment.h"
 #include "bond/vm/collector.h"
+#include "bond/vm/functionref.h"
 #include "bond/vm/vm.h"
 #include <cstring>
 

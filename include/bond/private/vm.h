@@ -241,29 +241,48 @@ inline Invocation::Invocation(VM &vm, const Function &function, ReturnType *retu
 }
 
 
+inline Invocation::Invocation(VM &vm, const Function &function, void *returnPointer, SignatureChecked):
+	StackFrames::Element(vm.mStackFrames, vm),
+	mNextArg(0)
+{
+	Initialize(vm, function, returnPointer);
+}
+
+
 template <typename ArgType>
 inline void Invocation::PushArg(const ArgType &arg)
 {
-	if constexpr (Bond::is_enum_v<ArgType>)
-	{
-		PushArg(Bond::underlying_type_t<ArgType>(arg));
-	}
-	else if constexpr (Bond::is_null_pointer_v<ArgType>)
+	if constexpr (Bond::is_null_pointer_v<ArgType>)
 	{
 		PushArg(static_cast<void *>(nullptr));
 	}
 	else
 	{
-		StackFrame &frame = GetValue();
-
 #if BOND_RUNTIME_CHECKS_ENABLED
+		const StackFrame &frame = GetValue();
 		if (mNextArg >= frame.mFunction->mParamListSignature.mParamCount)
 		{
 			frame.mVm.RaiseError(Exception::API_MISUSE, "Attempt to call function with too many arguments.");
 		}
+		frame.GetArgRef<ArgType>(mNextArg);
 #endif
 
-		ArgType &destination = frame.GetArgRef<ArgType>(mNextArg);
+		StoreArg(arg);
+	}
+}
+
+
+template <typename ArgType>
+inline void Invocation::StoreArg(const ArgType &arg)
+{
+	if constexpr (Bond::is_enum_v<ArgType>)
+	{
+		StoreArg(Bond::underlying_type_t<ArgType>(arg));
+	}
+	else
+	{
+		StackFrame &frame = GetValue();
+		ArgType &destination = frame.GetArgStorage<ArgType>(mNextArg);
 		if constexpr (Bond::is_integral_v<ArgType> && (sizeof(ArgType) == BOND_BOOL_SIZE))
 		{
 			// Store bools as 0 or 1 regardless of the type used to pass them.

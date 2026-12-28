@@ -24,6 +24,9 @@ class StreamFactory;
 class Invocation;
 class VM;
 
+template <typename Signature>
+class FunctionRef;
+
 namespace Private
 {
 struct NativeFrameAccess;
@@ -189,9 +192,11 @@ typedef AutoStack<StackFrame> StackFrames;
 /// validates that all arguments have been pushed. Violations throw a Bond::Exception.
 ///
 /// VM::CallFunction and VM::CallVoidFunction are convenient alternatives for calls whose
-/// arguments are all known up front.
+/// arguments are all known up front. A FunctionRef is the best choice for a function whose signature
+/// is known at compile time, in particular if it is called repeatedly: it looks up the function and
+/// checks its signature only once.
 ///
-/// \sa StackFrame, VM
+/// \sa FunctionRef, StackFrame, VM
 class BOND_API Invocation: private StackFrames::Element
 {
 public:
@@ -262,6 +267,18 @@ public:
 	Invocation &operator=(const Invocation &other) = delete;
 
 private:
+	template <typename Signature>
+	friend class FunctionRef;
+
+	// Selects the constructor that doesn't validate the return type.
+	struct SignatureChecked {};
+
+	inline Invocation(VM &vm, const Function &function, void *returnPointer, SignatureChecked);
+
+	// Equivalent to PushArg without any validation.
+	template <typename ArgType>
+	void StoreArg(const ArgType &arg);
+
 	void Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer);
 	void Initialize(VM &vm, const char *functionName, void *returnPointer);
 	void Initialize(VM &vm, const Function &function, void *returnPointer);

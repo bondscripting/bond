@@ -79,6 +79,7 @@
     <ClInclude Include="..\..\include\bond\private\vector.h" />
     <ClInclude Include="..\..\include\bond\private\codesegment.h" />
     <ClInclude Include="..\..\include\bond\private\bindnative.h" />
+    <ClInclude Include="..\..\include\bond\private\functionref.h" />
     <ClInclude Include="..\..\include\bond\private\vm.h" />
     <ClInclude Include="..\..\include\bond\stl\algorithm.h" />
     <ClInclude Include="..\..\include\bond\stl\atomic.h" />
@@ -116,6 +117,7 @@
     <ClInclude Include="..\..\include\bond\vm\cboloader.h" />
     <ClInclude Include="..\..\include\bond\vm\codesegment.h" />
     <ClInclude Include="..\..\include\bond\vm\collector.h" />
+    <ClInclude Include="..\..\include\bond\vm\functionref.h" />
     <ClInclude Include="..\..\include\bond\vm\vm.h" />
     <ClInclude Include="..\..\source\private\libinclude_embedded_cpp.h" />
     <ClInclude Include="..\..\source\private\libruntime32_io_cbo_embedded.h" />
@@ -173,6 +175,7 @@
     <ClCompile Include="..\..\source\memoryinputstream.cpp" />
     <ClCompile Include="..\..\source\memoryoutputstream.cpp" />
     <ClCompile Include="..\..\source\memorystreamfactory.cpp" />
+    <ClCompile Include="..\..\source\functionref.cpp" />
     <ClCompile Include="..\..\source\nativebindinggenerator.cpp" />
     <ClCompile Include="..\..\source\opcodes.cpp" />
     <ClCompile Include="..\..\source\outputstream.cpp" />

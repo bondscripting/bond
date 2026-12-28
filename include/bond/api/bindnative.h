@@ -53,7 +53,7 @@ namespace Bond
 /// \param name The fully qualified name of the Bond function with its elements separated by the '.'
 ///        character, e.g. "Namespace.Function".
 /// \param userData The value of NativeFunctionBinding::mUserData.
-/// \sa NativeFunctionBinding
+/// \sa FunctionRef, NativeFunctionBinding
 template <auto FUNCTION>
 constexpr NativeFunctionBinding BindNative(const char *name, void *userData = nullptr);
 

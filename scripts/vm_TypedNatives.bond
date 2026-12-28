@@ -76,4 +76,6 @@ bool SmallReturnsAreWidened()
 		(NextShort(32767) == -32768) && (NextUShort(65534) == 65535) && (Not(false) == true);
 }
 
+bool IsTrue(bool b) { return b == true; }
+
 }

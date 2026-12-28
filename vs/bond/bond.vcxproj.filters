@@ -399,6 +399,12 @@
     <ClInclude Include="..\..\include\bond\private\bindnative.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\private\functionref.h">
+      <Filter>Header Files\include\bond\private</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\include\bond\vm\functionref.h">
+      <Filter>Header Files\include\bond\vm</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\private\vm.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
@@ -498,6 +504,9 @@
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\memoryoutputstream.cpp">
+      <Filter>Source Files\source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\functionref.cpp">
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\nativebindinggenerator.cpp">

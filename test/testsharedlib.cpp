@@ -27,6 +27,7 @@
 #include "bond/systems/exception.h"
 #include "bond/vm/cboloader.h"
 #include "bond/vm/codesegment.h"
+#include "bond/vm/functionref.h"
 #include "bond/vm/vm.h"
 #include <cstdint>
 #include <cstdio>
@@ -390,9 +391,12 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 			vm.CallFunction("AddViaNative", &sum, int32_t(20), int32_t(22));
 
 			const Bond::CodeSegment &codeSegment = vm.GetCodeSegment();
-			int32_t typedResult = 0;
-			vm.CallFunction("ExeNativeTyped", &typedResult, int32_t(-5), 2.0);
-			ASSERT_MESSAGE(typedResult == -3, "ExeNativeTyped returned the wrong value.");
+			const Bond::FunctionRef<int32_t(int32_t, int32_t)> addViaNative(codeSegment, "AddViaNative");
+			ASSERT_MESSAGE(addViaNative(vm, 3, 4) == 7, "AddViaNative returned the wrong value.");
+			const Bond::FunctionRef<int16_t(int32_t, double)> typedNative(codeSegment, "ExeNativeTyped");
+			ASSERT_MESSAGE(typedNative(vm, -5, 2.0) == -3, "ExeNativeTyped returned the wrong value.");
+			ASSERT_BOND_EXCEPTION(Bond::Exception::API_MISUSE, "Attempt to reference function 'AddViaNative' using wrong signature.",
+				Bond::FunctionRef<void()>(codeSegment, "AddViaNative"));
 
 			ASSERT_MESSAGE(codeSegment.GetData<int32_t>("GLOBAL_VALUE") == 1234, "GLOBAL_VALUE has the wrong value.");
 			ASSERT_BOND_EXCEPTION(Bond::Exception::UNRESOLVED_SYMBOL, "Failed to look up data 'MISSING'.", codeSegment.GetData<int32_t>("MISSING"));

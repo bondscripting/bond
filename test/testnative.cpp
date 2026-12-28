@@ -13,6 +13,7 @@
 #include "bond/systems/defaultallocator.h"
 #include "bond/tools/nativebindinggenerator.h"
 #include "bond/vm/cboloader.h"
+#include "bond/vm/functionref.h"
 #include "nativestructs.inl"
 #include "typednativesbinding.inl"
 #if BOND_INTERRUPTS_ENABLED
@@ -387,19 +388,8 @@ namespace
 template <typename ReturnType, typename... Args>
 void ValidateTypedCall(Bond::VM &vm, const char *functionName, ReturnType expectedResult, Args... args)
 {
-	if constexpr (Bond::is_integral_v<ReturnType> && (sizeof(ReturnType) < sizeof(int32_t)))
-	{
-		// Small integers are returned widened to 32 bits.
-		int32_t result = 0;
-		vm.CallFunction(functionName, &result, args...);
-		ASSERT_FORMAT(result == int32_t(expectedResult), "'%s' returned the wrong value.", functionName);
-	}
-	else
-	{
-		ReturnType result{};
-		vm.CallFunction(functionName, &result, args...);
-		ASSERT_FORMAT(result == expectedResult, "'%s' returned the wrong value.", functionName);
-	}
+	const Bond::FunctionRef<ReturnType(Args...)> function(vm.GetCodeSegment(), functionName);
+	ASSERT_FORMAT(function(vm, args...) == expectedResult, "'%s' returned the wrong value.", functionName);
 }
 
 
@@ -410,7 +400,7 @@ void ValidateTypedCall(Bond::VM &vm, const char *functionName, ReturnType expect
 }
 
 
-// The native functions are bound with BindNative.
+// The native functions are bound with BindNative, and called with FunctionRefs of the same types.
 DEFINE_VM_TEST_WITH_BINDING(TypedNatives, "scripts/vm_TypedNatives.bond", &Typed::TYPED_BINDING_COLLECTION)
 {
 	using namespace Bond;
@@ -446,8 +436,8 @@ DEFINE_VM_TEST_WITH_BINDING(TypedNatives, "scripts/vm_TypedNatives.bond", &Typed
 	const char *const scaleNames[] = {"Typed.ScalePair", "Typed.CallScalePair"};
 	for (const char *name: scaleNames)
 	{
-		Typed::Pair scaled = {0, 0.0};
-		vm.CallFunction(name, &scaled, pair, int32_t(4));
+		const FunctionRef<Typed::Pair(Typed::Pair, int32_t)> scale(vm.GetCodeSegment(), name);
+		const Typed::Pair scaled = scale(vm, pair, 4);
 		ASSERT_FORMAT((scaled.a == 12) && (scaled.b == 2.0), "'%s' returned the wrong value.", name);
 	}
 
@@ -455,7 +445,8 @@ DEFINE_VM_TEST_WITH_BINDING(TypedNatives, "scripts/vm_TypedNatives.bond", &Typed
 	for (const char *name: storeNames)
 	{
 		int32_t value = 0;
-		vm.CallVoidFunction(name, &value, int32_t(23));
+		const FunctionRef<void(int32_t *, int32_t)> store(vm.GetCodeSegment(), name);
+		store(vm, &value, 23);
 		ASSERT_FORMAT(value == 23, "'%s' stored the wrong value.", name);
 	}
 
@@ -520,16 +511,72 @@ DEFINE_VM_TEST_WITH_BINDING(TypedMemberFunctions, "scripts/vm_NativeStructs.bond
 {
 	using namespace Bond;
 
+	const CodeSegment &codeSegment = vm.GetCodeSegment();
+	const FunctionRef<void(MethodVector *, int32_t, int32_t, int32_t)> set(codeSegment, "SetVector3");
+	const FunctionRef<int32_t(const MethodVector *)> getX(codeSegment, "GetVector3X");
+	const FunctionRef<int32_t(const MethodVector *)> getY(codeSegment, "GetVector3Y");
+	const FunctionRef<int32_t(const MethodVector *)> getZ(codeSegment, "GetVector3Z");
+	const FunctionRef<int32_t(const MethodVector *, const MethodVector *)> dot(codeSegment, "DotVector3");
+
 	MethodVector a(0, 0, 0);
 	const MethodVector b(5, -6, 7);
-	vm.CallVoidFunction("SetVector3", &a, int32_t(2), int32_t(3), int32_t(4));
-	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3X", int32_t(2), &a);
-	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3Y", int32_t(3), &a);
-	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3Z", int32_t(4), &a);
+	set(vm, &a, 2, 3, 4);
+	ASSERT_MESSAGE(getX(vm, &a) == 2, "GetVector3X returned the wrong value.");
+	ASSERT_MESSAGE(getY(vm, &a) == 3, "GetVector3Y returned the wrong value.");
+	ASSERT_MESSAGE(getZ(vm, &a) == 4, "GetVector3Z returned the wrong value.");
 
 	gNumDotCalls = 0;
-	VALIDATE_FUNCTION_CALL(int32_t, "DotVector3", int32_t(20), &a, &b);
+	ASSERT_MESSAGE(dot(vm, &a, &b) == 20, "DotVector3 returned the wrong value.");
 	ASSERT_MESSAGE(gNumDotCalls == 1, "The member function did not receive the user data of its binding.");
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(FunctionRefs, "scripts/vm_TypedNatives.bond", &Typed::TYPED_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	const CodeSegment &codeSegment = vm.GetCodeSegment();
+
+	// Arguments are converted to the types of the signature, and bools are stored as 0 or 1.
+	const FunctionRef<double(double)> half(codeSegment, "Typed.CallHalfD");
+	ASSERT_MESSAGE(half(vm, 3) == 1.5, "The argument was not converted to double.");
+	const FunctionRef<bool(uint8_t)> isTrue(codeSegment, "Typed.IsTrue");
+	ASSERT_MESSAGE(isTrue(vm, 23) && !isTrue(vm, 0), "The bool argument was not normalized.");
+
+	// One handle serves every VM that executes the code segment.
+	const FunctionRef<int32_t(int32_t)> getHostValue(codeSegment, "Typed.CallGetHostValue");
+	HostContext contextA = {100};
+	HostContext contextB = {200};
+	VM vmB(vm.GetAllocator(), codeSegment, 16 * 1024, nullptr, nullptr, nullptr, nullptr, &contextB);
+	vm.SetUserData(&contextA);
+	ASSERT_MESSAGE(getHostValue(vm, 1) == 101, "The first VM returned the wrong value.");
+	ASSERT_MESSAGE(getHostValue(vmB, 1) == 201, "The second VM returned the wrong value.");
+	vm.SetUserData(nullptr);
+
+	const FunctionRef<int32_t(int32_t)> empty;
+	ASSERT_MESSAGE(!empty && (empty.GetFunction() == nullptr), "A default constructed FunctionRef is not empty.");
+	const Function *function = codeSegment.FindFunction("Typed.NextInt");
+	ASSERT_MESSAGE(function != nullptr, "Failed to look up 'Typed.NextInt'.");
+	const FunctionRef<int32_t(int32_t)> nextInt(*function);
+	ASSERT_MESSAGE(nextInt && (nextInt.GetFunction() == function) && (nextInt(vm, 1) == 2), "FunctionRef refers to the wrong function.");
+	const FunctionRef<int32_t(int32_t)> byName(codeSegment, function->mName);
+	ASSERT_MESSAGE(byName.GetFunction() == function, "FunctionRef found the wrong function.");
+
+	// These are checked whatever the value of BOND_RUNTIME_CHECKS_ENABLED.
+	const char *const mismatch = "Attempt to reference function 'Typed.NextInt' using wrong signature. Expected 'int32_t (int32_t)'.";
+	ASSERT_BOND_EXCEPTION(Exception::UNRESOLVED_SYMBOL, "Failed to look up function 'Missing'.", FunctionRef<void()>(codeSegment, "Missing"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, mismatch, FunctionRef<float(int32_t)>(codeSegment, "Typed.NextInt"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, mismatch, FunctionRef<void(int32_t)>(codeSegment, "Typed.NextInt"));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, mismatch, FunctionRef<int32_t(int64_t)>(codeSegment, function->mName));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, mismatch, FunctionRef<int32_t()>{*function});
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, mismatch, FunctionRef<int32_t(int32_t, int32_t)>{*function});
+
+#if BOND_RUNTIME_CHECKS_ENABLED
+	const CodeSegment otherCodeSegment(nullptr, 0, nullptr, 0, nullptr, 0);
+	VM otherVm(vm.GetAllocator(), otherCodeSegment, 1024);
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call an empty FunctionRef.", empty(vm, 1));
+	ASSERT_BOND_EXCEPTION(Exception::API_MISUSE, "Attempt to call a function that does not belong to the code segment of the VM.", nextInt(otherVm, 1));
+#endif
 }
 
 
@@ -938,6 +985,7 @@ DEFINE_TEST(TypedNativeBindingGenerator)
   TEST_ITEM(NativeUserData)                     \
   TEST_ITEM(TypedNatives)                       \
   TEST_ITEM(TypedMemberFunctions)               \
+  TEST_ITEM(FunctionRefs)                       \
   TEST_ITEM(NativeRecursion)                    \
   TEST_ITEM(NativeBindingGenerator)             \
   TEST_ITEM(TypedNativeBindingGenerator)        \
