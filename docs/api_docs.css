@@ -1,0 +1,281 @@
+/*
+ * Extra style sheet for the documentation generated from cppapidox and bondapidox.
+ * Doxygen loads it after its own style sheets.
+ */
+
+/* Copied from doxygen.css, which omits these rules when there is an extra style sheet. */
+:root
+{
+	scrollbar-width: thin;
+	scrollbar-color: var(--scrollbar-thumb-color) var(--scrollbar-background-color);
+}
+
+:root.dark-mode
+{
+	color-scheme: dark;
+}
+
+::-webkit-scrollbar
+{
+	background-color: var(--scrollbar-background-color);
+	height: 12px;
+	width: 12px;
+}
+
+::-webkit-scrollbar-thumb
+{
+	border-radius: 6px;
+	box-shadow: inset 0 0 12px 12px var(--scrollbar-thumb-color);
+	border: solid 2px transparent;
+}
+
+::-webkit-scrollbar-corner
+{
+	background-color: var(--scrollbar-background-color);
+}
+
+/* Branding: use the colors of the web site's navigation bar for the menu bar. */
+#main-nav, #main-nav-mobile
+{
+	--nav-menu-background-color: #304860;
+	--nav-menu-foreground-color: white;
+	--nav-menu-active-bg: #101010;
+	--nav-menu-button-color: white;
+	--nav-text-normal-color: white;
+	--nav-arrow-color: white;
+	--nav-arrow-selected-color: white;
+	background-color: #304860;
+}
+
+#main-nav dark-mode-toggle, #main-nav-mobile dark-mode-toggle
+{
+	color: white;
+}
+
+#projectlogo
+{
+	padding: 0 4px;
+	vertical-align: middle;
+}
+
+/* The size is fixed so that the height of the header is known before the logo loads. */
+#projectlogo img
+{
+	display: block;
+	height: 40px;
+	width: 40px;
+}
+
+/* Turn the black half of the logo white and keep the other half blue. */
+html.dark-mode #projectlogo img
+{
+	filter: invert(1) hue-rotate(180deg);
+}
+
+/* Small screens. Doxygen switches to its collapsed menu at the same width. */
+@media (max-width: 767px)
+{
+	/*
+	 * Give the whole width to the content. The side panels are hidden with visibility rather than
+	 * display because Doxygen's scripts measure them and save their widths. The scripts also set
+	 * inline styles, which only !important can override.
+	 */
+	#side-nav, #page-nav
+	{
+		visibility: hidden;
+	}
+
+	#page-nav
+	{
+		position: absolute;
+	}
+
+	#container
+	{
+		grid-template-columns: minmax(0, 1fr) !important;
+	}
+
+	#doc-content
+	{
+		margin-left: 0 !important;
+	}
+
+	/* Text. */
+	div.contents, div.contents p, div.contents div, div.contents dl, div.contents table
+	{
+		font-size: 16px;
+		line-height: 1.5;
+	}
+
+	div.contents div.line
+	{
+		font-size: 13px;
+		line-height: 1.35;
+	}
+
+	div.contents
+	{
+		overflow-wrap: break-word;
+	}
+
+	div.contents code, div.contents .tt
+	{
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	/* Class diagrams scroll rather than shrink because their links are image maps. */
+	div.contents div.dyncontent
+	{
+		overflow-x: auto;
+	}
+
+	div.headertitle .title
+	{
+		overflow-wrap: anywhere;
+	}
+
+	div.contents dd
+	{
+		margin-inline-start: 16px;
+	}
+
+	div.contents dl.params > dd, div.contents dl.tparams > dd, div.contents dl.retval > dd,
+	div.contents dl.exception > dd
+	{
+		margin-inline-start: 0;
+	}
+
+	/* Member summaries: stack the type, the name and the description. */
+	table.memberdecls, table.memberdecls > tbody
+	{
+		display: block;
+	}
+
+	table.memberdecls > tbody > tr
+	{
+		display: block;
+	}
+
+	table.memberdecls > tbody > tr > td
+	{
+		box-sizing: border-box;
+		display: block;
+		overflow-wrap: anywhere;
+		text-align: left;
+		white-space: normal;
+		width: 100%;
+	}
+
+	table.memberdecls .memItemLeft, table.memberdecls .memItemRight, table.memberdecls .memTemplParams
+	{
+		border-left: 1px solid var(--memdecl-border-color);
+		border-right: 1px solid var(--memdecl-border-color);
+		font-size: 14px;
+		padding-left: 10px;
+		padding-right: 10px;
+	}
+
+	table.memberdecls .memItemLeft
+	{
+		border-bottom: none;
+		padding-bottom: 0;
+	}
+
+	/* Doxygen draws the top corners of the first row on both cells, which are now stacked. */
+	table.memberdecls .memItemRight
+	{
+		border-top: none !important;
+		border-top-right-radius: 0 !important;
+		padding-top: 0;
+	}
+
+	table.memberdecls .mdescLeft
+	{
+		display: none;
+	}
+
+	table.memberdecls .mdescRight
+	{
+		border-left: 1px solid var(--memdecl-border-color);
+		font-size: 15px;
+		padding: 4px 10px 6px 10px;
+	}
+
+	/* Member details: long prototypes scroll within their own box. */
+	.memitem
+	{
+		clear: both;
+		display: block !important;
+		margin-right: 0;
+	}
+
+	.memtitle
+	{
+		box-sizing: border-box;
+		max-width: calc(100% - 14px);
+		overflow-wrap: anywhere;
+	}
+
+	.memproto
+	{
+		overflow-x: auto;
+	}
+
+	div.contents table.memname
+	{
+		font-size: 13px;
+	}
+
+	/* Other wide tables. */
+	table.fieldtable, table.markdownTable, table.doxtable
+	{
+		box-sizing: border-box;
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
+	.fieldtable td.fieldtype, .fieldtable td.fieldname, .fieldtable td.fieldinit
+	{
+		font-size: 14px;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	table.params td, table.tparams td, table.retval td, table.exception td
+	{
+		vertical-align: top;
+	}
+
+	/* Lists of classes, files and topics: put the description below the name. */
+	div.directory table.directory, div.directory table.directory > tbody,
+	div.directory table.directory > tbody > tr, div.directory table.directory > tbody > tr > td
+	{
+		box-sizing: border-box;
+		display: block;
+		width: 100%;
+	}
+
+	div.directory table.directory > tbody > tr[style*='none']
+	{
+		display: none;
+	}
+
+	.directory td.entry
+	{
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	div.directory td.desc
+	{
+		border-left: none;
+		padding: 0 6px 4px 24px;
+	}
+
+	div.directory td.desc:empty
+	{
+		display: none;
+	}
+}
