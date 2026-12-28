@@ -145,12 +145,37 @@ DEFINE_VM_TEST(Math, "scripts/sanalyzer_IncludeLibraries.bond")
 
 	VALIDATE_FUNCTION_CALL(double, "Bond.AbsD", 2.5, -2.5);
 	VALIDATE_FUNCTION_CALL(float, "Bond.AbsF", 2.5f, -2.5f);
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.AbsC", 7, int8_t(-7));
 	VALIDATE_FUNCTION_CALL(int32_t, "Bond.AbsS", 7, int16_t(-7));
 	VALIDATE_FUNCTION_CALL(int32_t, "Bond.AbsI", 7, int32_t(-7));
 	VALIDATE_FUNCTION_CALL(int64_t, "Bond.AbsL", 7, int64_t(-7));
 
 	VALIDATE_FUNCTION_CALL(double, "Bond.LdexpD", 12.0, 1.5, int32_t(3));
 	VALIDATE_FUNCTION_CALL(float, "Bond.LdexpF", 12.0f, 1.5f, int32_t(3));
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.IlogbD", 3, 12.0);
+	VALIDATE_FUNCTION_CALL(int32_t, "Bond.IlogbF", -1, 0.5f);
+	VALIDATE_FUNCTION_CALL(int64_t, "Bond.LroundD", int64_t(-3), -2.5);
+	VALIDATE_FUNCTION_CALL(int64_t, "Bond.LroundF", int64_t(3), 2.5f);
+
+	int32_t exponent = 0;
+	VALIDATE_FUNCTION_CALL(double, "Bond.FrexpD", 0.75, 12.0, &exponent);
+	ASSERT_FORMAT(exponent == 4, "Expected exponent 4, but was %" BOND_PRId32 ".", exponent);
+	VALIDATE_FUNCTION_CALL(float, "Bond.FrexpF", -0.5f, -0.25f, &exponent);
+	ASSERT_FORMAT(exponent == -1, "Expected exponent -1, but was %" BOND_PRId32 ".", exponent);
+
+	double integralD = 0.0;
+	VALIDATE_FUNCTION_CALL(double, "Bond.ModfD", -0.25, -3.25, &integralD);
+	ASSERT_FORMAT(integralD == -3.0, "Expected integral part -3, but was %f.", integralD);
+	float integralF = 0.0f;
+	VALIDATE_FUNCTION_CALL(float, "Bond.ModfF", 0.5f, 2.5f, &integralF);
+	ASSERT_FORMAT(integralF == 2.0f, "Expected integral part 2, but was %f.", double(integralF));
+
+	int32_t quotient = 0;
+	VALIDATE_FUNCTION_CALL(double, "Bond.RemquoD", -1.0, 11.0, 4.0, &quotient);
+	ASSERT_FORMAT((quotient & 7) == 3, "Expected quotient bits 3, but quotient was %" BOND_PRId32 ".", quotient);
+	VALIDATE_FUNCTION_CALL(float, "Bond.RemquoF", 1.0f, 9.0f, 4.0f, &quotient);
+	ASSERT_FORMAT((quotient & 7) == 2, "Expected quotient bits 2, but quotient was %" BOND_PRId32 ".", quotient);
+
 	VALIDATE_FUNCTION_CALL(double, "Bond.FmodD", 1.5, 7.5, 2.0);
 	VALIDATE_FUNCTION_CALL(float, "Bond.FmodF", 1.5f, 7.5f, 2.0f);
 	VALIDATE_FUNCTION_CALL(double, "Bond.CopySignD", -3.0, 3.0, -0.0);
