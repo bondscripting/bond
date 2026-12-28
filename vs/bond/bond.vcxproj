@@ -27,6 +27,7 @@
     <ClInclude Include="..\..\include\bond\api\libruntime.h" />
     <ClInclude Include="..\..\include\bond\api\libstring.h" />
     <ClInclude Include="..\..\include\bond\api\libtype.h" />
+    <ClInclude Include="..\..\include\bond\api\bindnative.h" />
     <ClInclude Include="..\..\include\bond\api\nativebinding.h" />
     <ClInclude Include="..\..\include\bond\compiler\charstream.h" />
     <ClInclude Include="..\..\include\bond\compiler\codegenerator.h" />
@@ -77,6 +78,7 @@
     <ClInclude Include="..\..\include\bond\private\utility.h" />
     <ClInclude Include="..\..\include\bond\private\vector.h" />
     <ClInclude Include="..\..\include\bond\private\codesegment.h" />
+    <ClInclude Include="..\..\include\bond\private\bindnative.h" />
     <ClInclude Include="..\..\include\bond\private\vm.h" />
     <ClInclude Include="..\..\include\bond\stl\algorithm.h" />
     <ClInclude Include="..\..\include\bond\stl\atomic.h" />

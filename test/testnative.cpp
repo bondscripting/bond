@@ -1,4 +1,5 @@
 #include "framework/testvmframework.h"
+#include "bond/api/bindnative.h"
 #include "bond/api/libinclude.h"
 #include "bond/compiler/compilererror.h"
 #include "bond/compiler/frontend.h"
@@ -13,6 +14,7 @@
 #include "bond/tools/nativebindinggenerator.h"
 #include "bond/vm/cboloader.h"
 #include "nativestructs.inl"
+#include "typednativesbinding.inl"
 #if BOND_INTERRUPTS_ENABLED
 #include "bond/types/opcodes.h"
 #include "framework/farbranchsource.h"
@@ -347,6 +349,190 @@ DEFINE_TEST(NativeUserData)
 }
 
 
+namespace Typed
+{
+
+bool Not(bool b) { return !b; }
+int8_t NextChar(int8_t c) { return int8_t(c + 1); }
+uint8_t NextUChar(uint8_t c) { return uint8_t(c + 1); }
+int16_t NextShort(int16_t s) { return int16_t(s + 1); }
+uint16_t NextUShort(uint16_t s) { return uint16_t(s + 1); }
+int32_t NextInt(int32_t i) { return i + 1; }
+uint32_t NextUInt(uint32_t i) { return i + 1; }
+int64_t NextLong(int64_t l) { return l + 1; }
+uint64_t NextULong(uint64_t l) { return l + 1; }
+float HalfF(float f) { return f * 0.5f; }
+double HalfD(double d) noexcept { return d * 0.5; }
+Color NextColor(Color color) { return (color == RED) ? GREEN : BLUE; }
+const char *Skip(const char *str, int32_t count) { return str + count; }
+Pair ScalePair(Pair pair, int32_t scale) { return Pair{pair.a * scale, pair.b * scale}; }
+double Sum(int8_t a, double b, int16_t c, Pair d, bool e, int64_t f) { return a + b + c + d.a + d.b + (e ? 1000 : 0) + double(f); }
+void Store(int32_t *dest, int32_t value) { *dest = value; }
+int32_t Counter__Value__get(const Counter *counter) { return counter->mValue; }
+void Counter__Value__set(Counter *counter, int32_t value) { counter->mValue = value; }
+int32_t Counter__Add(Counter *counter, int32_t amount) { return counter->mValue += amount; }
+void RawTwice(Bond::StackFrame &frame) { frame.SetReturnValue(2 * frame.GetArg<int32_t>(0)); }
+
+
+int32_t GetHostValue(Bond::StackFrame &frame, int32_t offset)
+{
+	return static_cast<const HostContext *>(frame.GetVM().GetUserData())->mValue + offset;
+}
+
+}
+
+
+namespace
+{
+template <typename ReturnType, typename... Args>
+void ValidateTypedCall(Bond::VM &vm, const char *functionName, ReturnType expectedResult, Args... args)
+{
+	if constexpr (Bond::is_integral_v<ReturnType> && (sizeof(ReturnType) < sizeof(int32_t)))
+	{
+		// Small integers are returned widened to 32 bits.
+		int32_t result = 0;
+		vm.CallFunction(functionName, &result, args...);
+		ASSERT_FORMAT(result == int32_t(expectedResult), "'%s' returned the wrong value.", functionName);
+	}
+	else
+	{
+		ReturnType result{};
+		vm.CallFunction(functionName, &result, args...);
+		ASSERT_FORMAT(result == expectedResult, "'%s' returned the wrong value.", functionName);
+	}
+}
+
+
+// Calls a native function through a Bond function, whose name has the prefix Call, and directly.
+#define VALIDATE_TYPED_CALL(functionName, ...)                                                 \
+  ValidateTypedCall(vm, "Typed.Call" functionName, __VA_ARGS__);                               \
+  ValidateTypedCall(vm, "Typed." functionName, __VA_ARGS__)
+}
+
+
+// The native functions are bound with BindNative.
+DEFINE_VM_TEST_WITH_BINDING(TypedNatives, "scripts/vm_TypedNatives.bond", &Typed::TYPED_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	VALIDATE_TYPED_CALL("Not", false, true);
+	VALIDATE_TYPED_CALL("Not", true, false);
+	VALIDATE_TYPED_CALL("NextChar", int8_t(-128), int8_t(127));
+	VALIDATE_TYPED_CALL("NextUChar", uint8_t(255), uint8_t(254));
+	VALIDATE_TYPED_CALL("NextShort", int16_t(-32768), int16_t(32767));
+	VALIDATE_TYPED_CALL("NextUShort", uint16_t(65535), uint16_t(65534));
+	VALIDATE_TYPED_CALL("NextInt", int32_t(-4), int32_t(-5));
+	VALIDATE_TYPED_CALL("NextUInt", uint32_t(0xffffffff), uint32_t(0xfffffffe));
+	VALIDATE_TYPED_CALL("NextLong", int64_t(-0x100000000), int64_t(-0x100000001));
+	VALIDATE_TYPED_CALL("NextULong", uint64_t(0x100000001), uint64_t(0x100000000));
+	VALIDATE_TYPED_CALL("HalfF", 1.25f, 2.5f);
+	VALIDATE_TYPED_CALL("HalfD", -1.25, -2.5);
+	VALIDATE_TYPED_CALL("NextColor", Typed::GREEN, Typed::RED);
+	VALIDATE_TYPED_CALL("RawTwice", int32_t(14), int32_t(7));
+
+	const char *const text = "typed";
+	VALIDATE_TYPED_CALL("Skip", text + 2, text, int32_t(2));
+
+	const Typed::Pair pair = {3, 0.5};
+	VALIDATE_TYPED_CALL("Sum", 1066.0, int8_t(-1), 2.5, int16_t(60), pair, true, int64_t(1));
+
+	VALIDATE_FUNCTION_CALL(uint32_t, "Typed.SmallReturnsAreWidened", uint32_t(1));
+
+	HostContext context = {40};
+	vm.SetUserData(&context);
+	VALIDATE_TYPED_CALL("GetHostValue", int32_t(42), int32_t(2));
+	vm.SetUserData(nullptr);
+
+	const char *const scaleNames[] = {"Typed.ScalePair", "Typed.CallScalePair"};
+	for (const char *name: scaleNames)
+	{
+		Typed::Pair scaled = {0, 0.0};
+		vm.CallFunction(name, &scaled, pair, int32_t(4));
+		ASSERT_FORMAT((scaled.a == 12) && (scaled.b == 2.0), "'%s' returned the wrong value.", name);
+	}
+
+	const char *const storeNames[] = {"Typed.Store", "Typed.CallStore"};
+	for (const char *name: storeNames)
+	{
+		int32_t value = 0;
+		vm.CallVoidFunction(name, &value, int32_t(23));
+		ASSERT_FORMAT(value == 23, "'%s' stored the wrong value.", name);
+	}
+
+	// The getter, the setter and the method of a native struct.
+	Typed::Counter counter = {0};
+	ValidateTypedCall(vm, "Typed.CallAdd", int32_t(32), &counter, int32_t(5));
+	ValidateTypedCall(vm, "Typed.Counter.Add", int32_t(17), &counter, int32_t(1));
+}
+
+
+namespace
+{
+class MethodVector
+{
+public:
+	MethodVector(int32_t x, int32_t y, int32_t z): mX(x), mY(y), mZ(z) {}
+
+	int32_t GetX() const { return mX; }
+	void SetX(int32_t x) { mX = x; }
+
+	int32_t GetY() const noexcept { return mY; }
+	void SetY(int32_t y) noexcept { mY = y; }
+
+	int32_t GetZ(Bond::StackFrame &) { return mZ; }
+	static void SetZ(MethodVector *v, int32_t z) { v->mZ = z; }
+
+	int32_t Dot(Bond::StackFrame &frame, const MethodVector *other) const
+	{
+		++*static_cast<int32_t *>(frame.GetNativeUserData());
+		return (mX * other->mX) + (mY * other->mY) + (mZ * other->mZ);
+	}
+
+private:
+	int32_t mX;
+	int32_t mY;
+	int32_t mZ;
+};
+
+int32_t gNumDotCalls = 0;
+
+
+constexpr Bond::NativeFunctionBinding METHOD_BINDING_FUNCTIONS[] =
+{
+	Bond::BindNative<&MethodVector::Dot>("Vector3.Dot", &gNumDotCalls),
+	Bond::BindNative<&MethodVector::GetX>("Vector3.X.@get"),
+	Bond::BindNative<&MethodVector::SetX>("Vector3.X.@set"),
+	Bond::BindNative<&MethodVector::GetY>("Vector3.Y.@get"),
+	Bond::BindNative<&MethodVector::SetY>("Vector3.Y.@set"),
+	Bond::BindNative<&MethodVector::GetZ>("Vector3.Z.@get"),
+	Bond::BindNative<&MethodVector::SetZ>("Vector3.Z.@set"),
+};
+
+const Bond::NativeBindingCollection METHOD_BINDING_COLLECTION = {METHOD_BINDING_FUNCTIONS, 7};
+
+// A NativeFunction is bound as it is.
+static_assert(Bond::BindNative<&GetBoundValue>("GetBoundValueA").mFunction == &GetBoundValue, "NativeFunction is wrapped.");
+static_assert(Bond::BindNative<&GetBoundValue>("GetBoundValueA").mSignatureMatcher == nullptr, "NativeFunction has a signature.");
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(TypedMemberFunctions, "scripts/vm_NativeStructs.bond", &METHOD_BINDING_COLLECTION)
+{
+	using namespace Bond;
+
+	MethodVector a(0, 0, 0);
+	const MethodVector b(5, -6, 7);
+	vm.CallVoidFunction("SetVector3", &a, int32_t(2), int32_t(3), int32_t(4));
+	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3X", int32_t(2), &a);
+	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3Y", int32_t(3), &a);
+	VALIDATE_FUNCTION_CALL(int32_t, "GetVector3Z", int32_t(4), &a);
+
+	gNumDotCalls = 0;
+	VALIDATE_FUNCTION_CALL(int32_t, "DotVector3", int32_t(20), &a, &b);
+	ASSERT_MESSAGE(gNumDotCalls == 1, "The member function did not receive the user data of its binding.");
+}
+
+
 namespace
 {
 void CallReenter(Bond::StackFrame &frame)
@@ -665,8 +851,16 @@ void AssertMatchesFile(const char *assertFile, int assertLine, const char *fileN
 }
 
 
-// The checked-in test/nativestructs.* files must match what the generator emits for the script.
-DEFINE_TEST(NativeBindingGenerator)
+namespace
+{
+// Asserts that the given files match what the generator emits for the script.
+void ValidateGeneratedBindings(
+	const char *scriptName,
+	const char *collectionName,
+	const char *includeName,
+	const char *nativeHeader,
+	const char *cppFileName,
+	const char *hFileName)
 {
 	using namespace Bond;
 	using namespace TestFramework;
@@ -696,14 +890,14 @@ DEFINE_TEST(NativeBindingGenerator)
 		StdioStreamFactory streamFactory(streamFactoryAllocator, nullptr, nullptr, false);
 		MemoryStreamFactory stdLibFactory(streamFactoryAllocator, INCLUDE_FILE_INDEX, &streamFactory, false);
 		FrontEnd frontEnd(frontEndAllocator, tokenStore, lexer, parser, analyzer, stdLibFactory);
-		frontEnd.AddInputFile("scripts/vm_NativeStructs.bond");
+		frontEnd.AddInputFile(scriptName);
 		const TranslationUnit *translationUnitList = frontEnd.Analyze();
-		Assert(!errorBuffer.HasErrors(), __FILE__, __LINE__, "Failed to compile 'scripts/vm_NativeStructs.bond'.");
+		Assert(!errorBuffer.HasErrors(), __FILE__, __LINE__, "Failed to compile '%s'.", scriptName);
 
 		MemoryOutputStream cppStream(cppBuffer, Stream::pos_t(sizeof(cppBuffer)));
 		MemoryOutputStream hStream(hBuffer, Stream::pos_t(sizeof(hBuffer)));
 		NativeBindingGenerator generator;
-		generator.Generate(translationUnitList, cppStream, hStream, "NATIVE_STRUCTS_BINDING_COLLECTION", "nativestructs.h");
+		generator.Generate(translationUnitList, cppStream, hStream, collectionName, includeName, nullptr, nullptr, nativeHeader);
 		cppSize = size_t(cppStream.GetPosition());
 		hSize = size_t(hStream.GetPosition());
 		Assert((cppSize < sizeof(cppBuffer)) && (hSize < sizeof(hBuffer)), __FILE__, __LINE__,
@@ -714,8 +908,27 @@ DEFINE_TEST(NativeBindingGenerator)
 		throw AssertionFailure(__FILE__, __LINE__, "%s", e.GetMessageText());
 	}
 
-	AssertMatchesFile(__FILE__, __LINE__, "test/nativestructs.inl", cppBuffer, cppSize);
-	AssertMatchesFile(__FILE__, __LINE__, "test/nativestructs.h", hBuffer, hSize);
+	AssertMatchesFile(__FILE__, __LINE__, cppFileName, cppBuffer, cppSize);
+	AssertMatchesFile(__FILE__, __LINE__, hFileName, hBuffer, hSize);
+}
+}
+
+
+// The checked-in test/nativestructs.* files must match what the generator emits for the script.
+DEFINE_TEST(NativeBindingGenerator)
+{
+	ValidateGeneratedBindings(
+		"scripts/vm_NativeStructs.bond", "NATIVE_STRUCTS_BINDING_COLLECTION", "nativestructs.h", nullptr,
+		"test/nativestructs.inl", "test/nativestructs.h");
+}
+
+
+// The same for test/typednativesbinding.*, which bind the functions declared in test/typednatives.h.
+DEFINE_TEST(TypedNativeBindingGenerator)
+{
+	ValidateGeneratedBindings(
+		"scripts/vm_TypedNatives.bond", "Typed::TYPED_BINDING_COLLECTION", "typednativesbinding.h", "typednatives.h",
+		"test/typednativesbinding.inl", "test/typednativesbinding.h");
 }
 
 
@@ -723,8 +936,11 @@ DEFINE_TEST(NativeBindingGenerator)
   TEST_ITEM(NativeStructs)                      \
   TEST_ITEM(NativeTypes)                        \
   TEST_ITEM(NativeUserData)                     \
+  TEST_ITEM(TypedNatives)                       \
+  TEST_ITEM(TypedMemberFunctions)               \
   TEST_ITEM(NativeRecursion)                    \
   TEST_ITEM(NativeBindingGenerator)             \
+  TEST_ITEM(TypedNativeBindingGenerator)        \
   TEST_ITEM(Interrupts)                         \
   TEST_ITEM(InterruptFarBranch)                 \
 

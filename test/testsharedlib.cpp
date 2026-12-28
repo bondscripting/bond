@@ -3,6 +3,7 @@
 
 #include "framework/asserts.h"
 #include "framework/testframework.h"
+#include "bond/api/bindnative.h"
 #include "bond/api/libdebug.h"
 #include "bond/api/libinclude.h"
 #include "bond/api/libmath.h"
@@ -54,6 +55,7 @@ const char TEST_SOURCE[] =
 	"{\n"
 	"	int ExeNativeAdd(int a, int b);\n"
 	"	int ExeNativeThrow(int x);\n"
+	"	short ExeNativeTyped(int a, double b);\n"
 	"}\n"
 	"\n"
 	"const int GLOBAL_VALUE = 1234;\n"
@@ -223,14 +225,21 @@ void ExeNativeThrow(Bond::StackFrame &frame)
 }
 
 
+int16_t ExeNativeTyped(int32_t a, double b)
+{
+	return int16_t(a + int32_t(b));
+}
+
+
 const Bond::NativeFunctionBinding EXE_BINDING_FUNCTIONS[] =
 {
 	{"ExeNativeAdd", ExeNativeAdd, nullptr},
 	{"ExeNativeThrow", ExeNativeThrow, nullptr},
+	Bond::BindNative<&ExeNativeTyped>("ExeNativeTyped"),
 	{nullptr, nullptr, nullptr}
 };
 
-const Bond::NativeBindingCollection EXE_BINDING_COLLECTION = {EXE_BINDING_FUNCTIONS, 2};
+const Bond::NativeBindingCollection EXE_BINDING_COLLECTION = {EXE_BINDING_FUNCTIONS, 3};
 
 
 struct PipelineResult
@@ -381,6 +390,10 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 			vm.CallFunction("AddViaNative", &sum, int32_t(20), int32_t(22));
 
 			const Bond::CodeSegment &codeSegment = vm.GetCodeSegment();
+			int32_t typedResult = 0;
+			vm.CallFunction("ExeNativeTyped", &typedResult, int32_t(-5), 2.0);
+			ASSERT_MESSAGE(typedResult == -3, "ExeNativeTyped returned the wrong value.");
+
 			ASSERT_MESSAGE(codeSegment.GetData<int32_t>("GLOBAL_VALUE") == 1234, "GLOBAL_VALUE has the wrong value.");
 			ASSERT_BOND_EXCEPTION(Bond::Exception::UNRESOLVED_SYMBOL, "Failed to look up data 'MISSING'.", codeSegment.GetData<int32_t>("MISSING"));
 #if BOND_RUNTIME_CHECKS_ENABLED

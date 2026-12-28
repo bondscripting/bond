@@ -21,7 +21,14 @@ class TranslationUnit;
 /// equivalents of the enums. Only the TranslationUnits that are flagged as requiring code
 /// generation are scanned.
 ///
-/// \sa TranslationUnit, OutputStream
+/// By default, the C++ functions are declared as NativeFunctions. Given a header written by the
+/// embedder that declares them with their own parameters and return types, the generator binds them
+/// with BindNative() instead. The C++ functions have the same names in both cases, e.g.
+/// `Namespace::Function`, `Namespace::Struct__Method`, `Struct__Member__get` and
+/// `Struct__Member__set`. Methods, getters and setters receive a pointer to the struct as their first
+/// parameter.
+///
+/// \sa BindNative, TranslationUnit, OutputStream
 /// \ingroup tools
 class BOND_API NativeBindingGenerator
 {
@@ -35,6 +42,10 @@ public:
 	/// \param exportMacro Macro applied to generated declarations, or nullptr or empty for none.
 	/// \param exportHeader Header included by the generated header to define the export macro,
 	///        or nullptr or empty for none.
+	/// \param nativeHeader Header included by the generated C++ source file that declares the C++
+	///        functions, or nullptr or empty to declare them as NativeFunctions in the generated header.
+	///        It may include the generated header to use the enums, and it may also declare some of the
+	///        functions as NativeFunctions. The functions must not be overloaded.
 	void Generate(
 		const TranslationUnit *translationUnitList,
 		OutputStream &cppStream,
@@ -42,7 +53,8 @@ public:
 		const char *collectionName,
 		const char *includeName,
 		const char *exportMacro = nullptr,
-		const char *exportHeader = nullptr);
+		const char *exportHeader = nullptr,
+		const char *nativeHeader = nullptr);
 };
 
 }

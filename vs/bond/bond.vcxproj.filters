@@ -213,6 +213,9 @@
     <ClInclude Include="..\..\include\bond\api\libstring.h">
       <Filter>Header Files\include\bond\api</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\api\bindnative.h">
+      <Filter>Header Files\include\bond\api</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\api\nativebinding.h">
       <Filter>Header Files\include\bond\api</Filter>
     </ClInclude>
@@ -391,6 +394,9 @@
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\bond\private\codesegment.h">
+      <Filter>Header Files\include\bond\private</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\include\bond\private\bindnative.h">
       <Filter>Header Files\include\bond\private</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\bond\private\vm.h">

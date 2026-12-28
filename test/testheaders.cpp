@@ -53,6 +53,7 @@
 #endif
 
 #include "framework/testframework.h"
+#include "bond/api/bindnative.h"
 #include "bond/api/libdebug.h"
 #include "bond/api/libinclude.h"
 #include "bond/api/libio.h"

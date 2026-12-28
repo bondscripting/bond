@@ -7,6 +7,8 @@ namespace Bond
 {
 
 using std::forward;
+using std::index_sequence;
+using std::index_sequence_for;
 using std::move;
 
 }

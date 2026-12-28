@@ -262,6 +262,10 @@ void CboLoader::BindNativeFunction(const NativeFunctionBinding &binding, const C
 	{
 		if (function->IsNative())
 		{
+			if ((binding.mSignatureMatcher != nullptr) && !binding.mSignatureMatcher(*function))
+			{
+				ThrowNativeSignatureMismatch(*function);
+			}
 			function->mNativeFunction = binding.mFunction;
 			function->mNativeUserData = binding.mUserData;
 		}
@@ -406,6 +410,20 @@ void CboLoader::ThrowFunctionNotNative(const Function &function) const
 	MemoryOutputStream stream(buffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
 	function.mName.PrintTo(stream);
 	BOND_ERROR_FORMAT(Exception::API_MISUSE, "Target function '%s' of native function binding is not native.", buffer);
+}
+
+
+void CboLoader::ThrowNativeSignatureMismatch(const Function &function) const
+{
+	char nameBuffer[Exception::MESSAGE_BUFFER_LENGTH];
+	MemoryOutputStream stream(nameBuffer, Stream::pos_t(Exception::MESSAGE_BUFFER_LENGTH));
+	function.mName.PrintTo(stream);
+	char signatureBuffer[Exception::MESSAGE_BUFFER_LENGTH];
+	BOND_ERROR_FORMAT(
+		Exception::API_MISUSE,
+		"Native function '%s' is bound to a C++ function with a different signature. Expected '%s'.",
+		nameBuffer,
+		Private::FormatFunctionSignature(signatureBuffer, sizeof(signatureBuffer), function));
 }
 
 

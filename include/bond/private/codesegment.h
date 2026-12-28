@@ -89,6 +89,41 @@ bool MatchesDataType(size_t size, SignatureType signatureType)
 	}
 }
 
+
+template <typename T>
+bool MatchesParamSignature(const ParamSignature &param)
+{
+	return MatchesSignatureType<T>(size_t(param.mSize), SignatureType(param.mType));
+}
+
+
+/// \brief Returns whether the return value and the parameters of a function match the given native
+/// types, according to MatchesSignatureType. ReturnType may be void.
+template <typename ReturnType, typename... Args>
+bool MatchesFunctionSignature(const Function &function)
+{
+	const ReturnSignature &ret = function.mReturnSignature;
+	bool matches = function.mParamListSignature.mParamCount == sizeof...(Args);
+	if constexpr (Bond::is_same_v<ReturnType, void>)
+	{
+		matches = matches && (ret.mType == SIG_VOID);
+	}
+	else
+	{
+		matches = matches && MatchesSignatureType<ReturnType>(size_t(ret.mSize), SignatureType(ret.mType));
+	}
+
+	// The parameters are only visited if there are as many as there are types.
+	[[maybe_unused]] const ParamSignature *param = function.mParamListSignature.mParamSignatures;
+	return (matches && ... && MatchesParamSignature<Args>(*param++));
+}
+
+
+/// \brief Writes the signature of a function with the names of the types in the C++ API to the given
+/// buffer, e.g. "int32_t (void *, float)", truncating it if it does not fit.
+/// \returns The buffer.
+char *FormatFunctionSignature(char *buffer, size_t length, const Function &function);
+
 }
 
 

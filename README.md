@@ -48,6 +48,10 @@ Usage: <code>bondc &lt;options&gt; &lt;source files&gt;</code>
       <td>Header included by the generated C++ header file to define the export macro. Must be used in conjunction with <code>-b</code>, <code>-c</code>, <code>-h</code> and <code>-i</code>.</td>
     </tr>
     <tr>
+      <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-t&nbsp;&lt;header&gt;</code></td>
+      <td>Header, written by hand, that declares the C++ implementations of the native functions with their own parameters and return types, such as <code>int32_t Add(int32_t a, int32_t b)</code>. The generated C++ source file includes it and binds the functions with <code>Bond::BindNative</code>, and the generated C++ header file does not declare them. Must be used in conjunction with <code>-b</code>, <code>-c</code>, <code>-h</code> and <code>-i</code>.</td>
+    </tr>
+    <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-I&nbsp;&lt;path&gt;</code></td>
       <td>Add the specified path to the list of directories to be searched for included Bond files.</td>
     </tr>

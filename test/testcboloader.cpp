@@ -1,4 +1,5 @@
 #include "framework/testvmframework.h"
+#include "bond/api/bindnative.h"
 #include "bond/api/libruntime.h"
 #include "bond/systems/defaultallocator.h"
 #include "bond/tools/cboutil.h"
@@ -23,6 +24,7 @@ const size_t VALUE32_TABLE_OFFSET = 22;
 const char *const SCRIPT_NAME = "scripts/vm_CboLoader.bond";
 const char *const DATA_SCRIPT_NAME = "scripts/vm_CboLoaderData.bond";
 const char *const EXT_SCRIPT_NAME = "scripts/vm_CboLoaderExt.bond";
+const char *const BINDING_SCRIPT_NAME = "scripts/vm_CboLoaderBinding.bond";
 
 
 struct Cbo
@@ -619,6 +621,48 @@ DEFINE_TEST(BindingTargetNotNative)
 }
 
 
+// These are bound to the native Bond function DoubleFromDouble, but never called. Only their signatures
+// matter, and only that of the first one matches.
+double DoubleFromDouble(double x) { return x; }
+double DoubleFromFloat(float x) { return double(x); }
+float FloatFromDouble(double x) { return float(x); }
+double DoubleFromTwoDoubles(double x, double) { return x; }
+double DoubleFromNothing() { return 0.0; }
+void VoidFromDouble(double) {}
+
+
+// The signatures of typed bindings are checked when they are bound, whatever the value of
+// BOND_RUNTIME_CHECKS_ENABLED.
+DEFINE_TEST(BindingSignatureMismatch)
+{
+	Cbo cbo;
+	COMPILE_CBO(BINDING_SCRIPT_NAME, cbo);
+
+	const Bond::NativeFunctionBinding matchingBinding = Bond::BindNative<&DoubleFromDouble>("DoubleFromDouble");
+	const Bond::NativeBindingCollection matchingCollection = {&matchingBinding, 1};
+	const LoadOptions matchingOptions = {1, false, &matchingCollection};
+	ASSERT_LOAD_SUCCEEDS(cbo, matchingOptions);
+
+	const Bond::NativeFunctionBinding bindings[] =
+	{
+		Bond::BindNative<&DoubleFromFloat>("DoubleFromDouble"),
+		Bond::BindNative<&FloatFromDouble>("DoubleFromDouble"),
+		Bond::BindNative<&DoubleFromTwoDoubles>("DoubleFromDouble"),
+		Bond::BindNative<&DoubleFromNothing>("DoubleFromDouble"),
+		Bond::BindNative<&VoidFromDouble>("DoubleFromDouble"),
+	};
+	for (const Bond::NativeFunctionBinding &binding: bindings)
+	{
+		const Bond::NativeBindingCollection bindingCollection = {&binding, 1};
+		const LoadOptions options = {1, false, &bindingCollection};
+		ASSERT_LOAD_FAILS(
+			Bond::Exception::API_MISUSE,
+			"Native function 'DoubleFromDouble' is bound to a C++ function with a different signature. Expected 'double (double)'.",
+			cbo, options);
+	}
+}
+
+
 DEFINE_TEST(BindingWithNoFunction)
 {
 	Cbo cbo;
@@ -784,6 +828,7 @@ DEFINE_TEST(InvalidOpCode)
   TEST_ITEM(FunctionDefinedTwice)               \
   TEST_ITEM(DataDefinedTwice)                   \
   TEST_ITEM(BindingTargetNotNative)             \
+  TEST_ITEM(BindingSignatureMismatch)           \
   TEST_ITEM(BindingWithNoFunction)              \
   TEST_ITEM(ExtTableLoads)                      \
   TEST_ITEM(ExtIndexOutOfRange)                 \

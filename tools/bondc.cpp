@@ -53,6 +53,7 @@ int main(int argc, const char *argv[])
 		const char *includeName = nullptr;
 		const char *exportMacro = nullptr;
 		const char *exportHeader = nullptr;
+		const char *nativeHeader = nullptr;
 		bool generateBindings = false;
 		bool pointerSizeSet = false;
 		int inputFileCount = 0;
@@ -161,6 +162,23 @@ int main(int argc, const char *argv[])
 					error = true;
 				}
 			}
+			else if (strcmp(argv[i], "-t") == 0)
+			{
+				if (nativeHeader != nullptr)
+				{
+					fprintf(stderr, "Option '-t' specified more than once\n");
+					error = true;
+				}
+				else if ((i + 1 < argc) && (argv[i + 1][0] != '-'))
+				{
+					nativeHeader = argv[++i];
+				}
+				else
+				{
+					fprintf(stderr, "Missing argument to -t\n");
+					error = true;
+				}
+			}
 			else if (strcmp(argv[i], "-I") == 0)
 			{
 				if ((i + 1 < argc) && (argv[i + 1][0] != '-'))
@@ -258,9 +276,9 @@ int main(int argc, const char *argv[])
 			}
 		}
 
-		if (!generateBindings && ((exportMacro != nullptr) || (exportHeader != nullptr)))
+		if (!generateBindings && ((exportMacro != nullptr) || (exportHeader != nullptr) || (nativeHeader != nullptr)))
 		{
-			fprintf(stderr, "Options -e and -x require -b -c -h and -i.\n");
+			fprintf(stderr, "Options -e, -t and -x require -b -c -h and -i.\n");
 			error = true;
 		}
 
@@ -292,7 +310,7 @@ int main(int argc, const char *argv[])
 					Bond::StdioOutputStream cppStream(cppFileName);
 					Bond::StdioOutputStream hStream(hFileName);
 					Bond::NativeBindingGenerator generator;
-					generator.Generate(translationUnitList, cppStream, hStream, bindingCollectionName, includeName, exportMacro, exportHeader);
+					generator.Generate(translationUnitList, cppStream, hStream, bindingCollectionName, includeName, exportMacro, exportHeader, nativeHeader);
 			}
 		}
 

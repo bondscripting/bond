@@ -132,4 +132,29 @@ void CodeSegment::ThrowDataTypeMismatch(const DataEntry &dataEntry)
 		ExpandApiTypeMnemonic(typeBuffer, sizeof(typeBuffer), SignatureType(dataEntry.mType), dataEntry.mSize));
 }
 
+
+namespace Private
+{
+
+char *FormatFunctionSignature(char *buffer, size_t length, const Function &function)
+{
+	MemoryOutputStream stream(buffer, Stream::pos_t(length));
+	const ReturnSignature &ret = function.mReturnSignature;
+	stream.Print(GetApiTypeMnemonic(SignatureType(ret.mType)), ret.mSize);
+	stream.Print(" (");
+	for (uint32_t i = 0; i < function.mParamListSignature.mParamCount; ++i)
+	{
+		const ParamSignature &param = function.mParamListSignature.mParamSignatures[i];
+		if (i > 0)
+		{
+			stream.Print(", ");
+		}
+		stream.Print(GetApiTypeMnemonic(SignatureType(param.mType)), param.mSize);
+	}
+	stream.Print(")");
+	return buffer;
+}
+
+}
+
 }

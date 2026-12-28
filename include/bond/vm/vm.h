@@ -24,6 +24,11 @@ class StreamFactory;
 class Invocation;
 class VM;
 
+namespace Private
+{
+struct NativeFrameAccess;
+}
+
 /// \addtogroup vm
 /// @{
 
@@ -130,9 +135,18 @@ public:
 private:
 	friend class VM;
 	friend class Invocation;
+	friend struct Private::NativeFrameAccess;
 
 	template <typename ArgType>
 	ArgType &GetArgRef(size_t index) const;
+
+	// Equivalents of GetArgRef and SetReturnValue without any validation, for callers that have already
+	// checked the signature of the function.
+	template <typename ArgType>
+	ArgType &GetArgStorage(size_t index) const;
+
+	template <typename ReturnType>
+	void StoreReturnValue(const ReturnType &returnValue);
 
 	template <typename ReturnType>
 	void ValidateReturnAssignmentType() const;

@@ -24,7 +24,8 @@ public:
 			const char *collectionName,
 			const char *includeName,
 			const char *exportMacro,
-			const char *exportHeader):
+			const char *exportHeader,
+			const char *nativeHeader):
 		mTranslationUnitList(translationUnitList),
 		mCppStream(cppStream),
 		mHStream(hStream),
@@ -32,6 +33,7 @@ public:
 		mIncludeName(includeName),
 		mExportMacro(NullIfEmpty(exportMacro)),
 		mExportHeader(NullIfEmpty(exportHeader)),
+		mNativeHeader(NullIfEmpty(nativeHeader)),
 		mNumFunctions(0)
 	{}
 
@@ -66,6 +68,7 @@ private:
 	void PrintQualifiedBondName(OutputStream &stream, const Symbol *symbol);
 	void PrintQualifiedCppName(OutputStream &stream, const Symbol *symbol);
 	void PrintExportMacro(OutputStream &stream) const;
+	void PrintFunction(const Symbol *symbol, const char *bondSuffix, const char *cppSuffix);
 
 	NamespaceStack mNamespaceStack;
 	BoolStack mInNativeBlockStack;
@@ -76,6 +79,7 @@ private:
 	const char *mIncludeName;
 	const char *mExportMacro;
 	const char *mExportHeader;
+	const char *mNativeHeader;
 	uint32_t mNumFunctions;
 };
 
@@ -87,9 +91,10 @@ void NativeBindingGenerator::Generate(
 	const char *collectionName,
 	const char *includeName,
 	const char *exportMacro,
-	const char *exportHeader)
+	const char *exportHeader,
+	const char *nativeHeader)
 {
-	NativeBindingGeneratorCore generator(translationUnitList, cppStream, hStream, collectionName, includeName, exportMacro, exportHeader);
+	NativeBindingGeneratorCore generator(translationUnitList, cppStream, hStream, collectionName, includeName, exportMacro, exportHeader, nativeHeader);
 	generator.Generate();
 }
 
@@ -135,7 +140,12 @@ void NativeBindingGeneratorCore::Generate()
 		mHStream.Print("\n");
 
 		// Top of the .cpp file.
-		mCppStream.Print("#include \"%s\"\n\n", mIncludeName);
+		mCppStream.Print("#include \"%s\"\n", mIncludeName);
+		if (mNativeHeader != nullptr)
+		{
+			mCppStream.Print("#include \"bond/api/bindnative.h\"\n#include \"%s\"\n", mNativeHeader);
+		}
+		mCppStream.Print("\n");
 		OpenNamespaces(mCppStream, identifiers, numIdentifiers);
 		mCppStream.Print("\nconst Bond::NativeFunctionBinding ");
 		PrintTo(collectionName, mCppStream);
@@ -211,25 +221,7 @@ void NativeBindingGeneratorCore::Visit(const FunctionDefinition *functionDefinit
 {
 	if (functionDefinition->IsNative())
 	{
-		NamespaceStack::Iterator it = mNamespaceStack.begin();
-		PrintNamespaceStack(mHStream, it);
-
-		// Generate the function prototype.
-		PrintExportMacro(mHStream);
-		mHStream.Print("void ");
-		if (functionDefinition->GetScope() == SCOPE_STRUCT_MEMBER)
-		{
-			mHStream.Print("%s__", functionDefinition->GetParentSymbol()->GetName()->GetRawText());
-		}
-		mHStream.Print("%s(Bond::StackFrame &frame);\n", functionDefinition->GetName()->GetRawText());
-
-		// Generate the function binding.
-		mCppStream.Print("\t{\"");
-		PrintQualifiedBondName(mCppStream, functionDefinition);
-		mCppStream.Print("\", ");
-		PrintQualifiedCppName(mCppStream, functionDefinition);
-		mCppStream.Print(", nullptr},\n");
-		++mNumFunctions;
+		PrintFunction(functionDefinition, "", "");
 	}
 }
 
@@ -238,32 +230,45 @@ void NativeBindingGeneratorCore::Visit(const NamedInitializer *namedInitializer)
 {
 	if (namedInitializer->IsNativeStructMember())
 	{
+		PrintFunction(namedInitializer, "." BOND_NATIVE_GETTER_SUFFIX, "__get");
+		PrintFunction(namedInitializer, "." BOND_NATIVE_SETTER_SUFFIX, "__set");
+	}
+}
+
+
+// Generates the binding of a function and, unless the embedder declares it, its prototype. The suffixes
+// are appended to its Bond and C++ names.
+void NativeBindingGeneratorCore::PrintFunction(const Symbol *symbol, const char *bondSuffix, const char *cppSuffix)
+{
+	if (mNativeHeader != nullptr)
+	{
+		mCppStream.Print("\tBond::BindNative<&");
+		PrintQualifiedCppName(mCppStream, symbol);
+		mCppStream.Print("%s>(\"", cppSuffix);
+		PrintQualifiedBondName(mCppStream, symbol);
+		mCppStream.Print("%s\"),\n", bondSuffix);
+	}
+	else
+	{
 		NamespaceStack::Iterator it = mNamespaceStack.begin();
 		PrintNamespaceStack(mHStream, it);
 
-		// Generate the getter and setter function prototypes.
-		const char *structName = namedInitializer->GetParentSymbol()->GetName()->GetRawText();
-		const char *memberName = namedInitializer->GetName()->GetRawText();
 		PrintExportMacro(mHStream);
-		mHStream.Print("void %s__%s__get(Bond::StackFrame &frame);\n", structName, memberName);
-		PrintExportMacro(mHStream);
-		mHStream.Print("void %s__%s__set(Bond::StackFrame &frame);\n", structName, memberName);
-
-		// Generate the function bindings.
-		mCppStream.Print("\t{\"");
-		PrintQualifiedBondName(mCppStream, namedInitializer);
-		mCppStream.Print(".%s\", ", BOND_NATIVE_GETTER_SUFFIX);
-		PrintQualifiedCppName(mCppStream, namedInitializer);
-		mCppStream.Print("__get, nullptr},\n");
+		mHStream.Print("void ");
+		const Symbol *parent = symbol->GetParentSymbol();
+		if ((parent != nullptr) && (parent->GetSymbolType() == Symbol::TYPE_STRUCT))
+		{
+			mHStream.Print("%s__", parent->GetName()->GetRawText());
+		}
+		mHStream.Print("%s%s(Bond::StackFrame &frame);\n", symbol->GetName()->GetRawText(), cppSuffix);
 
 		mCppStream.Print("\t{\"");
-		PrintQualifiedBondName(mCppStream, namedInitializer);
-		mCppStream.Print(".%s\", ", BOND_NATIVE_SETTER_SUFFIX);
-		PrintQualifiedCppName(mCppStream, namedInitializer);
-		mCppStream.Print("__set, nullptr},\n");
-
-		mNumFunctions += 2;
+		PrintQualifiedBondName(mCppStream, symbol);
+		mCppStream.Print("%s\", ", bondSuffix);
+		PrintQualifiedCppName(mCppStream, symbol);
+		mCppStream.Print("%s, nullptr},\n", cppSuffix);
 	}
+	++mNumFunctions;
 }
 
 

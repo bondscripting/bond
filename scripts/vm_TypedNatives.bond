@@ -1,0 +1,79 @@
+namespace Typed
+{
+
+struct Pair
+{
+	int a;
+	double b;
+};
+
+native
+{
+	enum Color
+	{
+		RED,
+		GREEN = 5,
+		BLUE,
+	};
+
+	struct Counter
+	{
+		int Value;
+		int Add(int amount);
+	};
+
+	bool Not(bool b);
+	char NextChar(char c);
+	uchar NextUChar(uchar c);
+	short NextShort(short s);
+	ushort NextUShort(ushort s);
+	int NextInt(int i);
+	uint NextUInt(uint i);
+	long NextLong(long l);
+	ulong NextULong(ulong l);
+	float HalfF(float f);
+	double HalfD(double d);
+	Color NextColor(Color color);
+	const char *Skip(const char *str, int count);
+	Pair ScalePair(Pair pair, int scale);
+	double Sum(char a, double b, short c, Pair d, bool e, long f);
+	void Store(int *dest, int value);
+	int GetHostValue(int offset);
+	int RawTwice(int i);
+}
+
+// Each calls the native function of the same name, so that the values pass through the VM.
+bool CallNot(bool b) { return Not(b); }
+char CallNextChar(char c) { return NextChar(c); }
+uchar CallNextUChar(uchar c) { return NextUChar(c); }
+short CallNextShort(short s) { return NextShort(s); }
+ushort CallNextUShort(ushort s) { return NextUShort(s); }
+int CallNextInt(int i) { return NextInt(i); }
+uint CallNextUInt(uint i) { return NextUInt(i); }
+long CallNextLong(long l) { return NextLong(l); }
+ulong CallNextULong(ulong l) { return NextULong(l); }
+float CallHalfF(float f) { return HalfF(f); }
+double CallHalfD(double d) { return HalfD(d); }
+Color CallNextColor(Color color) { return NextColor(color); }
+const char *CallSkip(const char *str, int count) { return Skip(str, count); }
+Pair CallScalePair(Pair pair, int scale) { return ScalePair(pair, scale); }
+double CallSum(char a, double b, short c, Pair d, bool e, long f) { return Sum(a, b, c, d, e, f); }
+void CallStore(int *dest, int value) { Store(dest, value); }
+int CallGetHostValue(int offset) { return GetHostValue(offset); }
+int CallRawTwice(int i) { return RawTwice(i); }
+
+int CallAdd(Counter *counter, int amount)
+{
+	counter->Value = 10;
+	counter->Value += 1;
+	return counter->Add(amount) + counter->Value;
+}
+
+// Small integers returned by native functions are widened according to their Bond types.
+bool SmallReturnsAreWidened()
+{
+	return (NextChar(127) == -128) && (NextUChar(255) == 0) && (NextUChar(254) == 255) &&
+		(NextShort(32767) == -32768) && (NextUShort(65534) == 65535) && (Not(false) == true);
+}
+
+}

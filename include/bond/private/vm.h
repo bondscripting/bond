@@ -61,27 +61,34 @@ inline const ArgType &StackFrame::GetArg(size_t index) const
 template <typename ReturnType>
 inline void StackFrame::SetReturnValue(const ReturnType &returnValue)
 {
-	if constexpr (Bond::is_enum_v<ReturnType>)
-	{
-		SetReturnValue(Bond::underlying_type_t<ReturnType>(returnValue));
-	}
-	else if constexpr (Bond::is_null_pointer_v<ReturnType>)
+	if constexpr (Bond::is_null_pointer_v<ReturnType>)
 	{
 		SetReturnValue(static_cast<void *>(nullptr));
 	}
 	else
 	{
 		ValidateReturnAssignmentType<ReturnType>();
-		if constexpr (Bond::is_integral_v<ReturnType> && (sizeof(ReturnType) < sizeof(int32_t)))
-		{
-			// The operand stack holds small integers widened according to their Bond type.
-			const SignatureType signatureType = SignatureType(mFunction->mReturnSignature.mType);
-			*reinterpret_cast<int32_t *>(mReturnPointer) = Private::WidenSmallInteger(returnValue, signatureType);
-		}
-		else
-		{
-			*reinterpret_cast<ReturnType *>(mReturnPointer) = returnValue;
-		}
+		StoreReturnValue(returnValue);
+	}
+}
+
+
+template <typename ReturnType>
+inline void StackFrame::StoreReturnValue(const ReturnType &returnValue)
+{
+	if constexpr (Bond::is_enum_v<ReturnType>)
+	{
+		StoreReturnValue(Bond::underlying_type_t<ReturnType>(returnValue));
+	}
+	else if constexpr (Bond::is_integral_v<ReturnType> && (sizeof(ReturnType) < sizeof(int32_t)))
+	{
+		// The operand stack holds small integers widened according to their Bond type.
+		const SignatureType signatureType = SignatureType(mFunction->mReturnSignature.mType);
+		*reinterpret_cast<int32_t *>(mReturnPointer) = Private::WidenSmallInteger(returnValue, signatureType);
+	}
+	else
+	{
+		*reinterpret_cast<ReturnType *>(mReturnPointer) = returnValue;
 	}
 }
 
@@ -89,18 +96,14 @@ inline void StackFrame::SetReturnValue(const ReturnType &returnValue)
 template <typename ArgType>
 inline ArgType &StackFrame::GetArgRef(size_t index) const
 {
-	const ParamListSignature &paramListSignature = mFunction->mParamListSignature;
-
 #if BOND_RUNTIME_CHECKS_ENABLED
+	const ParamListSignature &paramListSignature = mFunction->mParamListSignature;
 	if (index >= paramListSignature.mParamCount)
 	{
 		mVm.RaiseError(Exception::API_MISUSE, "Attempt to index argument %" BOND_PRIu32 " out of range.", uint32_t(index));
 	}
-#endif
 
 	const ParamSignature &param = paramListSignature.mParamSignatures[index];
-
-#if BOND_RUNTIME_CHECKS_ENABLED
 	if (!Private::MatchesSignatureType<ArgType>(size_t(param.mSize), SignatureType(param.mType)))
 	{
 		char buffer[64];
@@ -112,6 +115,14 @@ inline ArgType &StackFrame::GetArgRef(size_t index) const
 	}
 #endif
 
+	return GetArgStorage<ArgType>(index);
+}
+
+
+template <typename ArgType>
+inline ArgType &StackFrame::GetArgStorage(size_t index) const
+{
+	const ParamSignature &param = mFunction->mParamListSignature.mParamSignatures[index];
 	return *reinterpret_cast<ArgType *>(mFramePointer + param.mFramePointerOffset);
 }
 

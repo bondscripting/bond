@@ -98,6 +98,7 @@ private:
 	void ProcessFunction(Function &function, const CodeSegment &codeSegment);
 
 	void ThrowFunctionNotNative(const Function &function) const;
+	void ThrowNativeSignatureMismatch(const Function &function) const;
 	void ThrowFunctionNotBound(const Function &function) const;
 	void ThrowFunctionDefinedMultipleTimes(const QualifiedName &name) const;
 	void ThrowDataDefinedMultipleTimes(const QualifiedName &name) const;
