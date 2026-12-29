@@ -66,12 +66,6 @@
 	width: 40px;
 }
 
-/* Turn the black half of the logo white and keep the other half blue. */
-html.dark-mode #projectlogo img
-{
-	filter: invert(1) hue-rotate(180deg);
-}
-
 /* Small screens. Doxygen switches to its collapsed menu at the same width. */
 @media (max-width: 767px)
 {
