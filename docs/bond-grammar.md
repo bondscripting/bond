@@ -34,6 +34,26 @@ error anywhere in a source file, including in comments and literals.
 Keywords, identifiers, numbers and punctuation are ASCII. Non-ASCII characters may appear only in
 string literals and comments.
 
+The keywords, which cannot be used as identifiers, are:
+
+```
+alignof    bool       break      case       cast       char       const      continue
+default    do         double     else       enum       false      float      for
+if         include    int        long       namespace  native     null       return
+short      sizeof     struct     switch     this       true       uchar      uint
+ulong      ushort     using      void       while
+```
+
+The following words have no meaning yet, but are reserved for future use. Using one is an error:
+
+```
+assert         auto           catch          class          defer          delegate
+delete         export         extern         function       goto           import
+inline         interface      new            offsetof       operator       private
+public         static         static_assert  template       throw          try
+typedef        typeof         union          virtual        yield
+```
+
 A char literal holds a single byte, so it must be an ASCII character or an escape sequence that
 produces a single byte. A string literal evaluates to UTF-8 bytes.
 

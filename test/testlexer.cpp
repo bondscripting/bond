@@ -335,7 +335,22 @@ DEFINE_LEXER_TEST(InvalidTokens, "scripts/lexer_InvalidTokens.bond")
 }
 
 
-DEFINE_LEXER_TEST(UnterminatedCharacter, "scripts/lexer_UnterminatedCharacter.bond")
+DEFINE_LEXER_TEST(ReservedKeywords, "scripts/lexer_ReservedKeywords.bond")
+{
+	// The script has one reserved keyword per line.
+	const size_t NUM_ERRORS = 29;
+	TestFramework::ExpectedCompilerError expectedErrors[NUM_ERRORS];
+
+	for (size_t i = 0; i < NUM_ERRORS; ++i)
+	{
+		expectedErrors[i] = {Bond::CompilerError::RESERVED_KEYWORD, Bond::Token::INVALID, i + 1};
+	}
+
+	ASSERT_COMPILER_ERRORS(errorBuffer, expectedErrors, NUM_ERRORS);
+}
+
+
+DEFINE_LEXER_TEST(UnterminatedCharacter,"scripts/lexer_UnterminatedCharacter.bond")
 {
 	const TestFramework::ExpectedCompilerError EXPECTED_ERRORS[] =
 	{
@@ -862,6 +877,7 @@ DEFINE_LEXER_BUFFER_TEST(ErrorBufferOverflow, "x")
   TEST_ITEM(KeywordAndPunctuationTokens) \
   TEST_ITEM(LiteralTokens)               \
   TEST_ITEM(InvalidTokens)               \
+  TEST_ITEM(ReservedKeywords)            \
   TEST_ITEM(UnterminatedCharacter)       \
   TEST_ITEM(UnterminatedString)          \
   TEST_ITEM(UnterminatedComment)         \

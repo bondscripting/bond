@@ -71,6 +71,8 @@
     "Invalid UTF-8 byte sequence.")                                                        \
   BOND_COMPILER_ERROR(UNSUPPORTED_ENCODING,                                                \
     "Source file is encoded as %s. Bond source files must be UTF-8.")                      \
+  BOND_COMPILER_ERROR(RESERVED_KEYWORD,                                                    \
+    "'%c' is a keyword reserved for future use.")                                          \
   BOND_COMPILER_ERROR(DUPLICATE_CONST,                                                     \
     "Duplicate 'const' keyword.")                                                          \
   BOND_COMPILER_ERROR(PARSE_ERROR,                                                         \

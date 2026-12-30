@@ -126,7 +126,7 @@ private:
 	void ExtractToken(Token &token);
 
 	void EvaluateToken(Token &token);
-	void EvaluateKeywordOrIdentifierToken(Token &token) const;
+	void EvaluateKeywordOrIdentifierToken(Token &token);
 	void EvaluateCharToken(Token &token);
 	void EvaluateIntegerToken(Token &token);
 	void EvaluateLongToken(Token &token);
@@ -1489,46 +1489,77 @@ void LexerCore::EvaluateToken(Token &token)
 }
 
 
-void LexerCore::EvaluateKeywordOrIdentifierToken(Token &token) const
+void LexerCore::EvaluateKeywordOrIdentifierToken(Token &token)
 {
+	// Must be sorted by name, since it is searched with lower_bound. The words of type INVALID are
+	// reserved for future use.
 #define KEYWORD_LIST \
-	KEYWORD_ITEM(KEY_ALIGNOF,   "alignof")   \
-	KEYWORD_ITEM(KEY_BOOL,      "bool")      \
-	KEYWORD_ITEM(KEY_BREAK,     "break")     \
-	KEYWORD_ITEM(KEY_CASE,      "case")      \
-	KEYWORD_ITEM(KEY_CAST,      "cast")      \
-	KEYWORD_ITEM(KEY_CHAR,      "char")      \
-	KEYWORD_ITEM(KEY_CONST,     "const")     \
-	KEYWORD_ITEM(KEY_CONTINUE,  "continue")  \
-	KEYWORD_ITEM(KEY_DEFAULT,   "default")   \
-	KEYWORD_ITEM(KEY_DO,        "do")        \
-	KEYWORD_ITEM(KEY_DOUBLE,    "double")    \
-	KEYWORD_ITEM(KEY_ELSE,      "else")      \
-	KEYWORD_ITEM(KEY_ENUM,      "enum")      \
-	KEYWORD_ITEM(CONST_BOOL,    "false")     \
-	KEYWORD_ITEM(KEY_FLOAT,     "float")     \
-	KEYWORD_ITEM(KEY_FOR,       "for")       \
-	KEYWORD_ITEM(KEY_IF,        "if")        \
-	KEYWORD_ITEM(KEY_INCLUDE,   "include")   \
-	KEYWORD_ITEM(KEY_INT,       "int")       \
-	KEYWORD_ITEM(KEY_LONG,      "long")      \
-	KEYWORD_ITEM(KEY_NAMESPACE, "namespace") \
-	KEYWORD_ITEM(KEY_NATIVE,    "native")    \
-	KEYWORD_ITEM(CONST_NULL,    "null")      \
-	KEYWORD_ITEM(KEY_RETURN,    "return")    \
-	KEYWORD_ITEM(KEY_SHORT,     "short")     \
-	KEYWORD_ITEM(KEY_SIZEOF,    "sizeof")    \
-	KEYWORD_ITEM(KEY_STRUCT,    "struct")    \
-	KEYWORD_ITEM(KEY_SWITCH,    "switch")    \
-	KEYWORD_ITEM(KEY_THIS,      "this")      \
-	KEYWORD_ITEM(CONST_BOOL,    "true")      \
-	KEYWORD_ITEM(KEY_UCHAR,     "uchar")     \
-	KEYWORD_ITEM(KEY_UINT,      "uint")      \
-	KEYWORD_ITEM(KEY_ULONG,     "ulong")     \
-	KEYWORD_ITEM(KEY_USHORT,    "ushort")    \
-	KEYWORD_ITEM(KEY_USING,     "using")     \
-	KEYWORD_ITEM(KEY_VOID,      "void")      \
-	KEYWORD_ITEM(KEY_WHILE,     "while")     \
+	KEYWORD_ITEM(KEY_ALIGNOF,   "alignof")        \
+	KEYWORD_ITEM(INVALID,       "assert")         \
+	KEYWORD_ITEM(INVALID,       "auto")           \
+	KEYWORD_ITEM(KEY_BOOL,      "bool")           \
+	KEYWORD_ITEM(KEY_BREAK,     "break")          \
+	KEYWORD_ITEM(KEY_CASE,      "case")           \
+	KEYWORD_ITEM(KEY_CAST,      "cast")           \
+	KEYWORD_ITEM(INVALID,       "catch")          \
+	KEYWORD_ITEM(KEY_CHAR,      "char")           \
+	KEYWORD_ITEM(INVALID,       "class")          \
+	KEYWORD_ITEM(KEY_CONST,     "const")          \
+	KEYWORD_ITEM(KEY_CONTINUE,  "continue")       \
+	KEYWORD_ITEM(KEY_DEFAULT,   "default")        \
+	KEYWORD_ITEM(INVALID,       "defer")          \
+	KEYWORD_ITEM(INVALID,       "delegate")       \
+	KEYWORD_ITEM(INVALID,       "delete")         \
+	KEYWORD_ITEM(KEY_DO,        "do")             \
+	KEYWORD_ITEM(KEY_DOUBLE,    "double")         \
+	KEYWORD_ITEM(KEY_ELSE,      "else")           \
+	KEYWORD_ITEM(KEY_ENUM,      "enum")           \
+	KEYWORD_ITEM(INVALID,       "export")         \
+	KEYWORD_ITEM(INVALID,       "extern")         \
+	KEYWORD_ITEM(CONST_BOOL,    "false")          \
+	KEYWORD_ITEM(KEY_FLOAT,     "float")          \
+	KEYWORD_ITEM(KEY_FOR,       "for")            \
+	KEYWORD_ITEM(INVALID,       "function")       \
+	KEYWORD_ITEM(INVALID,       "goto")           \
+	KEYWORD_ITEM(KEY_IF,        "if")             \
+	KEYWORD_ITEM(INVALID,       "import")         \
+	KEYWORD_ITEM(KEY_INCLUDE,   "include")        \
+	KEYWORD_ITEM(INVALID,       "inline")         \
+	KEYWORD_ITEM(KEY_INT,       "int")            \
+	KEYWORD_ITEM(INVALID,       "interface")      \
+	KEYWORD_ITEM(KEY_LONG,      "long")           \
+	KEYWORD_ITEM(KEY_NAMESPACE, "namespace")      \
+	KEYWORD_ITEM(KEY_NATIVE,    "native")         \
+	KEYWORD_ITEM(INVALID,       "new")            \
+	KEYWORD_ITEM(CONST_NULL,    "null")           \
+	KEYWORD_ITEM(INVALID,       "offsetof")       \
+	KEYWORD_ITEM(INVALID,       "operator")       \
+	KEYWORD_ITEM(INVALID,       "private")        \
+	KEYWORD_ITEM(INVALID,       "public")         \
+	KEYWORD_ITEM(KEY_RETURN,    "return")         \
+	KEYWORD_ITEM(KEY_SHORT,     "short")          \
+	KEYWORD_ITEM(KEY_SIZEOF,    "sizeof")         \
+	KEYWORD_ITEM(INVALID,       "static")         \
+	KEYWORD_ITEM(INVALID,       "static_assert")  \
+	KEYWORD_ITEM(KEY_STRUCT,    "struct")         \
+	KEYWORD_ITEM(KEY_SWITCH,    "switch")         \
+	KEYWORD_ITEM(INVALID,       "template")       \
+	KEYWORD_ITEM(KEY_THIS,      "this")           \
+	KEYWORD_ITEM(INVALID,       "throw")          \
+	KEYWORD_ITEM(CONST_BOOL,    "true")           \
+	KEYWORD_ITEM(INVALID,       "try")            \
+	KEYWORD_ITEM(INVALID,       "typedef")        \
+	KEYWORD_ITEM(INVALID,       "typeof")         \
+	KEYWORD_ITEM(KEY_UCHAR,     "uchar")          \
+	KEYWORD_ITEM(KEY_UINT,      "uint")           \
+	KEYWORD_ITEM(KEY_ULONG,     "ulong")          \
+	KEYWORD_ITEM(INVALID,       "union")          \
+	KEYWORD_ITEM(KEY_USHORT,    "ushort")         \
+	KEYWORD_ITEM(KEY_USING,     "using")          \
+	KEYWORD_ITEM(INVALID,       "virtual")        \
+	KEYWORD_ITEM(KEY_VOID,      "void")           \
+	KEYWORD_ITEM(KEY_WHILE,     "while")          \
+	KEYWORD_ITEM(INVALID,       "yield")          \
 
 	static const StringView KEYWORD_NAMES[] =
 	{
@@ -1555,6 +1586,10 @@ void LexerCore::EvaluateKeywordOrIdentifierToken(Token &token) const
 		if (type == Token::CONST_BOOL)
 		{
 			token.SetBoolValue(token.GetRawText()[0] == 't');
+		}
+		else if (type == Token::INVALID)
+		{
+			PushError(CompilerError::RESERVED_KEYWORD, token);
 		}
 	}
 }
