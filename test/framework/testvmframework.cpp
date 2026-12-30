@@ -37,12 +37,13 @@ void RunVMTest(
 	const char *const *scriptNames,
 	size_t numScripts,
 	VMValidationFunction *validationFunction,
-	const Bond::NativeBindingCollection *nativeBinding)
+	const Bond::NativeBindingCollection *nativeBinding,
+	bool emitDebugInfo)
 {
 	Assert(validationFunction != nullptr, assertFile, assertLine, "Validation function is NULL.");
 
 	uint8_t cboBuffer[MAX_CBO_SIZE];
-	const size_t cboSize = CompileScriptsToCbo(assertFile, assertLine, scriptNames, numScripts, cboBuffer, MAX_CBO_SIZE);
+	const size_t cboSize = CompileScriptsToCbo(assertFile, assertLine, scriptNames, numScripts, cboBuffer, MAX_CBO_SIZE, emitDebugInfo);
 
 	Bond::DefaultAllocator cboLoaderAllocator;
 	Bond::DefaultAllocator vmAllocator;
@@ -81,7 +82,8 @@ void RunVMTestOnSource(
 	const char *source,
 	size_t sourceLength,
 	VMValidationFunction *validationFunction,
-	const Bond::NativeBindingCollection *nativeBinding)
+	const Bond::NativeBindingCollection *nativeBinding,
+	bool emitDebugInfo)
 {
 	Assert(validationFunction != nullptr, assertFile, assertLine, "Validation function is NULL.");
 
@@ -127,6 +129,7 @@ void RunVMTestOnSource(
 			{
 				Bond::MemoryOutputStream cboStream(cboBuffer.get(), Bond::Stream::pos_t(bufferSize));
 				Bond::CodeGenerator generator(compilerAllocator, errorBuffer);
+				generator.SetEmitDebugInfo(emitDebugInfo);
 				generator.Generate(translationUnit, cboStream);
 				cboSize = size_t(cboStream.GetPosition());
 				Assert(cboSize < bufferSize, assertFile, assertLine,
@@ -165,9 +168,10 @@ size_t CompileScriptToCbo(
 	int assertLine,
 	const char *scriptName,
 	uint8_t *cboBuffer,
-	size_t bufferSize)
+	size_t bufferSize,
+	bool emitDebugInfo)
 {
-	return CompileScriptsToCbo(assertFile, assertLine, &scriptName, 1, cboBuffer, bufferSize);
+	return CompileScriptsToCbo(assertFile, assertLine, &scriptName, 1, cboBuffer, bufferSize, emitDebugInfo);
 }
 
 
@@ -177,7 +181,8 @@ size_t CompileScriptsToCbo(
 	const char *const *scriptNames,
 	size_t numScripts,
 	uint8_t *cboBuffer,
-	size_t bufferSize)
+	size_t bufferSize,
+	bool emitDebugInfo)
 {
 	for (size_t i = 0; i < numScripts; ++i)
 	{
@@ -222,6 +227,7 @@ size_t CompileScriptsToCbo(
 		{
 			Bond::MemoryOutputStream cboStream(cboBuffer, Bond::Stream::pos_t(bufferSize));
 			Bond::CodeGenerator generator(codeGeneratorAllocator, errorBuffer);
+			generator.SetEmitDebugInfo(emitDebugInfo);
 			generator.Generate(translationUnitList, cboStream);
 			cboSize = size_t(cboStream.GetPosition());
 			Assert(cboSize < bufferSize, assertFile, assertLine,

@@ -1,0 +1,11 @@
+native
+{
+	int LogA(int value);
+}
+
+// The calls make these initializers run in the static initializer.
+const int[2] LINE_NUMBERS_INIT_A =
+{
+	LogA(1),
+	LogA(2)
+};

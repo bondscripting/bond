@@ -11,6 +11,7 @@
 #include "bond/types/value.h"
 #include "bond/vm/cboloader.h"
 #include "bond/vm/codesegment.h"
+#include "private/debuginfo.h"
 #include "private/memory.h"
 #include <cstring>
 
@@ -34,6 +35,9 @@ struct CboLoaderResources
 			size_t codeStart,
 			size_t extTableStart,
 			size_t dataTableStart,
+			size_t debugInfoStart,
+			size_t functionDebugInfoStart,
+			size_t lineTableStart,
 			size_t dataStart):
 		mConstantTables(reinterpret_cast<ConstantTables *>(memory + constantTablesStart)),
 		mValue32Table(reinterpret_cast<Value32 *>(memory + value32TableStart)),
@@ -48,6 +52,9 @@ struct CboLoaderResources
 		mCode(reinterpret_cast<uint8_t *>(memory + codeStart)),
 		mExtTable(reinterpret_cast<ExtEntry *>(memory + extTableStart)),
 		mDataTable(reinterpret_cast<DataEntry *>(memory + dataTableStart)),
+		mDebugInfo(reinterpret_cast<DebugInfo *>(memory + debugInfoStart)),
+		mFunctionDebugInfo(reinterpret_cast<FunctionDebugInfo *>(memory + functionDebugInfoStart)),
+		mLineTable(reinterpret_cast<LineEntry *>(memory + lineTableStart)),
 		mData(reinterpret_cast<uint8_t *>(memory + dataStart))
 	{}
 	ConstantTables *mConstantTables;
@@ -63,6 +70,9 @@ struct CboLoaderResources
 	uint8_t *mCode;
 	ExtEntry *mExtTable;
 	DataEntry *mDataTable;
+	DebugInfo *mDebugInfo;
+	FunctionDebugInfo *mFunctionDebugInfo;
+	LineEntry *mLineTable;
 	uint8_t *mData;
 };
 
@@ -77,6 +87,7 @@ public:
 		mValidationResult(validationResult),
 		mResources(resources),
 		mConstantTables(nullptr),
+		mDebugInfo(nullptr),
 		mStream(stream)
 	{}
 
@@ -90,6 +101,8 @@ private:
 	void LoadListBlob();
 	void LoadFunctionBlob(size_t blobEnd);
 	void LoadDataBlob(size_t blobEnd);
+	void LoadMetadataBlob(Function &function);
+	void LoadLineBlob(Function &function);
 	ReturnSignature LoadReturnSignature();
 	ParamListSignature LoadParamListSignature();
 
@@ -104,6 +117,7 @@ private:
 	CboValidator::Result mValidationResult;
 	CboLoaderResources &mResources;
 	ConstantTables *mConstantTables;
+	DebugInfo *mDebugInfo;
 	InputStream &mStream;
 };
 
@@ -124,6 +138,9 @@ CodeSegmentHandle CboLoader::Load()
 	size_t staticInitializerCount = 0;
 	size_t codeByteCount = 0;
 	size_t extEntryCount = 0;
+	size_t debugInfoCount = 0;
+	size_t functionDebugInfoCount = 0;
+	size_t lineEntryCount = 0;
 	size_t dataCount = 0;
 	size_t dataSize = 0;
 	size_t dataAlignment = size_t(BOND_SLOT_SIZE);
@@ -149,6 +166,13 @@ CodeSegmentHandle CboLoader::Load()
 		staticInitializerCount += result.mStaticInitializerCount;
 		codeByteCount += result.mCodeByteCount;
 		extEntryCount += result.mExtEntryCount;
+		if (result.mLineTableCount > 0)
+		{
+			// The first entry of the function table is empty.
+			++debugInfoCount;
+			functionDebugInfoCount += result.mLineTableCount + 1;
+		}
+		lineEntryCount += result.mLineEntryCount;
 		dataCount += result.mDataCount;
 		dataSize = AlignUp(dataSize, result.mDataAlignment);
 		dataSize += result.mDataSize;
@@ -170,6 +194,9 @@ CodeSegmentHandle CboLoader::Load()
 	const size_t codeStart = TallyMemoryRequirements<const uint8_t>(memSize, codeByteCount, sizeof(Value32));
 	const size_t extTableStart = TallyMemoryRequirements<ExtEntry>(memSize, extEntryCount);
 	const size_t dataTableStart = TallyMemoryRequirements<DataEntry>(memSize, dataCount);
+	const size_t debugInfoStart = TallyMemoryRequirements<DebugInfo>(memSize, debugInfoCount);
+	const size_t functionDebugInfoStart = TallyMemoryRequirements<FunctionDebugInfo>(memSize, functionDebugInfoCount);
+	const size_t lineTableStart = TallyMemoryRequirements<LineEntry>(memSize, lineEntryCount);
 	const size_t dataStart = TallyMemoryRequirements<const uint8_t>(memSize, dataSize, dataAlignment);
 
 	const size_t DEFAULT_ALIGNMENT = 256;
@@ -193,6 +220,9 @@ CodeSegmentHandle CboLoader::Load()
 		codeStart,
 		extTableStart,
 		dataTableStart,
+		debugInfoStart,
+		functionDebugInfoStart,
+		lineTableStart,
 		dataStart);
 
 	Function *functionTable = resources.mFunctionTable;
@@ -477,6 +507,15 @@ void CboLoaderCore::Load()
 	mConstantTables->mStringTable = mResources.mStringTable;
 	mConstantTables->mQualifiedNameTable = mResources.mQualifiedNameTable;
 
+	if (mValidationResult.mLineTableCount > 0)
+	{
+		// The first entry of the function table stays empty for the functions without a line table.
+		mDebugInfo = mResources.mDebugInfo++;
+		mDebugInfo->mFunctionTable = mResources.mFunctionDebugInfo++;
+		mDebugInfo->mFunctionCount = 1;
+		mConstantTables->mDebugInfo = mDebugInfo;
+	}
+
 	// Skip some header information that is already included in the validation result.
 	Skip((2 * sizeof(Value32)) + (7 * sizeof(Value16)));
 
@@ -611,7 +650,7 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 		extTable[i].mOpCode = ReadValue16().mUShort;
 		extTable[i].mOperand = ReadValue32().mInt;
 	}
-	function->mExtCount = extCount;
+	function->mExtCount = uint16_t(extCount);
 	mResources.mExtTable += extCount;
 
 	if (codeSize > 0)
@@ -628,7 +667,7 @@ void CboLoaderCore::LoadFunctionBlob(size_t blobEnd)
 	// Load the optional metadata blob.
 	if (GetPosition() < blobEnd)
 	{
-		LoadBlob();
+		LoadMetadataBlob(*function);
 	}
 }
 
@@ -704,11 +743,55 @@ void CboLoaderCore::LoadDataBlob(size_t blobEnd)
 	mResources.mData += size;
 	++mResources.mDataTable;
 
-	// Load the optional metadata blob.
-	if (GetPosition() < blobEnd)
+	// Skip the optional metadata blob. No kind of metadata applies to data.
+	SetPosition(blobEnd);
+}
+
+
+void CboLoaderCore::LoadMetadataBlob(Function &function)
+{
+	const size_t blobStart = GetPosition();
+	const size_t blobSize = ReadValue32().mUInt;
+	const size_t idIndex = ReadValue16().mUShort;
+
+	if (idIndex == mValidationResult.mListBlobIdIndex)
 	{
-		LoadBlob();
+		const size_t numBlobs = ReadValue32().mUInt;
+		for (size_t i = 0; i < numBlobs; ++i)
+		{
+			LoadMetadataBlob(function);
+		}
 	}
+	else if (idIndex == mValidationResult.mLineBlobIdIndex)
+	{
+		LoadLineBlob(function);
+	}
+	else
+	{
+		SetPosition(blobStart + blobSize);
+	}
+}
+
+
+void CboLoaderCore::LoadLineBlob(Function &function)
+{
+	const uint32_t lineCount = ReadValue32().mUInt;
+	LineEntry *lineTable = mResources.mLineTable;
+	for (uint32_t i = 0; i < lineCount; ++i)
+	{
+		lineTable[i].mCodeOffset = ReadValue32().mUInt;
+		lineTable[i].mLine = ReadValue32().mUInt;
+		Skip(sizeof(Value16)); // Reserved for the column.
+		lineTable[i].mFileName = mConstantTables->mStringTable[ReadValue16().mUShort].data();
+	}
+	mResources.mLineTable += lineCount;
+
+	FunctionDebugInfo *functionDebugInfo = mResources.mFunctionDebugInfo++;
+	functionDebugInfo->mLineTable = lineTable;
+	functionDebugInfo->mLineCount = lineCount;
+
+	// The CboValidator limits the number of line tables, so the index fits in 16 bits.
+	function.mDebugInfoIndex = uint16_t(mDebugInfo->mFunctionCount++);
 }
 
 

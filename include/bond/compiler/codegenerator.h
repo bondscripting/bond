@@ -35,11 +35,21 @@ public:
 	CodeGenerator(Allocator &allocator, CompilerErrorBuffer &errorBuffer, PointerSize pointerSize = BOND_NATIVE_POINTER_SIZE):
 		mAllocator(allocator),
 		mErrorBuffer(errorBuffer),
-		mPointerSize(pointerSize)
+		mPointerSize(pointerSize),
+		mEmitDebugInfo(false)
 	{}
 
 	/// \brief Destroys a CodeGenerator object.
 	~CodeGenerator() {}
+
+	/// \brief Sets whether the generated CBO contains debug information, which is off by default.
+	///
+	/// The debug information maps the bytecode of each function to the source files and lines from
+	/// which it was generated. It does not affect the bytecode. The file names are those given to the
+	/// Lexer, and take up entries in the string table of the CBO.
+	/// \param emitDebugInfo Whether to emit debug information.
+	/// \sa Function::FindSourceLocation, StackFrame::GetCallerLocation
+	void SetEmitDebugInfo(bool emitDebugInfo) { mEmitDebugInfo = emitDebugInfo; }
 
 	/// \brief Generates bytecode for a list of parse trees.
 	///
@@ -56,6 +66,7 @@ private:
 	Allocator &mAllocator;
 	CompilerErrorBuffer &mErrorBuffer;
 	PointerSize mPointerSize;
+	bool mEmitDebugInfo;
 };
 
 }

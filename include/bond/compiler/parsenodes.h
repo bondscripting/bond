@@ -1411,8 +1411,10 @@ class BOND_API CompoundStatement: public Symbol
 public:
 	/// \brief Constructs a compound statement.
 	/// \param statementList List of statements in the block.
-	explicit CompoundStatement(ListParseNode *statementList):
+	/// \param closeBrace The '}' token that ends the block.
+	CompoundStatement(ListParseNode *statementList, const Token *closeBrace):
 		mStatementList(statementList),
+		mCloseBrace(closeBrace),
 		mUsingDirectiveList(nullptr)
 	{}
 	/// \brief Destroys a CompoundStatement object.
@@ -1429,6 +1431,9 @@ public:
 	/// \brief Returns the statement list in this block.
 	const ListParseNode *GetStatementList() const { return mStatementList; }
 
+	/// \brief Returns the '}' token that ends this block.
+	const Token *GetCloseBrace() const { return mCloseBrace; }
+
 	virtual UsingDirective *GetUsingDirectiveList() override { return mUsingDirectiveList; }
 	virtual const UsingDirective *GetUsingDirectiveList() const override { return mUsingDirectiveList; }
 
@@ -1436,6 +1441,7 @@ public:
 
 private:
 	ListParseNode *mStatementList;
+	const Token *mCloseBrace;
 	UsingDirective *mUsingDirectiveList;
 };
 

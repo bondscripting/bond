@@ -1,0 +1,175 @@
+native
+{
+	// Both record the line from which they are called and return their argument.
+	int Log(int value);
+	bool LogBool(bool value);
+
+	// Records the line from which it is called and returns the sum of its arguments.
+	int LogSum(int a, int b, int c);
+
+	// Records the line from which the function that calls it was called.
+	void LogCaller();
+}
+
+// The test expects lines relative to the first one that each function records, so the functions can
+// be moved, but the layout of the code within them matters.
+
+int Arguments()
+{
+	Log(0);
+	return LogSum(
+		Log(1),
+
+		Log(2),
+		Log(3) + Log(4));
+}
+
+int Operators()
+{
+	return Log(1) +
+		Log(2) *
+		Log(3) -
+		Log(
+			4);
+}
+
+int Conditions(int a)
+{
+	Log(0);
+	if (LogBool(a > 0) &&
+		!(LogBool(a > 10) ||
+		!LogBool(a > 5)))
+	{
+		Log(0);
+	}
+	return
+		(Log(a) == 7) ?
+		Log(1) :
+		Log(2);
+}
+
+bool LogicalValues(bool a)
+{
+	Log(0);
+	const bool both = LogBool(a) &&
+		LogBool(a);
+	return both ||
+		LogBool(a);
+}
+
+// The compare and the instructions that compute the addresses are fused into later ones. The operators
+// are on lines of their own, which must not be left behind when those instructions are removed.
+int Fused(int *values, int i)
+{
+	Log(0);
+	if (values
+		[
+			i
+		]
+		<
+		values
+		[
+			Log(i)
+			+ 1
+		])
+	{
+		values
+			[
+				i
+			]
+			= Log(5);
+	}
+	return Log(values[i]);
+}
+
+int Loops()
+{
+	Log(0);
+	for (int i = Log(0);
+		Log(i) < 2;
+		i += Log(1))
+	{
+		Log(i);
+	}
+
+	int n = 2;
+	while (
+		Log(n) > 1)
+	{
+		n -= 1;
+	}
+
+	do
+	{
+		n += 1;
+	}
+	while (Log(n) < 3);
+	return n;
+}
+
+int Switch(int a)
+{
+	Log(0);
+	switch (Log(a))
+	{
+		case 0:
+			return Log(1);
+		case 1:
+			Log(2);
+			break;
+		default:
+			Log(3);
+			break;
+	}
+	return Log(4);
+}
+
+struct Pair
+{
+	int mA;
+	int mB;
+};
+
+Pair MakePair(int a, int b)
+{
+	LogCaller();
+	Pair pair = { a, b };
+	return pair;
+}
+
+int Initializers()
+{
+	Log(0);
+	int[2] values =
+	{
+		Log(1),
+		Log(2)
+	};
+
+	// Returned directly into the local.
+	Pair pair =
+		MakePair(Log(3),
+			Log(4));
+	return Log(values[1]) + pair.mB;
+}
+
+struct Counter
+{
+	int mCount;
+
+	int Next()
+	{
+		LogCaller();
+		return ++mCount;
+	}
+};
+
+int Members()
+{
+	Log(0);
+	Counter counter = {};
+	return counter
+		.Next() +
+		counter.Next(
+		);
+}

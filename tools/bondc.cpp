@@ -56,6 +56,7 @@ int main(int argc, const char *argv[])
 		const char *nativeHeader = nullptr;
 		bool generateBindings = false;
 		bool pointerSizeSet = false;
+		bool emitDebugInfo = false;
 		int inputFileCount = 0;
 
 		for (int i = 1; i < argc; ++i)
@@ -236,6 +237,10 @@ int main(int argc, const char *argv[])
 					pointerSizeSet = true;
 				}
 			}
+			else if (strcmp(argv[i], "-g") == 0)
+			{
+				emitDebugInfo = true;
+			}
 			else if (strcmp(argv[i], "-v") == 0)
 			{
 				printf("%s\n", Bond::VERSION_STRING);
@@ -303,6 +308,7 @@ int main(int argc, const char *argv[])
 			{
 				Bond::StdioOutputStream cboStream(cboFileName);
 				Bond::CodeGenerator generator(allocator, errorBuffer, pointerSize);
+				generator.SetEmitDebugInfo(emitDebugInfo);
 				generator.Generate(translationUnitList, cboStream);
 			}
 			if (generateBindings)

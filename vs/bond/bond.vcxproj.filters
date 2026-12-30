@@ -264,6 +264,9 @@
     <ClInclude Include="..\..\source\private\libmathnatives.h">
       <Filter>Header Files\source\private</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\source\private\debuginfo.h">
+      <Filter>Header Files\source\private</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\source\private\memory.h">
       <Filter>Header Files\source\private</Filter>
     </ClInclude>

@@ -371,6 +371,25 @@ inline void CopyBlock(void *dest, const void *source, size_t size)
 }
 
 
+SourceLocation StackFrame::GetCallerLocation() const
+{
+	const StackFrames &stackFrames = mVm.mStackFrames;
+	auto it = stackFrames.cbegin();
+	const auto end = stackFrames.cend();
+	while ((it != end) && (&*it != this))
+	{
+		++it;
+	}
+	if ((it == end) || (++it == end) || (it->mFunction == nullptr) || it->mFunction->IsNative())
+	{
+		return SourceLocation();
+	}
+
+	// The caller is a Bond function suspended in the call, so its call site is set.
+	return it->mFunction->FindSourceLocation(it->mPc);
+}
+
+
 void Invocation::Initialize(VM &vm, const QualifiedName &functionName, void *returnPointer)
 {
 	const CodeSegment &codeSegment = vm.GetCodeSegment();
@@ -3164,6 +3183,11 @@ void VM::DumpStackFrame(OutputStream &stream, const StackFrame &frame) const
 		if (!function->IsNative() && !isTop)
 		{
 			stream.Print(" @ pc %" BOND_PRIu32, uint32_t(frame.mPc));
+			const SourceLocation location = function->FindSourceLocation(frame.mPc);
+			if (location.IsValid())
+			{
+				stream.Print(", %s(%" BOND_PRIu32 ")", location.mFileName, location.mLine);
+			}
 		}
 
 		stream.Print("\n");

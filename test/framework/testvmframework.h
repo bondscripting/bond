@@ -41,6 +41,22 @@
   void Validate_ ## testName(Bond::VM &vm)                                                    \
 
 
+// Compiles all of the scripts named by the remaining arguments into a single CBO with debug
+// information.
+#define DEFINE_VM_DEBUG_INFO_TEST(testName, nativeBinding, ...)                                \
+  void Validate_ ## testName(Bond::VM &vm);                                                    \
+                                                                                               \
+  void Test_ ## testName()                                                                    \
+  {                                                                                            \
+    const char *const scriptNames[] = {__VA_ARGS__};                                           \
+    TestFramework::RunVMTest(                                                                  \
+      __FILE__, __LINE__, scriptNames, sizeof(scriptNames) / sizeof(*scriptNames),             \
+      &Validate_ ## testName, nativeBinding, true);                                            \
+  }                                                                                            \
+                                                                                               \
+  void Validate_ ## testName(Bond::VM &vm)                                                    \
+
+
 // Thin pass-through macro that captures __FILE__/__LINE__ and forwards to the
 // TestFramework::ValidateFunctionCall template, which calls the Bond function and asserts its
 // return value, throwing on failure.
@@ -92,7 +108,8 @@ void RunVMTest(
 	const char *const *scriptNames,
 	size_t numScripts,
 	VMValidationFunction *validationFunction,
-	const Bond::NativeBindingCollection *nativeBinding);
+	const Bond::NativeBindingCollection *nativeBinding,
+	bool emitDebugInfo = false);
 
 
 /// \brief Compiles the given in-memory source, which must not include the standard library, loads
@@ -106,7 +123,8 @@ void RunVMTestOnSource(
 	const char *source,
 	size_t sourceLength,
 	VMValidationFunction *validationFunction,
-	const Bond::NativeBindingCollection *nativeBinding = nullptr);
+	const Bond::NativeBindingCollection *nativeBinding = nullptr,
+	bool emitDebugInfo = false);
 
 
 /// \brief Compiles scriptName into cboBuffer and returns the size of the CBO. Throws an
@@ -116,7 +134,8 @@ size_t CompileScriptToCbo(
 	int assertLine,
 	const char *scriptName,
 	uint8_t *cboBuffer,
-	size_t bufferSize);
+	size_t bufferSize,
+	bool emitDebugInfo = false);
 
 
 /// \brief Compiles scriptNames into a single CBO in cboBuffer and returns the size of the CBO.
@@ -127,7 +146,8 @@ size_t CompileScriptsToCbo(
 	const char *const *scriptNames,
 	size_t numScripts,
 	uint8_t *cboBuffer,
-	size_t bufferSize);
+	size_t bufferSize,
+	bool emitDebugInfo = false);
 
 
 /// \brief Asserts that the text written to stream since the last call matches expectedOutput, then

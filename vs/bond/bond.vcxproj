@@ -132,6 +132,7 @@
     <ClInclude Include="..\..\source\private\libruntime64_string_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libruntime64_type_cbo_embedded.h" />
     <ClInclude Include="..\..\source\private\libmathnatives.h" />
+    <ClInclude Include="..\..\source\private\debuginfo.h" />
     <ClInclude Include="..\..\source\private\memory.h" />
     <ClInclude Include="..\..\source\private\semanticanalysispass.h" />
     <ClInclude Include="..\..\source\private\toplevelsymbolpass.h" />

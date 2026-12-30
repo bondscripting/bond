@@ -10,12 +10,54 @@ Visual Studio debugger, gdb or lldb. The following aids are available:
 - Debugger-callable functions that print the Bond call stack as text.
 - The bytecode offset of each call site, recorded in every suspended stack frame and printed in
   call stack dumps, including those in the messages of VM errors.
+- The source file and line of each call site, shown by all of the above for code compiled with
+  `bondc -g`.
 - `Bond::Debug::Break()` in the [`debug.bond`](../lib/include/debug.bond) standard library, which
   stops the native debugger at a chosen point in a script.
 
-Bond does not yet emit debug information, so parameter names, local variable names and source
-line numbers are not available. The bytecode offsets printed below match the listings of `bondd`,
-which can be used to locate the corresponding code.
+Bond does not yet record parameter names or local variable names, so they are not available. The
+bytecode offsets printed below match the listings of `bondd`, which can be used to locate the
+corresponding code.
+
+## Line numbers
+
+`bondc -g` adds a line number table to each function of the CBO file. Applications that embed the
+compiler do the same with `CodeGenerator::SetEmitDebugInfo(true)`. The option is off by default. The
+tables make the file larger and take memory once it is loaded, but the bytecode is the same with and
+without them, so they don't slow scripts down.
+
+- The names of the source files are recorded as they were given to the compiler, so relative paths
+  stay relative.
+- A call belongs to the line of its opening parenthesis, and any other instruction to the line of
+  the operator, name or keyword that it was generated from. The return at the end of a `void`
+  function belongs to the line of the closing brace.
+- `bondd` prints each line before its first instruction:
+
+  ```
+          ; scripts/a.bond(12)
+      49: push32_p0
+      50: consti_1
+      51: subi
+      52: invoke      Recurse
+  ```
+
+- `Function::FindSourceLocation(pc)` returns the file and line of an instruction.
+- `StackFrame::GetCallerLocation()` returns the file and line from which a script called the
+  function of a stack frame. A native function can use it to log where it was called from:
+
+  ```cpp
+  void Log(Bond::StackFrame &frame)
+  {
+      const Bond::SourceLocation location = frame.GetCallerLocation();
+      if (location.IsValid())
+      {
+          printf("%s(%u): ", location.mFileName, unsigned(location.mLine));
+      }
+      printf("%s\n", frame.GetArg<const char *>(0));
+  }
+  ```
+
+The standard libraries are compiled without line numbers.
 
 ## Call stack dumps
 
@@ -35,6 +77,14 @@ int main() @ pc 17
 
 The top frame has no call site. Native functions, such as `Bond.SinD` above, never have one. VM
 errors, e.g. stack overflows, append this dump to their exception message.
+
+If the function was compiled with `-g`, the source file and line of the call follow the offset:
+
+```
+int Recurse(0, 000001F5DAD5F320) @ pc 49, scripts/a.bond(10)
+int Recurse(1, 000001F5DAD5F320) @ pc 60, scripts/a.bond(12)
+int main() @ pc 17, scripts/a.bond(18)
+```
 
 The message of an exception has a fixed size. When the dump of a deep call stack does not fit, the
 frames in the middle are replaced with a line that counts them, so that both the failing function
@@ -70,7 +120,9 @@ top of the call stack. Both members are private and are meant for debuggers.
   `Documents\Visual Studio <version>\Visualizers`.
 
 The visualizers read private members, so they must be updated whenever the layouts of `VM`,
-`StackFrame`, `Function`, `CodeSegment`, `DataEntry`, `AutoStack` or `QualifiedName` change.
+`StackFrame`, `Function`, `CodeSegment`, `DataEntry`, `AutoStack`, `QualifiedName` or the structs in
+[`source/private/debuginfo.h`](../source/private/debuginfo.h) change. The line numbers are only shown
+if `bond_lib` was compiled with debug information, since those structs are private to it.
 
 ### What is shown
 
@@ -82,6 +134,7 @@ The visualizers read private members, so they must be updated whenever the layou
   functions. It expands to:
   - `function`: the `Bond::Function`.
   - `pc` and `instruction`: the call site and its opcode, for suspended frames only.
+  - `source line`: the file and line of the call site, if the function was compiled with `-g`.
   - `args`: the arguments with their Bond types and values. Struct arguments are shown as bytes.
   - `locals (bytes)` and `locals (ints)`: the raw local variable area. There are no names yet, and
     a local can sit at any offset that suits its alignment, so match the ints view against the
@@ -91,7 +144,9 @@ The visualizers read private members, so they must be updated whenever the layou
     When a frame is suspended in a call, the arguments of the callee are at the top.
   - `frame pointer`, `return pointer` and the collector.
 - `Bond::Invocation`: the `StackFrame` it pushes, plus the index of the next argument.
-- `Bond::Function`: the name, signature, sizes, native function pointer and user data, or bytecode.
+- `Bond::Function`: the name, signature, sizes, native function pointer and user data, or bytecode
+  and `line table`. An entry of the table, such as `scripts/a.bond(12) from pc 49`, describes the
+  instructions from its offset up to that of the next entry.
 - `Bond::CodeSegment`: the function, static initializer and data tables.
 - `Bond::DataEntry`: a global, summarized by its name and type. It expands to its address and its
   value. Structs and arrays are shown as bytes.
@@ -150,6 +205,8 @@ They show the same views as the Visual Studio visualizers above, with these diff
 - The arguments of a stack frame are listed directly in the frame, as `args[0] int`,
   `args[1] pointer`, and so on, rather than grouped under one item.
 - A struct argument is shown as an array of its bytes.
+- The summary of a suspended stack frame includes its source line, e.g.
+  `Recurse @ pc 49, scripts/a.bond(12)`.
 - The VM's stack base is read from its empty bottom frame rather than from the `std::unique_ptr`
   that owns the stack, so that it does not depend on the standard library implementation.
 
@@ -166,8 +223,7 @@ For example, when stopped in a native function called from Bond, such as `Bond::
 ```
 
 Like the visualizers, the pretty-printers read private members, so they must be updated whenever
-the layouts of `VM`, `StackFrame`, `Function`, `CodeSegment`, `DataEntry`, `AutoStack` or
-`QualifiedName` change.
+the layouts of those classes change.
 
 ## Stopping from a script: `debug.bond`
 

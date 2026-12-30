@@ -7,8 +7,9 @@
 # functions, code segments and qualified names.
 #
 # These printers read the private members of the VM classes, so they must be kept in sync with
-# include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h and
-# include/bond/types/qualifiedname.h, as well as with vs/bond.natvis and bond_lldb.py.
+# include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h,
+# include/bond/types/qualifiedname.h and source/private/debuginfo.h, as well as with vs/bond.natvis
+# and bond_lldb.py.
 # SignatureType values are compared numerically:
 # 0 void, 1 bool, 2 char, 3 uchar, 4 short, 5 ushort, 6 int, 7 uint, 8 long, 9 ulong, 10 float,
 # 11 double, 12 pointer, 13 aggregate.
@@ -88,6 +89,46 @@ def function_string(function):
 	return name
 
 
+def _partition_point(count, predicate):
+	"""Returns the first index below count for which the predicate is false, or count. It must be true
+	for every index before that one."""
+	low = 0
+	high = count
+	while low < high:
+		middle = (low + high) // 2
+		if predicate(middle):
+			low = middle + 1
+		else:
+			high = middle
+	return low
+
+
+def line_table(function):
+	"""Returns a pointer to the first LineEntry of a Function's line number table and the number of
+	entries, or (None, 0) if it has none. See Function::FindSourceLocation."""
+	try:
+		index = int(function["mDebugInfoIndex"])
+		if index == 0:
+			return None, 0
+		debug_info = function["mConstantTables"].dereference()["mDebugInfo"].dereference()
+		entry = debug_info["mFunctionTable"][index]
+		return entry["mLineTable"], int(entry["mLineCount"])
+	except gdb.error:
+		# The types are incomplete if the library was compiled without debug information.
+		return None, 0
+
+
+def line_entry_string(entry):
+	return "%s(%d)" % (entry["mFileName"].string("utf-8", "replace"), int(entry["mLine"]))
+
+
+def source_line_entry(function, pc):
+	"""Returns the LineEntry of an instruction, or None if its source line is unknown."""
+	lines, count = line_table(function)
+	index = _partition_point(count, lambda i: int(lines[i]["mCodeOffset"]) <= pc)
+	return lines[index - 1] if index > 0 else None
+
+
 def is_suspended(frame):
 	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
 	hold its call site: its function is not native and it is not the top frame. The invoke
@@ -116,7 +157,9 @@ def stack_frame_string(frame):
 	if int(function["mCodeSize"]) == 0:
 		return name + " [native]"
 	if is_suspended(frame):
-		return "%s @ pc %d" % (name, int(frame["mPc"]))
+		pc = int(frame["mPc"])
+		entry = source_line_entry(function, pc)
+		return "%s @ pc %d%s" % (name, pc, "" if entry is None else ", " + line_entry_string(entry))
 	return name
 
 
@@ -192,6 +235,16 @@ class ParamListSignaturePrinter:
 		return "array"
 
 
+class LineEntryPrinter:
+	"""An entry of a line number table, which starts at a pc."""
+
+	def __init__(self, val):
+		self.val = val
+
+	def to_string(self):
+		return "%s from pc %d" % (line_entry_string(self.val), int(self.val["mCodeOffset"]))
+
+
 class FunctionPrinter:
 	def __init__(self, val):
 		self.val = val
@@ -217,6 +270,9 @@ class FunctionPrinter:
 		yield "frame extent", f["mFrameExtent"]
 		yield "frame pointer alignment", f["mFramePointerAlignment"]
 		yield "constant tables", f["mConstantTables"]
+		lines, count = line_table(f)
+		if count > 0:
+			yield "line table", _array(lines, lines.type.target(), count)
 
 
 class StackFramePrinter:
@@ -245,6 +301,9 @@ class StackFramePrinter:
 			if suspended:
 				pc = frame["mPc"]
 				yield "pc", pc
+				entry = source_line_entry(function, int(pc))
+				if entry is not None:
+					yield "source line", entry
 				opcode = function["mCode"][int(pc)]
 				opcode_type = _lookup_type("Bond::OpCode")
 				yield "instruction", opcode.cast(opcode_type) if opcode_type is not None else opcode
@@ -434,6 +493,7 @@ def build_pretty_printer():
 	pp.add_printer("ReturnSignature", "^Bond::ReturnSignature$", ReturnSignaturePrinter)
 	pp.add_printer("ParamSignature", "^Bond::ParamSignature$", ParamSignaturePrinter)
 	pp.add_printer("ParamListSignature", "^Bond::ParamListSignature$", ParamListSignaturePrinter)
+	pp.add_printer("LineEntry", "^Bond::LineEntry$", LineEntryPrinter)
 	pp.add_printer("Function", "^Bond::Function$", FunctionPrinter)
 	pp.add_printer("StackFrame", "^Bond::StackFrame$", StackFramePrinter)
 	pp.add_printer("Invocation", "^Bond::Invocation$", InvocationPrinter)

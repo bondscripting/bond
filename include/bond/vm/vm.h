@@ -135,6 +135,16 @@ public:
 		return ((mFunction != nullptr) && mFunction->IsNative()) ? mFunction->mNativeUserData : nullptr;
 	}
 
+	/// \brief Returns the source line of the call that invoked the function of the stack frame, which
+	/// lets a native function report where a script called it.
+	///
+	/// The line is that of the opening parenthesis of the call.
+	/// \returns The source location. It is not valid if the function was called by the application or
+	///          by a native function, or if the calling function's CBO was compiled without debug
+	///          information (see CodeGenerator::SetEmitDebugInfo).
+	/// \sa Function::FindSourceLocation, VM::DumpCallStack
+	SourceLocation GetCallerLocation() const;
+
 private:
 	friend class VM;
 	friend class Invocation;
@@ -537,6 +547,7 @@ public:
 
 private:
 	friend class Invocation;
+	friend class StackFrame;
 
 	/// \brief The program counter and stack pointer after an ext instruction. They are passed and
 	/// returned by value, so that the dispatch loop never takes their addresses.

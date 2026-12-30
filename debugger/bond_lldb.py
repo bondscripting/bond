@@ -7,8 +7,9 @@
 # functions, code segments and qualified names. They are registered in the type category "bond".
 #
 # These formatters read the private members of the VM classes, so they must be kept in sync with
-# include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h and
-# include/bond/types/qualifiedname.h, as well as with vs/bond.natvis and bond_gdb.py.
+# include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h,
+# include/bond/types/qualifiedname.h and source/private/debuginfo.h, as well as with vs/bond.natvis
+# and bond_gdb.py.
 # SignatureType values are compared numerically:
 # 0 void, 1 bool, 2 char, 3 uchar, 4 short, 5 ushort, 6 int, 7 uint, 8 long, 9 ulong, 10 float,
 # 11 double, 12 pointer, 13 aggregate.
@@ -164,6 +165,53 @@ def function_string(function):
 	return name
 
 
+def _element(pointer, index):
+	"""Returns an element of the array that a pointer member points to."""
+	element_type = pointer.GetType().GetPointeeType()
+	address = pointer.GetValueAsUnsigned(0) + index * element_type.GetByteSize()
+	return _at(pointer, "[%d]" % index, address, element_type)
+
+
+def _partition_point(count, predicate):
+	"""Returns the first index below count for which the predicate is false, or count. It must be true
+	for every index before that one."""
+	low = 0
+	high = count
+	while low < high:
+		middle = (low + high) // 2
+		if predicate(middle):
+			low = middle + 1
+		else:
+			high = middle
+	return low
+
+
+def line_table(function):
+	"""Returns a pointer to the first LineEntry of a Function's line number table and the number of
+	entries, or (None, 0) if it has none. See Function::FindSourceLocation."""
+	index = _unsigned(function, "mDebugInfoIndex")
+	if index == 0:
+		return None, 0
+	debug_info = _member(_member(function, "mConstantTables").Dereference(), "mDebugInfo").Dereference()
+	# If the library was compiled without debug information, the type is incomplete and the count is
+	# read as 0.
+	if index >= _unsigned(debug_info, "mFunctionCount"):
+		return None, 0
+	entry = _element(_member(debug_info, "mFunctionTable"), index)
+	return _member(entry, "mLineTable"), _unsigned(entry, "mLineCount")
+
+
+def line_entry_string(entry):
+	return "%s(%d)" % (_read_string(entry, _unsigned(entry, "mFileName")), _unsigned(entry, "mLine"))
+
+
+def source_line_entry(function, pc):
+	"""Returns the LineEntry of an instruction, or None if its source line is unknown."""
+	lines, count = line_table(function)
+	index = _partition_point(count, lambda i: _unsigned(_element(lines, i), "mCodeOffset") <= pc)
+	return _element(lines, index - 1) if index > 0 else None
+
+
 def is_suspended(frame):
 	"""Returns whether a StackFrame is suspended in a call, so that mPc and mOperandStackPointer
 	hold its call site: its function is not native and it is not the top frame. The invoke
@@ -194,7 +242,9 @@ def stack_frame_string(frame):
 	if _unsigned(function, "mCodeSize") == 0:
 		return name + " [native]"
 	if is_suspended(frame):
-		return "%s @ pc %d" % (name, _unsigned(frame, "mPc"))
+		pc = _unsigned(frame, "mPc")
+		entry = source_line_entry(function, pc)
+		return "%s @ pc %d%s" % (name, pc, "" if entry is None else ", " + line_entry_string(entry))
 	return name
 
 
@@ -234,6 +284,11 @@ def param_signature_summary(valobj, internal_dict):
 
 def param_list_signature_summary(valobj, internal_dict):
 	return "{ count=%d }" % _unsigned(_raw(valobj), "mParamCount")
+
+
+def line_entry_summary(valobj, internal_dict):
+	entry = _raw(valobj)
+	return "%s from pc %d" % (line_entry_string(entry), _unsigned(entry, "mCodeOffset"))
 
 
 def function_summary(valobj, internal_dict):
@@ -387,6 +442,10 @@ class FunctionProvider(ChildListProvider):
 				("frame pointer alignment", "mFramePointerAlignment"),
 				("constant tables", "mConstantTables")):
 			children.append(_renamed(f, name, _member(f, member)))
+		lines, count = line_table(f)
+		if count > 0:
+			element_type = lines.GetType().GetPointeeType()
+			children.append(_array_at(f, "line table", lines.GetValueAsUnsigned(0), element_type, count))
 		return children
 
 
@@ -411,6 +470,9 @@ class StackFrameProvider(ChildListProvider):
 				pc_value = _member(frame, "mPc")
 				children.append(_renamed(frame, "pc", pc_value))
 				pc = pc_value.GetValueAsUnsigned(0)
+				entry = source_line_entry(function, pc)
+				if entry is not None:
+					children.append(_renamed(frame, "source line", entry))
 				opcode = _read_byte(frame, _unsigned(function, "mCode") + pc)
 				opcode_type = frame.GetTarget().FindFirstType("Bond::OpCode")
 				if not opcode_type.IsValid():
@@ -549,6 +611,7 @@ SUMMARIES = (
 	("return_signature_summary", "Bond::ReturnSignature", False),
 	("param_signature_summary", "Bond::ParamSignature", False),
 	("param_list_signature_summary", "Bond::ParamListSignature", False),
+	("line_entry_summary", "Bond::LineEntry", False),
 	("function_summary", "Bond::Function", False),
 	("stack_frame_summary", "Bond::StackFrame", False),
 	("invocation_summary", "Bond::Invocation", False),

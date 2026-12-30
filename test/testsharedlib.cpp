@@ -206,6 +206,7 @@ private:
 
 
 VectorOutputStream *gCallStackDump = nullptr;
+Bond::SourceLocation gNativeAddLocation;
 
 
 void ExeNativeAdd(Bond::StackFrame &frame)
@@ -214,6 +215,7 @@ void ExeNativeAdd(Bond::StackFrame &frame)
 	{
 		frame.GetVM().DumpCallStack(*gCallStackDump);
 	}
+	gNativeAddLocation = frame.GetCallerLocation();
 	const int32_t a = frame.GetArg<int32_t>(0);
 	const int32_t b = frame.GetArg<int32_t>(1);
 	frame.SetReturnValue(int32_t(a + b));
@@ -278,6 +280,7 @@ PipelineResult CompileAndRun(Bond::Allocator &allocator, Func validate)
 
 	VectorOutputStream cboStream;
 	Bond::CodeGenerator generator(allocator, errorBuffer);
+	generator.SetEmitDebugInfo(true);
 	generator.Generate(translationUnitList, cboStream);
 	ASSERT_MESSAGE(!errorBuffer.HasErrors(), "Failed to generate code for the test source.");
 	result.mCboSize = cboStream.GetSize();
@@ -393,6 +396,14 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 			const Bond::CodeSegment &codeSegment = vm.GetCodeSegment();
 			const Bond::FunctionRef<int32_t(int32_t, int32_t)> addViaNative(codeSegment, "AddViaNative");
 			ASSERT_MESSAGE(addViaNative(vm, 3, 4) == 7, "AddViaNative returned the wrong value.");
+
+			// The file name belongs to the CodeSegment, so it can only be checked here.
+			ASSERT_FORMAT(gNativeAddLocation.IsValid() && (strcmp(gNativeAddLocation.mFileName, TEST_SOURCE_NAME) == 0) && (gNativeAddLocation.mLine == 12),
+				"The call to ExeNativeAdd is on line %d.", int(gNativeAddLocation.mLine));
+			const Bond::SourceLocation location = codeSegment.FindFunction("AddViaNative")->FindSourceLocation(0);
+			ASSERT_FORMAT(location.IsValid() && (location.mLine == 12), "AddViaNative starts on line %d.", int(location.mLine));
+			gNativeAddLocation = Bond::SourceLocation();
+
 			const Bond::FunctionRef<int16_t(int32_t, double)> typedNative(codeSegment, "ExeNativeTyped");
 			ASSERT_MESSAGE(typedNative(vm, -5, 2.0) == -3, "ExeNativeTyped returned the wrong value.");
 			ASSERT_BOND_EXCEPTION(Bond::Exception::API_MISUSE, "Attempt to reference function 'AddViaNative' using wrong signature.",
@@ -417,6 +428,7 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 	ASSERT_MESSAGE(result.mSawAddViaNative, "The executable's visitor did not see AddViaNative.");
 	ASSERT_MESSAGE(result.mCboSize > 0, "The executable's output stream received no bytecode.");
 	ASSERT_MESSAGE(callStackDump.GetText().find("AddViaNative") != std::string::npos, "The call stack dump does not mention AddViaNative.");
+	ASSERT_MESSAGE(callStackDump.GetText().find(", sharedlib_test.bond(12)\n") != std::string::npos, "The call stack dump does not contain the source line.");
 	ASSERT_MESSAGE(allocator.GetNumCalls() > 0, "The library never used the executable's allocator.");
 	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
 }

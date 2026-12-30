@@ -35,7 +35,8 @@ static void AssertDisassemblyTexts(
 	const char *const *texts,
 	size_t numTexts,
 	bool shouldContain,
-	Bond::PointerSize pointerSize)
+	Bond::PointerSize pointerSize,
+	bool emitDebugInfo = false)
 {
 	Bond::DefaultAllocator allocator;
 	{
@@ -69,6 +70,7 @@ static void AssertDisassemblyTexts(
 		if (!errorBuffer.HasErrors())
 		{
 			Bond::CodeGenerator generator(allocator, errorBuffer, pointerSize);
+			generator.SetEmitDebugInfo(emitDebugInfo);
 			generator.Generate(translationUnit, cboStream);
 		}
 		TestFramework::Assert(!errorBuffer.HasErrors(), assertFile, assertLine, "Failed to compile the test source.");
@@ -2384,6 +2386,56 @@ DEFINE_TEST(FarMemSizes)
 }
 
 
+// The source line of each entry in a line number table precedes the entry's first instruction.
+DEFINE_TEST(LineNumbers)
+{
+	const char *const source =
+		"native { int G(); }\n"
+		"int F(int a)\n"
+		"{\n"
+		"	if (a > 1)\n"
+		"		return G() +\n"
+		"			G();\n"
+		"	return 1;\n"
+		"}\n"
+		"void H(int *p)\n"
+		"{\n"
+		"	*p = 2;\n"
+		"\n"
+		"}\n";
+	const char *const lines[] =
+	{
+		// The function entry follows the header directly.
+		"	code size: 15\n"
+		"        ; Disassembler(4)\n"
+		"     0: push32_p0   \n"
+		"     1: consti_1    \n"
+		"     2: iflei       8 (13)\n"
+		"        ; Disassembler(5)\n"
+		"     5: invoke      G\n"
+		"        ; Disassembler(6)\n"
+		"     8: invoke      G\n"
+		"        ; Disassembler(5)\n"
+		"    11: addi        \n"
+		"    12: return32    \n"
+		"        ; Disassembler(7)\n"
+		"    13: consti_1    \n"
+		"    14: return32    \n",
+		// The implicit return is on the line of the closing brace.
+		"        ; Disassembler(13)\n",
+	};
+	const size_t numLines = sizeof(lines) / sizeof(*lines);
+	AssertDisassemblyTexts(__FILE__, __LINE__, source, lines, numLines, true, Bond::POINTER_32BIT, true);
+	AssertDisassemblyTexts(__FILE__, __LINE__, source, lines, numLines, true, Bond::POINTER_64BIT, true);
+
+	const char *const marker = "Disassembler(";
+	AssertDisassemblyTexts(__FILE__, __LINE__, source, &marker, 1, false, Bond::BOND_NATIVE_POINTER_SIZE);
+
+	// A native function has no code, so it has no line numbers either.
+	AssertDisassemblyTexts(__FILE__, __LINE__, "native { int G(); }", &marker, 1, false, Bond::BOND_NATIVE_POINTER_SIZE, true);
+}
+
+
 #define TEST_ITEMS                              \
   TEST_ITEM(ShortUtf8String)                    \
   TEST_ITEM(AbbreviatedUtf8String)              \
@@ -2413,5 +2465,6 @@ DEFINE_TEST(FarMemSizes)
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(FarBranches)                        \
   TEST_ITEM(FarMemSizes)                        \
+  TEST_ITEM(LineNumbers)                        \
 
 RUN_TESTS(Disassembler, TEST_ITEMS)

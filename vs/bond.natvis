@@ -7,8 +7,10 @@
   "Documents\Visual Studio <version>\Visualizers".
 
   These visualizers read the private members of the VM classes, so they must be kept in sync with
-  include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h and
-  include/bond/types/qualifiedname.h. SignatureType values are compared numerically:
+  include/bond/vm/vm.h, include/bond/vm/codesegment.h, include/bond/stl/autostack.h,
+  include/bond/types/qualifiedname.h and source/private/debuginfo.h. The items that need the last one
+  are optional, since its types are only known if the library was compiled with debug information.
+  SignatureType values are compared numerically:
   0 void, 1 bool, 2 char, 3 uchar, 4 short, 5 ushort, 6 int, 7 uint, 8 long, 9 ulong, 10 float,
   11 double, 12 pointer, 13 aggregate.
 -->
@@ -54,6 +56,12 @@
     </Expand>
   </Type>
 
+  <!-- An entry of a line number table, which starts at a pc. -->
+  <Type Name="Bond::LineEntry">
+    <DisplayString>{mFileName,s8b}({mLine}) from pc {mCodeOffset}</DisplayString>
+  </Type>
+
+  <!-- The line table is found as in Function::FindSourceLocation. A function has none if its index is 0. -->
   <Type Name="Bond::Function">
     <DisplayString Condition="mCodeSize == 0">{mName} [native]</DisplayString>
     <DisplayString>{mName}</DisplayString>
@@ -71,6 +79,14 @@
       <Item Name="frame extent">mFrameExtent</Item>
       <Item Name="frame pointer alignment">mFramePointerAlignment</Item>
       <Item Name="constant tables">mConstantTables</Item>
+      <Synthetic Name="line table" Condition="mDebugInfoIndex != 0" Optional="true">
+        <Expand>
+          <ArrayItems Optional="true">
+            <Size>mConstantTables-&gt;mDebugInfo-&gt;mFunctionTable[mDebugInfoIndex].mLineCount</Size>
+            <ValuePointer>mConstantTables-&gt;mDebugInfo-&gt;mFunctionTable[mDebugInfoIndex].mLineTable</ValuePointer>
+          </ArrayItems>
+        </Expand>
+      </Synthetic>
     </Expand>
   </Type>
 
@@ -91,6 +107,23 @@
     <Expand>
       <Item Name="function" Condition="mFunction != 0">*mFunction</Item>
       <Item Name="pc" Condition="IsSuspended()">mPc</Item>
+      <CustomListItems Condition="IsSuspended() &amp;&amp; mFunction-&gt;mDebugInfoIndex != 0" Optional="true">
+        <Variable Name="lines" InitialValue="mFunction-&gt;mConstantTables-&gt;mDebugInfo-&gt;mFunctionTable[mFunction-&gt;mDebugInfoIndex].mLineTable"/>
+        <Variable Name="low" InitialValue="0"/>
+        <Variable Name="high" InitialValue="(int)mFunction-&gt;mConstantTables-&gt;mDebugInfo-&gt;mFunctionTable[mFunction-&gt;mDebugInfoIndex].mLineCount"/>
+        <Variable Name="i" InitialValue="0"/>
+        <!-- The last entry that doesn't start after the pc. -->
+        <Loop Condition="low &lt; high">
+          <Exec>i = (low + high) / 2</Exec>
+          <If Condition="lines[i].mCodeOffset &lt;= mPc">
+            <Exec>low = i + 1</Exec>
+          </If>
+          <Else>
+            <Exec>high = i</Exec>
+          </Else>
+        </Loop>
+        <Item Name="source line" Condition="low &gt; 0">lines[low - 1]</Item>
+      </CustomListItems>
       <Item Name="instruction" Condition="IsSuspended()">(Bond::OpCode)mFunction-&gt;mCode[mPc]</Item>
       <Synthetic Name="args" Condition="mFunction != 0 &amp;&amp; mFunction-&gt;mParamListSignature.mParamCount != 0">
         <DisplayString>{{ count={mFunction-&gt;mParamListSignature.mParamCount} }}</DisplayString>

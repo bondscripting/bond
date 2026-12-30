@@ -34,6 +34,7 @@ public:
 			mListBlobIdIndex(BOND_SIZE_MAX),
 			mFunctionBlobIdIndex(BOND_SIZE_MAX),
 			mDataBlobIdIndex(BOND_SIZE_MAX),
+			mLineBlobIdIndex(BOND_SIZE_MAX),
 			mStaticInitializerNameIndex(BOND_SIZE_MAX),
 			mValue32Count(0),
 			mValue64Count(0),
@@ -47,6 +48,8 @@ public:
 			mStaticInitializerCount(0),
 			mCodeByteCount(0),
 			mExtEntryCount(0),
+			mLineTableCount(0),
+			mLineEntryCount(0),
 			mDataCount(0),
 			mDataSize(0),
 			mDataAlignment(0)
@@ -69,6 +72,9 @@ public:
 
 		/// \brief Index of the "Data" blob identifier in the string table, or BOND_SIZE_MAX.
 		size_t mDataBlobIdIndex;
+
+		/// \brief Index of the "Line" blob identifier in the string table, or BOND_SIZE_MAX.
+		size_t mLineBlobIdIndex;
 
 		/// \brief Index of the empty qualified name, which names the static initializer, in the
 		/// qualified name table, or BOND_SIZE_MAX.
@@ -111,6 +117,12 @@ public:
 
 		/// \brief Total number of entries in the extended instruction tables of the functions.
 		size_t mExtEntryCount;
+
+		/// \brief Number of functions that have a line number table.
+		size_t mLineTableCount;
+
+		/// \brief Total number of entries in the line number tables of the functions.
+		size_t mLineEntryCount;
 
 		/// \brief Number of global variables.
 		size_t mDataCount;

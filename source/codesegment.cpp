@@ -1,12 +1,35 @@
 #include "bond/io/memoryoutputstream.h"
 #include "bond/stl/algorithm.h"
+#include "bond/systems/assert.h"
 #include "bond/systems/error.h"
 #include "bond/systems/exception.h"
 #include "bond/vm/codesegment.h"
 #include "bond/vm/vm.h"
+#include "private/debuginfo.h"
 
 namespace Bond
 {
+
+SourceLocation Function::FindSourceLocation(size_t pc) const
+{
+	const DebugInfo *debugInfo = (mConstantTables != nullptr) ? mConstantTables->mDebugInfo : nullptr;
+	if ((debugInfo == nullptr) || (pc >= mCodeSize))
+	{
+		return SourceLocation();
+	}
+
+	// The line table is empty if the function has no debug information.
+	BOND_ASSERT(mDebugInfoIndex < debugInfo->mFunctionCount);
+	const FunctionDebugInfo &functionDebugInfo = debugInfo->mFunctionTable[mDebugInfoIndex];
+
+	// The instruction belongs to the last entry that doesn't start after it.
+	auto comparator = [](const LineEntry &a, size_t b) { return a.mCodeOffset <= b; };
+	const LineEntry *firstLine = functionDebugInfo.mLineTable;
+	const LineEntry *lastLine = firstLine + functionDebugInfo.mLineCount;
+	const LineEntry *line = lower_bound(firstLine, lastLine, pc, comparator);
+	return (line == firstLine) ? SourceLocation() : SourceLocation(line[-1].mFileName, line[-1].mLine);
+}
+
 
 const Function *CodeSegment::FindFunction(const QualifiedName &qualifiedName) const
 {

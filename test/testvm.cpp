@@ -2440,6 +2440,233 @@ DEFINE_VM_TEST_WITH_BINDING(DeepCallStack, "scripts/vm_DeepCallStack.bond", &DEE
 }
 
 
+// With debug information, the source line of the call follows the pc.
+DEFINE_VM_DEBUG_INFO_TEST(DebugInfoCallStack, &DEBUG_CALL_STACK_BINDING_COLLECTION, "scripts/vm_DebugCallStack.bond")
+{
+	gCapturedCallStack[0] = '\0';
+	VALIDATE_FUNCTION_CALL(int32_t, "Start", int32_t(2));
+
+	const char *const expectedLines[][2] =
+	{
+		{"int CaptureCallStack()", ""},
+		{"int Recurse(0) @ pc ", ", scripts/vm_DebugCallStack.bond(10)"},
+		{"int Recurse(1) @ pc ", ", scripts/vm_DebugCallStack.bond(12)"},
+		{"int Recurse(2) @ pc ", ", scripts/vm_DebugCallStack.bond(12)"},
+		{"int Start() @ pc ", ", scripts/vm_DebugCallStack.bond(17)"},
+	};
+	const size_t numExpectedLines = sizeof(expectedLines) / sizeof(*expectedLines);
+	char *lines[MAX_DEBUG_DUMP_LINES];
+	const size_t numLines = SplitLines(gCapturedCallStack, lines, MAX_DEBUG_DUMP_LINES);
+	ASSERT_FORMAT(numLines == numExpectedLines, "Expected %d frames, but was %d.", int(numExpectedLines), int(numLines));
+	for (size_t i = 0; i < numLines; ++i)
+	{
+		// Only the digits of the pc may come between the prefix and the suffix.
+		const char *const prefix = expectedLines[i][0];
+		const char *const suffix = expectedLines[i][1];
+		const size_t prefixLength = strlen(prefix);
+		const bool hasPrefix = strncmp(lines[i], prefix, prefixLength) == 0;
+		const char *const rest = lines[i] + (hasPrefix ? prefixLength : 0);
+		ASSERT_FORMAT(hasPrefix && (strcmp(rest + strspn(rest, "0123456789"), suffix) == 0), "Unexpected frame \"%s\".", lines[i]);
+	}
+}
+
+
+DEFINE_VM_DEBUG_INFO_TEST(DebugInfoErrorMessage, &DEEP_CALL_STACK_BINDING_COLLECTION, "scripts/vm_DeepCallStack.bond")
+{
+	using namespace Bond;
+
+	int32_t result = 0;
+	bool caught = false;
+	try
+	{
+		vm.CallFunction("StartOverflow", &result);
+	}
+	catch (const Exception &e)
+	{
+		caught = true;
+		const char *message = e.GetMessageText();
+		ASSERT_FORMAT(e.GetCode() == Exception::STACK_OVERFLOW, "Unexpected code %s.", e.GetCodeName());
+		ASSERT_FORMAT(strstr(message, ", scripts/vm_DeepCallStack.bond(26)\n") != nullptr, "The recursive call has no source line: \"%s\".", message);
+		ASSERT_FORMAT(EndsWith(message, ", scripts/vm_DeepCallStack.bond(31)\n"), "The first call has no source line: \"%s\".", message);
+	}
+	ASSERT_MESSAGE(caught, "Expected a stack overflow.");
+}
+
+
+namespace
+{
+const size_t MAX_LOGGED_LOCATIONS = 32;
+Bond::SourceLocation gLoggedLocations[MAX_LOGGED_LOCATIONS];
+size_t gNumLoggedLocations = 0;
+
+
+void LogLocation(const Bond::SourceLocation &location)
+{
+	if (gNumLoggedLocations < MAX_LOGGED_LOCATIONS)
+	{
+		gLoggedLocations[gNumLoggedLocations] = location;
+	}
+	++gNumLoggedLocations;
+}
+
+
+void Log(Bond::StackFrame &frame)
+{
+	LogLocation(frame.GetCallerLocation());
+	frame.SetReturnValue(frame.GetArg<int32_t>(0));
+}
+
+
+void LogBool(Bond::StackFrame &frame)
+{
+	LogLocation(frame.GetCallerLocation());
+	frame.SetReturnValue(frame.GetArg<bool>(0));
+}
+
+
+void LogSum(Bond::StackFrame &frame)
+{
+	LogLocation(frame.GetCallerLocation());
+	frame.SetReturnValue(frame.GetArg<int32_t>(0) + frame.GetArg<int32_t>(1) + frame.GetArg<int32_t>(2));
+}
+
+
+void LogCaller(Bond::StackFrame &frame)
+{
+	LogLocation(frame.GetVM().GetCallerStackFrame().GetCallerLocation());
+}
+
+
+const Bond::NativeFunctionBinding LINE_NUMBERS_BINDING_FUNCTIONS[] =
+{
+	{"Log", Log, nullptr},
+	{"LogBool", LogBool, nullptr},
+	{"LogSum", LogSum, nullptr},
+	{"LogCaller", LogCaller, nullptr},
+};
+
+const Bond::NativeBindingCollection LINE_NUMBERS_BINDING_COLLECTION = {LINE_NUMBERS_BINDING_FUNCTIONS, 4};
+
+const Bond::NativeFunctionBinding LINE_NUMBERS_INIT_BINDING_FUNCTIONS[] =
+{
+	{"LogA", Log, nullptr},
+	{"LogB", Log, nullptr},
+};
+
+const Bond::NativeBindingCollection LINE_NUMBERS_INIT_BINDING_COLLECTION = {LINE_NUMBERS_INIT_BINDING_FUNCTIONS, 2};
+
+
+// Calls a function in scripts/vm_LineNumbers.bond, then checks what it returns and the lines that it
+// logs, relative to the first one.
+template <size_t numLines, typename... Args>
+void ValidateLoggedLines(
+	int assertLine,
+	Bond::VM &vm,
+	const char *functionName,
+	int32_t expectedResult,
+	const uint32_t (&expectedLines)[numLines],
+	Args... args)
+{
+	using namespace TestFramework;
+
+	gNumLoggedLocations = 0;
+	int32_t result = 0;
+	vm.CallFunction(functionName, &result, args...);
+	Assert(result == expectedResult, __FILE__, assertLine, "Expected '%s' to return %d, but was %d.",
+		functionName, int(expectedResult), int(result));
+	Assert(gNumLoggedLocations == numLines, __FILE__, assertLine, "Expected '%s' to log %d lines, but was %d.",
+		functionName, int(numLines), int(gNumLoggedLocations));
+
+	for (size_t i = 0; i < numLines; ++i)
+	{
+		const Bond::SourceLocation &location = gLoggedLocations[i];
+		Assert(location.IsValid() && (strcmp(location.mFileName, "scripts/vm_LineNumbers.bond") == 0),
+			__FILE__, assertLine, "Line %d logged by '%s' has the wrong file.", int(i), functionName);
+		const int line = int(location.mLine) - int(gLoggedLocations[0].mLine);
+		Assert(line == int(expectedLines[i]), __FILE__, assertLine, "Expected line %d logged by '%s' to be %d, but was %d.",
+			int(i), functionName, int(expectedLines[i]), line);
+	}
+}
+}
+
+
+DEFINE_VM_DEBUG_INFO_TEST(LineNumbers, &LINE_NUMBERS_BINDING_COLLECTION, "scripts/vm_LineNumbers.bond")
+{
+	// Arguments are evaluated from right to left.
+	ValidateLoggedLines(__LINE__, vm, "Arguments", int32_t(10), {0, 5, 5, 4, 2, 1});
+	ValidateLoggedLines(__LINE__, vm, "Operators", int32_t(3), {0, 1, 2, 3});
+	ValidateLoggedLines(__LINE__, vm, "Conditions", int32_t(1), {0, 1, 2, 3, 5, 8, 9}, int32_t(7));
+	ValidateLoggedLines(__LINE__, vm, "Conditions", int32_t(2), {0, 1, 8, 10}, int32_t(0));
+	ValidateLoggedLines(__LINE__, vm, "Conditions", int32_t(2), {0, 1, 2, 8, 10}, int32_t(11));
+	ValidateLoggedLines(__LINE__, vm, "LogicalValues", int32_t(1), {0, 1, 2}, true);
+	ValidateLoggedLines(__LINE__, vm, "LogicalValues", int32_t(0), {0, 1, 4}, false);
+
+	int32_t values[] = {1, 2};
+	ValidateLoggedLines(__LINE__, vm, "Fused", int32_t(5), {0, 8, 16, 18}, &values[0], int32_t(0));
+	ValidateLoggedLines(__LINE__, vm, "Fused", int32_t(5), {0, 8, 18}, &values[0], int32_t(0));
+
+	ValidateLoggedLines(__LINE__, vm, "Loops", int32_t(3), {0, 1, 2, 5, 3, 2, 5, 3, 2, 10, 10, 19, 19});
+	ValidateLoggedLines(__LINE__, vm, "Switch", int32_t(1), {0, 1, 4}, int32_t(0));
+	ValidateLoggedLines(__LINE__, vm, "Switch", int32_t(4), {0, 1, 6, 12}, int32_t(1));
+	ValidateLoggedLines(__LINE__, vm, "Switch", int32_t(4), {0, 1, 9, 12}, int32_t(2));
+	ValidateLoggedLines(__LINE__, vm, "Initializers", int32_t(6), {0, 3, 4, 10, 9, 9, 11});
+	ValidateLoggedLines(__LINE__, vm, "Members", int32_t(3), {0, 3, 4});
+
+	// A function called by the application has no location.
+	gNumLoggedLocations = 0;
+	VALIDATE_FUNCTION_CALL(int32_t, "Log", int32_t(1), int32_t(1));
+	ASSERT_MESSAGE((gNumLoggedLocations == 1) && !gLoggedLocations[0].IsValid(), "A call by the application has a location.");
+
+	const Bond::CodeSegment &codeSegment = vm.GetCodeSegment();
+	const Bond::Function *function = codeSegment.FindFunction("Members");
+	ASSERT_MESSAGE(function->FindSourceLocation(0).IsValid(), "The first instruction has no location.");
+	ASSERT_MESSAGE(function->FindSourceLocation(function->mCodeSize - 1).IsValid(), "The last instruction has no location.");
+	ASSERT_MESSAGE(!function->FindSourceLocation(function->mCodeSize).IsValid(), "The end of the code has a location.");
+	ASSERT_MESSAGE(!codeSegment.FindFunction("Log")->FindSourceLocation(0).IsValid(), "A native function has a location.");
+	ASSERT_MESSAGE(!codeSegment.FindFunction("Bond.SqrtD")->FindSourceLocation(0).IsValid(), "A function compiled without debug information has a location.");
+}
+
+
+DEFINE_VM_TEST_WITH_BINDING(NoLineNumbers, "scripts/vm_LineNumbers.bond", &LINE_NUMBERS_BINDING_COLLECTION)
+{
+	gNumLoggedLocations = 0;
+	VALIDATE_FUNCTION_CALL(int32_t, "Members", int32_t(3));
+	ASSERT_FORMAT(gNumLoggedLocations == 3, "Expected 3 locations, but was %d.", int(gNumLoggedLocations));
+	for (size_t i = 0; i < gNumLoggedLocations; ++i)
+	{
+		ASSERT_FORMAT(!gLoggedLocations[i].IsValid() && (gLoggedLocations[i].mLine == 0), "Location %d is valid without debug information.", int(i));
+	}
+}
+
+
+// The static initializer contains code from both files. It has run by the time the test is called.
+DEFINE_VM_DEBUG_INFO_TEST(LineNumbersInit, &LINE_NUMBERS_INIT_BINDING_COLLECTION,
+	"scripts/vm_LineNumbersInitA.bond", "scripts/vm_LineNumbersInitB.bond")
+{
+	const Bond::SourceLocation expectedLocations[] =
+	{
+		{"scripts/vm_LineNumbersInitA.bond", 9},
+		{"scripts/vm_LineNumbersInitA.bond", 10},
+		{"scripts/vm_LineNumbersInitB.bond", 6},
+	};
+	const size_t numExpected = sizeof(expectedLocations) / sizeof(*expectedLocations);
+	ASSERT_MESSAGE(vm.GetCodeSegment().GetStaticInitializerCount() == 1, "Expected one static initializer.");
+
+	// The locations logged by previous tests come first.
+	ASSERT_FORMAT((gNumLoggedLocations >= numExpected) && (gNumLoggedLocations <= MAX_LOGGED_LOCATIONS),
+		"Unexpected number of locations %d.", int(gNumLoggedLocations));
+	const Bond::SourceLocation *locations = &gLoggedLocations[gNumLoggedLocations - numExpected];
+	for (size_t i = 0; i < numExpected; ++i)
+	{
+		ASSERT_FORMAT(locations[i].IsValid() &&
+			(strcmp(locations[i].mFileName, expectedLocations[i].mFileName) == 0) &&
+			(locations[i].mLine == expectedLocations[i].mLine),
+			"Unexpected location %d on line %d.", int(i), int(locations[i].mLine));
+	}
+	gNumLoggedLocations = 0;
+}
+
+
 DEFINE_VM_TEST(CodeGenOptimizations, "scripts/vm_CodeGenOptimizations.bond")
 {
 	using namespace Bond;
@@ -3140,6 +3367,46 @@ DEFINE_TEST(FarBranches)
 }
 
 
+// Replacing branches with ext instructions doesn't move any code, so the lines remain right.
+static void ValidateFarBranchLines(Bond::VM &vm)
+{
+	ValidateFarBranches(vm);
+
+	// Each function is on a line of its own, in this order.
+	const char *const functionNames[] =
+	{
+		"FarIfzi", "FarIfnzi", "FarIfzl", "FarIfnzl", "FarIfeqi", "FarIfnei", "FarIflti", "FarIfgei", "FarIfgti", "FarIflei",
+		"FarBrz", "FarBrnz", "FarNbrz", "FarNbrnz", "FarGoto", "FarWhile", "FarBreak", "FarDo",
+	};
+	uint32_t expectedLine = 1;
+	for (const char *functionName: functionNames)
+	{
+		const Bond::Function *function = vm.GetCodeSegment().FindFunction(functionName);
+		ASSERT_FORMAT(function != nullptr, "Function '%s' is missing.", functionName);
+		const size_t positions[] = {0, function->mCodeSize / 2, function->mCodeSize - 1};
+		for (const size_t pc: positions)
+		{
+			const Bond::SourceLocation location = function->FindSourceLocation(pc);
+			ASSERT_FORMAT(location.IsValid() && (strcmp(location.mFileName, "FarBranches") == 0) && (location.mLine == expectedLine),
+				"Expected pc %d of '%s' to be on line %d, but was %d.", int(pc), functionName, int(expectedLine), int(location.mLine));
+		}
+		++expectedLine;
+	}
+}
+
+
+DEFINE_TEST(FarBranchLines)
+{
+	Bond::DefaultAllocator allocator;
+	{
+		TestFramework::SourceBuffer source((TestFramework::SourceBuffer::allocator_type(&allocator)));
+		TestFramework::GenerateFarBranchSource(source);
+		TestFramework::RunVMTestOnSource(
+			__FILE__, __LINE__, "FarBranches", source.data(), source.size() - 1, &ValidateFarBranchLines, nullptr, true);
+	}
+}
+
+
 #define TEST_ITEMS                              \
   TEST_ITEM(Constants)                          \
   TEST_ITEM(StackOperations)                    \
@@ -3171,6 +3438,11 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(InitOrderTwoCbos)                   \
   TEST_ITEM(DebugCallStack)                     \
   TEST_ITEM(DeepCallStack)                      \
+  TEST_ITEM(DebugInfoCallStack)                 \
+  TEST_ITEM(DebugInfoErrorMessage)              \
+  TEST_ITEM(LineNumbers)                        \
+  TEST_ITEM(NoLineNumbers)                      \
+  TEST_ITEM(LineNumbersInit)                    \
   TEST_ITEM(CodeGenOptimizations)               \
   TEST_ITEM(FarFrameOffsets)                    \
   TEST_ITEM(OffsetLoads)                        \
@@ -3183,5 +3455,6 @@ DEFINE_TEST(FarBranches)
   TEST_ITEM(WideTruthTests)                     \
   TEST_ITEM(TailBreakLoops)                     \
   TEST_ITEM(FarBranches)                        \
+  TEST_ITEM(FarBranchLines)                     \
 
 RUN_TESTS(VM, TEST_ITEMS)

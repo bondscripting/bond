@@ -59,6 +59,10 @@ void AssertThrowsBondException(
 	const char *expectedPrefix,
 	FunctionT function)
 {
+	// A variable rather than an argument, since MSVC without /permissive- converts a conditional
+	// expression that contains a string literal to char *, which is its va_list, and then calls the wrong
+	// AssertionFailure overload.
+	const char *const prefix = (expectedPrefix != nullptr) ? expectedPrefix : "";
 	try
 	{
 		function();
@@ -66,15 +70,13 @@ void AssertThrowsBondException(
 	catch (const Bond::Exception &e)
 	{
 		const char *message = e.GetMessageText();
-		Assert((expectedPrefix == nullptr) || (strncmp(message, expectedPrefix, strlen(expectedPrefix)) == 0),
-			assertFile, assertLine, "Expected an exception starting with \"%s\", but was \"%s\".",
-			(expectedPrefix != nullptr) ? expectedPrefix : "", message);
+		Assert(strncmp(message, prefix, strlen(prefix)) == 0,
+			assertFile, assertLine, "Expected an exception starting with \"%s\", but was \"%s\".", prefix, message);
 		Assert(e.GetCode() == expectedCode, assertFile, assertLine, "Expected an exception with code %s, but was %s: \"%s\".",
 			Bond::Exception::GetCodeName(expectedCode), e.GetCodeName(), message);
 		return;
 	}
-	throw AssertionFailure(assertFile, assertLine, "Expected an exception starting with \"%s\", but none was thrown.",
-		(expectedPrefix != nullptr) ? expectedPrefix : "");
+	throw AssertionFailure(assertFile, assertLine, "Expected an exception starting with \"%s\", but none was thrown.", prefix);
 }
 
 }

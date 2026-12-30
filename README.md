@@ -64,6 +64,10 @@ Usage: <code>bondc &lt;options&gt; &lt;source files&gt;</code>
       <td>Generate output that targets platforms having 64 bit pointers.</td>
     </tr>
     <tr>
+      <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-g</code></td>
+      <td>Add line number tables to the CBO file, so that the call stacks in error messages show source files and lines. The generated code is the same with and without them. See <a href="docs/debugging.md">docs/debugging.md</a>.</td>
+    </tr>
+    <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-Werror</code></td>
       <td>Treat warnings as errors. The compiler does not report any warnings yet, only errors.</td>
     </tr>

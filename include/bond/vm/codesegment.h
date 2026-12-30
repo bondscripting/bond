@@ -13,12 +13,13 @@ namespace Bond
 {
 
 class VM;
+struct DebugInfo;
 
 /// \addtogroup vm
 /// @{
 
 /// \brief The constant tables of a single CBO, which are referenced by index from the bytecode of
-/// its functions.
+/// its functions, and its debug information.
 struct ConstantTables
 {
 	/// \brief The table of 32-bit constants.
@@ -32,6 +33,33 @@ struct ConstantTables
 
 	/// \brief The table of qualified names of the symbols referenced by the CBO.
 	const QualifiedName *mQualifiedNameTable;
+
+	/// \brief The debug information of the functions of the CBO, or null if it was compiled without
+	/// it. Its contents are private to the library and are read by Function::FindSourceLocation.
+	const DebugInfo *mDebugInfo;
+};
+
+
+/// \brief A line of a source file from which bytecode was generated.
+struct SourceLocation
+{
+	/// \brief Constructs a SourceLocation object that doesn't refer to any line.
+	SourceLocation(): mFileName(nullptr), mLine(0) {}
+
+	/// \brief Constructs a SourceLocation object.
+	/// \param fileName The null-terminated name of the source file. It is not copied.
+	/// \param line The line number, starting from 1.
+	SourceLocation(const char *fileName, uint32_t line): mFileName(fileName), mLine(line) {}
+
+	/// \brief Returns whether the location is known.
+	bool IsValid() const { return mFileName != nullptr; }
+
+	/// \brief The null-terminated name of the source file as it was given to the compiler, or null if
+	/// the location is unknown. It belongs to the CodeSegment.
+	const char *mFileName;
+
+	/// \brief The line number, starting from 1, or 0 if the location is unknown.
+	uint32_t mLine;
 };
 
 
@@ -125,6 +153,16 @@ struct Function
 	/// \returns \c true if the function is native, otherwise \c false.
 	bool IsNative() const { return mCodeSize == 0; }
 
+	/// \brief Finds the source line from which an instruction was generated.
+	///
+	/// It searches the function's line number table, so it is meant for reporting errors and for
+	/// debugging.
+	/// \param pc The offset in bytes of the instruction from the start of the function's code.
+	/// \returns The source location. It is not valid if the function's CBO was compiled without debug
+	///          information (see CodeGenerator::SetEmitDebugInfo), if the function is native or if
+	///          \p pc is out of range.
+	BOND_API SourceLocation FindSourceLocation(size_t pc) const;
+
 	/// \brief The signature of the return value.
 	ReturnSignature mReturnSignature;
 
@@ -178,14 +216,19 @@ struct Function
 
 	/// \brief The number of entries in the extended instruction table, which is 0 for a native
 	/// function.
-	uint32_t mExtCount;
+	uint16_t mExtCount;
+
+	/// \brief The index of the function's debug information in ConstantTables::mDebugInfo, or 0 if it
+	/// has none. It is read by Function::FindSourceLocation.
+	uint16_t mDebugInfoIndex;
 
 	/// \brief The alignment in bytes of the function's frame pointer.
 	uint32_t mFramePointerAlignment;
 };
 
 // The VM indexes the function table on every call, so a field that brings padding back makes every
-// call slower. Six 32-bit fields, four pointers, a ParamListSignature, and two more 32-bit fields.
+// call slower. Six 32-bit fields, four pointers, a ParamListSignature, two 16-bit fields and one more
+// 32-bit field.
 // Fields used only by native functions share storage with fields used only by Bond functions, so
 // they don't make the struct larger: mNativeFunction with mCode and mNativeUserData with mExtTable.
 // mConstantTables and mExtCount are unused by native functions, so they are where any further

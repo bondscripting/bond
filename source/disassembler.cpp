@@ -51,6 +51,7 @@ private:
 	void DisassembleListBlob();
 	void DisassembleFunctionBlob(size_t blobEnd);
 	void DisassembleDataBlob(size_t blobEnd);
+	size_t FindLineTable();
 	void DisassembleParamListSignature();
 	SignatureType DisassembleSizeAndType();
 	void WriteAbbreviatedString(const StringView &str);
@@ -203,6 +204,17 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 	const size_t extCount = ReadValue16().mUShort;
 	const size_t extTableStart = GetPosition();
 	const size_t extTableEnd = extTableStart + (extCount * BOND_EXT_ENTRY_SIZE);
+
+	// So does the optional metadata blob, which may hold a line number table.
+	SetPosition(extTableEnd);
+	size_t linePos = (extTableEnd < blobEnd) ? FindLineTable() : 0;
+	size_t numLines = 0;
+	if (linePos != 0)
+	{
+		SetPosition(linePos);
+		numLines = ReadValue32().mUInt;
+		linePos = GetPosition();
+	}
 	SetPosition(codeStart);
 	mOutStream.Print(
 		"\targ size: %" BOND_PRIu32 "\n"
@@ -216,6 +228,23 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 	while (GetPosition() < codeEnd)
 	{
 		const uint32_t opCodeAddress = uint32_t(GetPosition() - codeStart);
+
+		// Print the source line of the instruction if an entry in the line number table starts at it.
+		for (; numLines > 0; --numLines)
+		{
+			SetPosition(linePos);
+			if (ReadValue32().mUInt > opCodeAddress)
+			{
+				break;
+			}
+			const uint32_t line = ReadValue32().mUInt;
+			Skip(sizeof(Value16)); // Reserved for the column.
+			const size_t fileNameIndex = ReadValue16().mUShort;
+			mOutStream.Print("        ; %s(%" BOND_PRIu32 ")\n", mStringTable[fileNameIndex].data(), line);
+			linePos += BOND_LINE_ENTRY_SIZE;
+		}
+		SetPosition(codeStart + opCodeAddress);
+
 		const OpCode opCode = static_cast<OpCode>(mCboStream.Read());
 		const OpCodeParam param = GetOpCodeParamType(opCode);
 
@@ -351,13 +380,36 @@ void DisassemblerCore::DisassembleFunctionBlob(size_t blobEnd)
 		}
 		mOutStream.Print("\n");
 	}
-	SetPosition(extTableEnd);
 
-	// Disassemble the optional metadata blob.
-	if (GetPosition() < blobEnd)
+	// The extended instruction table and the metadata have already been printed along with the code.
+	SetPosition(blobEnd);
+}
+
+
+// Searches the metadata blob at the current position for a line number table. Returns the position of
+// its contents, or 0 if there is none. The position in the stream is left after the last blob searched.
+size_t DisassemblerCore::FindLineTable()
+{
+	const size_t blobStart = GetPosition();
+	const size_t blobSize = ReadValue32().mUInt;
+	const size_t blobEnd = blobStart + blobSize;
+	const size_t idIndex = ReadValue16().mUShort;
+
+	size_t linePos = 0;
+	if (idIndex == mValidationResult.mLineBlobIdIndex)
 	{
-		DisassembleBlob();
+		linePos = GetPosition();
 	}
+	else if (idIndex == mValidationResult.mListBlobIdIndex)
+	{
+		const size_t numBlobs = ReadValue32().mUInt;
+		for (size_t i = 0; (i < numBlobs) && (linePos == 0); ++i)
+		{
+			linePos = FindLineTable();
+		}
+	}
+	SetPosition(blobEnd);
+	return linePos;
 }
 
 
@@ -437,11 +489,8 @@ void DisassemblerCore::DisassembleDataBlob(size_t blobEnd)
 		break;
 	}
 
-	// Disassemble the optional metadata blob.
-	if (GetPosition() < blobEnd)
-	{
-		DisassembleBlob();
-	}
+	// Skip the optional metadata blob.
+	SetPosition(blobEnd);
 }
 
 

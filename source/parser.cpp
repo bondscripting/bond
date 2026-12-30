@@ -1001,8 +1001,8 @@ CompoundStatement *ParserCore::ParseCompoundStatement()
 			statementList.Append(next);
 		}
 
-		ExpectToken(Token::CBRACE);
-		compoundStatement = CreateNode<CompoundStatement>(statementList.GetHead());
+		const Token *closeBrace = ExpectToken(Token::CBRACE);
+		compoundStatement = CreateNode<CompoundStatement>(statementList.GetHead(), closeBrace);
 	}
 
 	return compoundStatement;

@@ -302,7 +302,8 @@ public:
 			OutputStream &stream,
 			CompilerErrorBuffer &errorBuffer,
 			const TranslationUnit *translationUnitList,
-			PointerSize pointerSize):
+			PointerSize pointerSize,
+			bool emitDebugInfo):
 		mQualifiedNameIndexMap(QualifiedNameIndexMap::allocator_type(&allocator)),
 		mQualifiedNameList(QualifiedNameList::allocator_type(&allocator)),
 		mStringIndexMap(StringIndexMap::allocator_type(&allocator)),
@@ -324,7 +325,8 @@ public:
 		mLastWideTruthTest(nullptr),
 		mTailBreak(nullptr),
 		mTailBreakLabel(0),
-		mPointerSize(pointerSize)
+		mPointerSize(pointerSize),
+		mEmitDebugInfo(emitDebugInfo)
 	{}
 
 	GeneratorCore(const GeneratorCore &other) = delete;
@@ -438,11 +440,27 @@ private:
 		int32_t mOperand;
 	};
 
+	// An entry of a function's line number table. It describes the instructions from mCodeOffset to the
+	// next entry. The file is recorded for each entry, because the static initializer contains code from
+	// every input file.
+	struct LineTableEntry
+	{
+		LineTableEntry(uint32_t codeOffset, uint32_t line, const char *fileName):
+			mFileName(fileName),
+			mCodeOffset(codeOffset),
+			mLine(line)
+		{}
+		const char *mFileName;
+		uint32_t mCodeOffset;
+		uint32_t mLine;
+	};
+
 	typedef Vector<uint8_t> ByteCode;
 	typedef Vector<size_t> LabelList;
 	typedef Vector<JumpEntry> JumpList;
 	typedef Vector<ExtTableEntry> ExtTable;
 	typedef Map<uint64_t, uint16_t> ExtIndexMap;
+	typedef Vector<LineTableEntry> LineTable;
 
 	struct CompiledFunction
 	{
@@ -459,6 +477,7 @@ private:
 			mJumpList(JumpList::allocator_type(&allocator)),
 			mExtTable(ExtTable::allocator_type(&allocator)),
 			mExtIndexMap(ExtIndexMap::allocator_type(&allocator)),
+			mLineTable(LineTable::allocator_type(&allocator)),
 			mArgSize(argSize),
 			mPackedArgSize(packedArgSize),
 			mLocalSize(0),
@@ -472,6 +491,7 @@ private:
 		JumpList mJumpList;
 		ExtTable mExtTable;
 		ExtIndexMap mExtIndexMap;
+		LineTable mLineTable;
 
 		uint32_t mArgSize;
 		uint32_t mPackedArgSize;
@@ -541,6 +561,7 @@ private:
 	typedef Vector<DataEntry> DataList;
 	typedef AutoStack<CompiledFunction *> FunctionStack;
 	typedef AutoStack<ValueRef> ValueRefStack;
+	typedef AutoStack<const Token *> TokenStack;
 	typedef SizeStack LabelStack;
 
 	virtual void Traverse(const ParseNode *parseNode) override;
@@ -684,6 +705,7 @@ private:
 	void EmitOpCodeWithSize(OpCode opCode, uint32_t size);
 	void EmitExtInstruction(OpCode opCode, int32_t operand);
 	void EmitOpCode(OpCode opCode);
+	void RecordLine();
 	void EmitQualifiedName(const Symbol *symbol, const char *suffix = "");
 	void EmitValue16(Value16 value);
 	void EmitValue32At(Value32 value, size_t pos);
@@ -697,7 +719,8 @@ private:
 
 	void WriteCbo();
 	void WriteConstantTable();
-	uint32_t WriteFunctionList(uint16_t functionIndex);
+	uint32_t WriteFunctionList(uint16_t functionIndex, uint16_t lineIndex);
+	void WriteLineTable(const CompiledFunction &compiledFunction, uint16_t lineIndex);
 	uint32_t WriteNativeMemberList(uint16_t functionIndex);
 	uint32_t WriteDataList(uint16_t dataIndex);
 	void WriteQualifiedName(const QualifiedNameEntry &entry);
@@ -716,6 +739,7 @@ private:
 	bool GetCollapseNotOperators() const { return (mFlags.GetTop() & FLAG_COLLAPSE_NOT_OPERATORS) != 0; }
 	bool GetOmitConstantFolding() const { return (mFlags.GetTop() & FLAG_OMIT_CONSTANT_FOLDING) != 0; }
 	bool GetTruthValueOnly() const { return (mFlags.GetTop() & FLAG_TRUTH_VALUE_ONLY) != 0; }
+	const Token *GetSourceToken(const ParseNode *parseNode) const;
 	void ApplyStackDelta(int32_t delta);
 	int32_t AllocateLocal(const TypeDescriptor &typeDescriptor);
 	size_t CreateLabel();
@@ -725,6 +749,7 @@ private:
 	uint16_t MapValue32(const Value32 &value32);
 	uint16_t MapValue64(const Value64 &value32);
 	uint16_t MapExtEntry(CompiledFunction &compiledFunction, OpCode opCode, int32_t operand);
+	uint16_t MapLineTableStrings();
 
 	void AssertStackEmpty();
 	void PushError(CompilerError::Type type);
@@ -757,6 +782,11 @@ private:
 	UIntStack mStackTop;
 	UIntStack mFlags;
 	BoolStack mExpressionIsNegated;
+
+	// The tokens that locate the parse nodes being compiled. The one at the top gives the source line of
+	// the instructions being emitted. It is null outside of any node that has a token.
+	TokenStack mSourceToken;
+
 	Allocator &mAllocator;
 	OutputStream &mStream;
 	CompilerErrorBuffer &mErrorBuffer;
@@ -806,12 +836,13 @@ private:
 	size_t mTailBreakLabel;
 
 	PointerSize mPointerSize;
+	bool mEmitDebugInfo;
 };
 
 
 void CodeGenerator::Generate(const TranslationUnit *translationUnitList, OutputStream &stream)
 {
-	GeneratorCore generator(mAllocator, stream, mErrorBuffer, translationUnitList, mPointerSize);
+	GeneratorCore generator(mAllocator, stream, mErrorBuffer, translationUnitList, mPointerSize, mEmitDebugInfo);
 	generator.Generate();
 }
 
@@ -825,6 +856,7 @@ void GeneratorCore::Generate()
 	auto localOffsetElement = mLocalOffset.Push(0);
 	auto stackTopElement = mStackTop.Push(0);
 	auto flagsElement = mFlags.Push(0);
+	auto sourceTokenElement = mSourceToken.Push(nullptr);
 	TraverseList(mTranslationUnitList);
 
 	if (!function.mByteCode.empty())
@@ -840,6 +872,7 @@ void GeneratorCore::Generate()
 void GeneratorCore::Traverse(const ParseNode *parseNode)
 {
 	auto flagsElement = mFlags.Push(0);
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(parseNode));
 	ParseNodeTraverser::Traverse(parseNode);
 }
 
@@ -847,6 +880,7 @@ void GeneratorCore::Traverse(const ParseNode *parseNode)
 void GeneratorCore::TraverseOmitOptionalTemporaries(const Expression *expression)
 {
 	auto flagsElement = mFlags.Push(uint32_t(FLAG_OMIT_OPTIONAL_TEMPORARIES));
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(expression));
 	ParseNodeTraverser::Traverse(expression);
 
 	// Remove any temporaries that may have been left on the stack.
@@ -863,6 +897,7 @@ bool GeneratorCore::TraverseCollapseNotOperators(const Expression *expression, b
 {
 	auto expressionIsNegatedElement = mExpressionIsNegated.Push(false);
 	auto flagsElement = mFlags.Push(FLAG_COLLAPSE_NOT_OPERATORS | (truthValueOnly ? FLAG_TRUTH_VALUE_ONLY : 0));
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(expression));
 	ParseNodeTraverser::Traverse(expression);
 	return expressionIsNegatedElement.GetValue();
 }
@@ -871,6 +906,7 @@ bool GeneratorCore::TraverseCollapseNotOperators(const Expression *expression, b
 void GeneratorCore::TraverseOmitConstantFolding(const Expression *expression)
 {
 	auto flagsElement = mFlags.Push(uint32_t(FLAG_OMIT_CONSTANT_FOLDING));
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(expression));
 	ParseNodeTraverser::Traverse(expression);
 }
 
@@ -925,6 +961,8 @@ void GeneratorCore::Visit(const FunctionDefinition *functionDefinition)
 		if (functionDefinition->GetPrototype()->GetReturnType()->IsVoidType() &&
 		    !functionDefinition->BodyEndsWithJump())
 		{
+			// It belongs to the line of the brace that closes the body.
+			auto sourceTokenElement = mSourceToken.Push(functionDefinition->GetBody()->GetCloseBrace());
 			EmitOpCode(OPCODE_RETURN);
 		}
 	}
@@ -1806,6 +1844,7 @@ GeneratorCore::ValueRef GeneratorCore::EmitFunctionCall(
 	bool hasReturnOffset,
 	int32_t returnOffset)
 {
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(functionCallExpression));
 	const Expression *lhs = functionCallExpression->GetLhs();
 	const TypeDescriptor &lhDescriptor = lhs->GetTypeDescriptor();
 	const TypeSpecifier *lhSpecifier = lhDescriptor.GetTypeSpecifier();
@@ -1964,6 +2003,7 @@ bool GeneratorCore::ProcessConstantExpression(const Expression *expression)
 
 void GeneratorCore::EmitInitializer(const Initializer *initializer, InitializerIndex &index, int32_t offset, bool isLast)
 {
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(initializer));
 	const TypeDescriptor &typeDescriptor = initializer->GetTypeDescriptor();
 	const Expression *expression = initializer->GetExpression();
 	const Initializer *initializerList = initializer->GetInitializerList();
@@ -5054,6 +5094,8 @@ void GeneratorCore::TraverseLoopBody(const ParseNode *body, const IfStatement *t
 
 void GeneratorCore::EmitConditionalJump(const Expression *condition, bool jumpIfTrue, size_t toLabel)
 {
+	auto sourceTokenElement = mSourceToken.Push(GetSourceToken(condition));
+
 	// '!', '&&' and '||' are compiled into branches, so that each operand is tested by its own
 	// conditional branch. A constant operand is left to the generic path below.
 	if (!condition->GetTypeAndValue().IsValueDefined())
@@ -5242,6 +5284,7 @@ void GeneratorCore::EmitOpCodeWithSize(OpCode opCode, uint32_t size)
 
 void GeneratorCore::EmitExtInstruction(OpCode opCode, int32_t operand)
 {
+	RecordLine();
 	GetByteCode().push_back(uint8_t(OPCODE_EXT));
 	ApplyStackDelta(GetOpCodeStackDelta(opCode));
 	EmitValue16(Value16(MapExtEntry(GetFunction(), opCode, operand)));
@@ -5250,8 +5293,37 @@ void GeneratorCore::EmitExtInstruction(OpCode opCode, int32_t operand)
 
 void GeneratorCore::EmitOpCode(OpCode opCode)
 {
+	RecordLine();
 	GetByteCode().push_back(uint8_t(opCode));
 	ApplyStackDelta(GetOpCodeStackDelta(opCode));
+}
+
+
+// Records the source line of the instruction about to be emitted, if it differs from that of the
+// previous instruction.
+void GeneratorCore::RecordLine()
+{
+	const Token *token = mSourceToken.GetTop();
+	if (!mEmitDebugInfo || (token == nullptr) || (token->GetFileName() == nullptr))
+	{
+		return;
+	}
+
+	// Entries at or after this position describe instructions that have since been removed, to be fused
+	// into this one (see TakeLoadFusionCandidate and EmitConditionalJump).
+	LineTable &lineTable = GetFunction().mLineTable;
+	const uint32_t codeOffset = uint32_t(GetByteCode().size());
+	while (!lineTable.empty() && (lineTable.back().mCodeOffset >= codeOffset))
+	{
+		lineTable.pop_back();
+	}
+
+	const uint32_t line = uint32_t(token->GetStartPos().line);
+	const char *fileName = token->GetFileName();
+	if (lineTable.empty() || (lineTable.back().mLine != line) || (lineTable.back().mFileName != fileName))
+	{
+		lineTable.push_back(LineTableEntry(codeOffset, line, fileName));
+	}
 }
 
 
@@ -5517,6 +5589,10 @@ void GeneratorCore::WriteCbo()
 		0 : MapString(BOND_FUNCTION_BLOB_ID);
 	const uint16_t dataIndex = mDataList.empty() ? 0 : MapString(BOND_DATA_BLOB_ID);
 
+	// The strings of the debug information come last, so that they don't change the string indices in
+	// the bytecode.
+	const uint16_t lineIndex = MapLineTableStrings();
+
 	WriteConstantTable();
 
 	// Write the list blob header, but skip the blob size and number of elements.
@@ -5526,7 +5602,7 @@ void GeneratorCore::WriteCbo()
 	const Stream::pos_t numListElementsPos = mStream.GetPosition();
 	mStream.AddOffset(sizeof(Value32));
 
-	uint32_t numListElements = WriteFunctionList(functionIndex);
+	uint32_t numListElements = WriteFunctionList(functionIndex, lineIndex);
 	numListElements += WriteNativeMemberList(functionIndex);
 	numListElements += WriteDataList(dataIndex);
 
@@ -5580,7 +5656,7 @@ void GeneratorCore::WriteConstantTable()
 }
 
 
-uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
+uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex, uint16_t lineIndex)
 {
 	uint32_t numFunctions = 0;
 
@@ -5673,6 +5749,11 @@ uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
 			WriteValue16(Value16(uint16_t(entry.mOpCode)));
 			WriteValue32(Value32(entry.mOperand));
 		}
+
+		if (!compiledFunction.mLineTable.empty())
+		{
+			WriteLineTable(compiledFunction, lineIndex);
+		}
 		const Stream::pos_t endPos = mStream.GetPosition();
 
 		// Patch up the blob size.
@@ -5684,6 +5765,25 @@ uint32_t GeneratorCore::WriteFunctionList(uint16_t functionIndex)
 	}
 
 	return numFunctions;
+}
+
+
+void GeneratorCore::WriteLineTable(const CompiledFunction &compiledFunction, uint16_t lineIndex)
+{
+	const LineTable &lineTable = compiledFunction.mLineTable;
+	BOND_ASSERT(lineTable.back().mCodeOffset < compiledFunction.mByteCode.size());
+
+	const size_t blobSize = (2 * sizeof(Value32)) + sizeof(Value16) + (lineTable.size() * BOND_LINE_ENTRY_SIZE);
+	WriteValue32(Value32(uint32_t(blobSize)));
+	WriteValue16(Value16(lineIndex));
+	WriteValue32(Value32(uint32_t(lineTable.size())));
+	for (const LineTableEntry &entry: lineTable)
+	{
+		WriteValue32(Value32(entry.mCodeOffset));
+		WriteValue32(Value32(entry.mLine));
+		WriteValue16(Value16(uint16_t(0))); // Reserved for the column.
+		WriteValue16(Value16(MapString(entry.mFileName)));
+	}
 }
 
 
@@ -6119,6 +6219,36 @@ uint16_t GeneratorCore::MapExtEntry(CompiledFunction &compiledFunction, OpCode o
 		extTable.push_back(ExtTableEntry(opCode, operand));
 	}
 	return insertResult.first->second;
+}
+
+
+// Maps the strings needed to write the line number tables. Returns the index of the blob ID, or 0 if
+// all of the tables are empty.
+uint16_t GeneratorCore::MapLineTableStrings()
+{
+	uint16_t lineIndex = 0;
+	for (const CompiledFunction &compiledFunction: mFunctionList)
+	{
+		const char *lastFileName = nullptr;
+		for (const LineTableEntry &entry: compiledFunction.mLineTable)
+		{
+			if (entry.mFileName != lastFileName)
+			{
+				lineIndex = MapString(BOND_LINE_BLOB_ID);
+				MapString(entry.mFileName);
+				lastFileName = entry.mFileName;
+			}
+		}
+	}
+	return lineIndex;
+}
+
+
+// Returns the token that locates the given node, or the enclosing one if the node has none.
+const Token *GeneratorCore::GetSourceToken(const ParseNode *parseNode) const
+{
+	const Token *token = (parseNode != nullptr) ? parseNode->GetContextToken() : nullptr;
+	return (token != nullptr) ? token : mSourceToken.GetTop();
 }
 
 

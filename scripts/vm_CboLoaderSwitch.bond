@@ -1,0 +1,25 @@
+// Used by test/testcboloader.cpp, which corrupts the jump tables of these functions.
+
+// Consecutive cases compile to a tableswitch instruction.
+int TableSwitch(int a)
+{
+	switch (a)
+	{
+		case 0: return 10;
+		case 1: return 20;
+		case 2: return 30;
+	}
+	return 0;
+}
+
+// Sparse cases compile to a lookupswitch instruction.
+int LookupSwitch(int a)
+{
+	switch (a)
+	{
+		case 0: return 10;
+		case 1000: return 20;
+		case 2000000: return 30;
+	}
+	return 0;
+}

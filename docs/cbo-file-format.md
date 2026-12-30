@@ -103,7 +103,7 @@ Everything after the constant table is a tree of blobs. Every blob starts with t
 | Type | Field | Description |
 |---|---|---|
 | `u32` | `blobSize` | Size of the blob in bytes, including this header. |
-| `u16` | `idIndex` | String index of the blob's four-character kind: `"List"`, `"Func"` or `"Data"`. |
+| `u16` | `idIndex` | String index of the blob's four-character kind: `"List"`, `"Func"`, `"Data"` or `"Line"`. |
 
 The kind is identified by the content of the string, not by the index. A parser must skip a blob of
 unknown kind by advancing to `blobStart + blobSize`. The contents of every known blob must end
@@ -192,8 +192,42 @@ Every global is aligned to at least 8 bytes (the slot size), whatever its type.
 ### Metadata
 
 A Func or Data blob may end with a single nested blob of metadata. It is present when bytes remain
-before the end of the enclosing blob. No metadata blob kinds are defined yet, so a parser should
-skip it as an unknown blob. A line number table for Func blobs is planned.
+before the end of the enclosing blob. The nested blob is one of the following:
+
+- A [Line blob](#line-blob-line), in the metadata of a Func blob that has code. A function has at
+  most one.
+- A List blob whose blobs are themselves metadata, to combine several of them.
+- A blob of an unknown kind, which a parser must skip. Later versions can add kinds of metadata
+  without breaking older parsers.
+
+Func and Data blobs are not allowed in metadata.
+
+### Line blob (`"Line"`)
+
+The line number table of the enclosing function, which maps its bytecode to the source. `bondc`
+writes it when it is run with `-g`. The rest of the file doesn't depend on it, except for the
+strings and the blob sizes. A file has at most 65,535 Line blobs, which is no less than the number of
+functions that can have distinct names.
+
+| Type | Field | Description |
+|---|---|---|
+| `u32` | `lineCount` | Number of entries. They must fill the rest of the blob exactly. |
+| `LineEntry[lineCount]` | `lines` | |
+
+**LineEntry**, 12 bytes:
+
+| Type | Field | Description |
+|---|---|---|
+| `u32` | `codeOffset` | Position within `code` of the first instruction that the entry describes. |
+| `u32` | `line` | Line number, starting from 1. |
+| `u16` | `reserved` | Reserved for the column. Written as 0 and ignored. |
+| `u16` | `fileNameIndex` | String index of the name of the source file. |
+
+An entry describes the instructions from its `codeOffset` up to that of the next entry, or to the
+end of the code. The offsets are strictly increasing and less than `codeSize`. Any instructions
+before the first entry have no known source line. The lines are in no particular order, since the
+code of an expression or a loop can go back to an earlier line. Every entry has a file, because a
+static initializer contains code from all of the source files compiled into the CBO file.
 
 ## 7. Loading
 

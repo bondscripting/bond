@@ -20,12 +20,24 @@ constexpr StringView BOND_FUNCTION_BLOB_ID {"Func"};
 /// \brief Four-character blob identifier used for data blobs in CBO data.
 constexpr StringView BOND_DATA_BLOB_ID {"Data"};
 
+/// \brief Four-character blob identifier used for the line number tables of functions in CBO data.
+constexpr StringView BOND_LINE_BLOB_ID {"Line"};
+
 /// \brief Number of bytes in a CBO blob identifier.
 constexpr size_t BOND_BLOB_ID_LENGTH = 4;
 
 /// \brief Number of bytes in an entry of a function's extended instruction table in CBO data: a
 /// 16-bit opcode followed by a 32-bit operand.
 constexpr size_t BOND_EXT_ENTRY_SIZE = 6;
+
+/// \brief Number of bytes in an entry of a function's line number table in CBO data: a 32-bit code
+/// offset and line number, followed by a reserved 16-bit field and a 16-bit string index.
+constexpr size_t BOND_LINE_ENTRY_SIZE = 12;
+
+/// \brief Maximum number of functions with a line number table in a CBO file, so that
+/// Function::mDebugInfoIndex can refer to any of them. Function names have 16-bit indices and are
+/// unique, so only a malformed file can have more.
+constexpr size_t BOND_MAX_LINE_TABLE_COUNT = 0xffff;
 
 
 /// \brief Packs a size and SignatureType into a single encoded integer, with the type in the low

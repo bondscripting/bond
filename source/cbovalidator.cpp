@@ -23,11 +23,14 @@ public:
 	CboValidator::Result Validate();
 
 private:
+	size_t ValidateBlobHeader(size_t &idIndex);
 	void ValidateBlob();
 	void ValidateListBlob();
 	void ValidateFunctionBlob(size_t blobEnd);
 	void ValidateBranchTarget(int32_t offset, size_t codeStart, size_t codeSize);
 	void ValidateDataBlob(size_t blobEnd);
+	void ValidateMetadataBlob(size_t codeSize, bool &hasLineTable);
+	void ValidateLineBlob(size_t blobEnd, size_t codeSize);
 	size_t ValidateQualifiedNameIndex();
 	void ValidateSizeAndType(uint32_t &size, SignatureType &type);
 	void ValidateSizeAndType();
@@ -37,6 +40,7 @@ private:
 	Value32 ReadValue32();
 
 	void AssertBytesRemaining(size_t numBytes) const;
+	void AssertEntriesRemaining(uint64_t numEntries, size_t entrySize) const;
 	void FunctionIsInvalid() const;
 	void CodeIsInvalid() const;
 	void CboIsInvalid() const;
@@ -121,6 +125,10 @@ CboValidator::Result CboValidatorCore::Validate()
 			{
 				mResult.mDataBlobIdIndex = i;
 			}
+			else if (sv == BOND_LINE_BLOB_ID)
+			{
+				mResult.mLineBlobIdIndex = i;
+			}
 		}
 		else
 		{
@@ -172,15 +180,27 @@ CboValidator::Result CboValidatorCore::Validate()
 }
 
 
+// Returns the position of the end of the blob, which is never before that of the end of its header.
+size_t CboValidatorCore::ValidateBlobHeader(size_t &idIndex)
+{
+	const size_t headerSize = sizeof(Value32) + sizeof(Value16);
+	AssertBytesRemaining(headerSize);
+	const size_t blobSize = ReadValue32().mUInt;
+	idIndex = ReadValue16().mUShort;
+
+	if (blobSize < headerSize)
+	{
+		CboIsInvalid();
+	}
+	AssertBytesRemaining(blobSize - headerSize);
+	return GetPosition() + (blobSize - headerSize);
+}
+
+
 void CboValidatorCore::ValidateBlob()
 {
-	AssertBytesRemaining(sizeof(Value32) + sizeof(Value16));
-	const size_t blobStart = GetPosition();
-	const size_t blobSize = ReadValue32().mUInt;
-	const size_t blobEnd = blobStart + blobSize;
-	const size_t idIndex = ReadValue16().mUShort;
-
-	AssertBytesRemaining(blobSize - (GetPosition() - blobStart));
+	size_t idIndex;
+	const size_t blobEnd = ValidateBlobHeader(idIndex);
 
 	if (idIndex == mResult.mListBlobIdIndex)
 	{
@@ -250,14 +270,16 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 		++mResult.mFunctionCount;
 	}
 
+	// Check the code size on its own before using it, since adding to it could overflow.
+	AssertBytesRemaining(codeSize);
 	mResult.mCodeByteCount += AlignUp(codeSize, sizeof(Value32));
-	AssertBytesRemaining(codeSize + sizeof(Value16));
 	const size_t codeStart = GetPosition();
 	const size_t codeEnd = codeStart + codeSize;
 
 	// The extended instruction table follows the code. Validate its entries first, since the
 	// bytecode refers to them.
 	SetPosition(codeEnd);
+	AssertBytesRemaining(sizeof(Value16));
 	const size_t extCount = ReadValue16().mUShort;
 	AssertBytesRemaining(extCount * BOND_EXT_ENTRY_SIZE);
 	const size_t extTableStart = GetPosition();
@@ -392,12 +414,12 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 				AssertBytesRemaining(2 * sizeof(Value32));
 				const int32_t defaultOffset = ReadValue32().mInt;
 				const uint32_t numMatches = ReadValue32().mUInt;
-				const size_t tableSize = numMatches * 2 * sizeof(Value32);
-				const int32_t baseAddress = int32_t(GetPosition() + tableSize - codeStart);
-				const int32_t defaultAddress = baseAddress + defaultOffset;
+				AssertEntriesRemaining(numMatches, 2 * sizeof(Value32));
+				const size_t tableSize = size_t(numMatches) * 2 * sizeof(Value32);
+				const int64_t baseAddress = int64_t(GetPosition() + tableSize - codeStart);
+				const int64_t defaultAddress = baseAddress + defaultOffset;
 
-				AssertBytesRemaining(tableSize);
-				if ((defaultAddress < 0) || (uint32_t(defaultAddress) > codeSize))
+				if ((defaultAddress < 0) || (uint64_t(defaultAddress) > codeSize))
 				{
 					CodeIsInvalid();
 				}
@@ -407,8 +429,8 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 					// Skip the match.
 					Skip(sizeof(Value32));
 					const int32_t offset = ReadValue32().mInt;
-					const int32_t targetAddress = baseAddress + offset;
-					if ((targetAddress < 0) || (uint32_t(targetAddress) > codeSize))
+					const int64_t targetAddress = baseAddress + offset;
+					if ((targetAddress < 0) || (uint64_t(targetAddress) > codeSize))
 					{
 						CodeIsInvalid();
 					}
@@ -427,22 +449,23 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 					CodeIsInvalid();
 				}
 
-				const uint32_t numMatches = uint32_t(maxMatch - minMatch + 1);
-				const size_t tableSize = numMatches * sizeof(Value32);
-				const int32_t baseAddress = int32_t(GetPosition() + tableSize - codeStart);
-				const int32_t defaultAddress = baseAddress + defaultOffset;
+				// There can be up to 2^32 matches, which doesn't fit in 32 bits.
+				const uint64_t numMatches = uint64_t(int64_t(maxMatch) - int64_t(minMatch)) + 1;
+				AssertEntriesRemaining(numMatches, sizeof(Value32));
+				const size_t tableSize = size_t(numMatches) * sizeof(Value32);
+				const int64_t baseAddress = int64_t(GetPosition() + tableSize - codeStart);
+				const int64_t defaultAddress = baseAddress + defaultOffset;
 
-				AssertBytesRemaining(tableSize);
-				if ((defaultAddress < 0) || (uint32_t(defaultAddress) > codeSize))
+				if ((defaultAddress < 0) || (uint64_t(defaultAddress) > codeSize))
 				{
 					CodeIsInvalid();
 				}
 
-				for (size_t i = 0; i < numMatches; ++i)
+				for (uint64_t i = 0; i < numMatches; ++i)
 				{
 					const int32_t offset = ReadValue32().mInt;
-					const int32_t targetAddress = baseAddress + offset;
-					if ((targetAddress < 0) || (uint32_t(targetAddress) > codeSize))
+					const int64_t targetAddress = baseAddress + offset;
+					if ((targetAddress < 0) || (uint64_t(targetAddress) > codeSize))
 					{
 						CodeIsInvalid();
 					}
@@ -462,7 +485,8 @@ void CboValidatorCore::ValidateFunctionBlob(size_t blobEnd)
 	// Validate the optional metadata blob.
 	if (GetPosition() < blobEnd)
 	{
-		ValidateBlob();
+		bool hasLineTable = false;
+		ValidateMetadataBlob(codeSize, hasLineTable);
 	}
 }
 
@@ -528,7 +552,92 @@ void CboValidatorCore::ValidateDataBlob(size_t blobEnd)
 	// Validate the optional metadata blob.
 	if (GetPosition() < blobEnd)
 	{
-		ValidateBlob();
+		bool hasLineTable = false;
+		ValidateMetadataBlob(0, hasLineTable);
+	}
+}
+
+
+// Validates a blob nested in a function or data blob. codeSize is the size of the function's code, or
+// 0 for native functions and data, which can't have a line number table.
+void CboValidatorCore::ValidateMetadataBlob(size_t codeSize, bool &hasLineTable)
+{
+	size_t idIndex;
+	const size_t blobEnd = ValidateBlobHeader(idIndex);
+
+	if (idIndex == mResult.mListBlobIdIndex)
+	{
+		AssertBytesRemaining(sizeof(Value32));
+		const size_t numBlobs = ReadValue32().mUInt;
+		for (size_t i = 0; i < numBlobs; ++i)
+		{
+			ValidateMetadataBlob(codeSize, hasLineTable);
+		}
+	}
+	else if (idIndex == mResult.mLineBlobIdIndex)
+	{
+		if (hasLineTable || (codeSize == 0))
+		{
+			CboIsInvalid();
+		}
+		hasLineTable = true;
+		ValidateLineBlob(blobEnd, codeSize);
+	}
+	else if ((idIndex == mResult.mFunctionBlobIdIndex) || (idIndex == mResult.mDataBlobIdIndex))
+	{
+		// The CboLoader doesn't load functions and data from metadata.
+		CboIsInvalid();
+	}
+	else
+	{
+		SetPosition(blobEnd);
+	}
+
+	if (GetPosition() != blobEnd)
+	{
+		CboIsInvalid();
+	}
+}
+
+
+void CboValidatorCore::ValidateLineBlob(size_t blobEnd, size_t codeSize)
+{
+	AssertBytesRemaining(sizeof(Value32));
+	const size_t lineCount = ReadValue32().mUInt;
+
+	// Divide the size of the table, since the size computed from a malformed count could overflow.
+	const size_t position = GetPosition();
+	const size_t tableSize = (position <= blobEnd) ? (blobEnd - position) : 0;
+	if ((position > blobEnd) ||
+	    ((tableSize % BOND_LINE_ENTRY_SIZE) != 0) ||
+	    ((tableSize / BOND_LINE_ENTRY_SIZE) != lineCount))
+	{
+		CboIsInvalid();
+	}
+
+	size_t minCodeOffset = 0;
+	for (size_t i = 0; i < lineCount; ++i)
+	{
+		const size_t codeOffset = ReadValue32().mUInt;
+		const uint32_t line = ReadValue32().mUInt;
+		Skip(sizeof(Value16)); // Reserved for the column.
+		const size_t fileNameIndex = ReadValue16().mUShort;
+
+		if ((codeOffset < minCodeOffset) ||
+		    (codeOffset >= codeSize) ||
+		    (line == 0) ||
+		    (fileNameIndex >= mResult.mStringCount))
+		{
+			CboIsInvalid();
+		}
+		minCodeOffset = codeOffset + 1;
+	}
+
+	++mResult.mLineTableCount;
+	mResult.mLineEntryCount += lineCount;
+	if (mResult.mLineTableCount > BOND_MAX_LINE_TABLE_COUNT)
+	{
+		CboIsInvalid();
 	}
 }
 
@@ -628,7 +737,22 @@ Value32 CboValidatorCore::ReadValue32()
 
 void CboValidatorCore::AssertBytesRemaining(size_t numBytes) const
 {
-	if ((GetPosition() + numBytes) > mStreamEnd)
+	// Subtract rather than add, since the sum could overflow if numBytes comes from a malformed file.
+	const size_t position = GetPosition();
+	if ((position > mStreamEnd) || (numBytes > (mStreamEnd - position)))
+	{
+		CboIsInvalid();
+	}
+}
+
+
+// Compares the number of entries rather than their size in bytes, which could overflow if the number
+// comes from a malformed file.
+void CboValidatorCore::AssertEntriesRemaining(uint64_t numEntries, size_t entrySize) const
+{
+	const size_t position = GetPosition();
+	const size_t bytesRemaining = (position < mStreamEnd) ? (mStreamEnd - position) : 0;
+	if (numEntries > (bytesRemaining / entrySize))
 	{
 		CboIsInvalid();
 	}
