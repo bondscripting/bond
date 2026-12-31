@@ -14,6 +14,9 @@ namespace Bond
 ///
 /// Allocation failures are reported by throwing std::bad_alloc.
 ///
+/// It is not thread-safe, since the count of outstanding allocations is not synchronized. Give each
+/// thread its own DefaultAllocator, or implement a thread-safe Allocator.
+///
 /// \ingroup systems
 class BOND_API DefaultAllocator: public Allocator
 {

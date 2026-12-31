@@ -86,6 +86,9 @@ public:
 	/// size, if a function or global variable is defined more than once, if a native binding names
 	/// a function that does not exist or is not native, if a native function has no binding, or if
 	/// a referenced function or global variable is not defined.
+	///
+	/// Call it only once. It leaves the CBO streams at their ends, so calling it again throws a
+	/// Bond::Exception. To load the same CBOs again, use a new CboLoader.
 	/// \returns A CodeSegmentHandle owning the loaded CodeSegment.
 	CodeSegmentHandle Load();
 

@@ -24,6 +24,9 @@ namespace Bond
 /// Allocator::AllocateAligned, Allocator::Free and Allocator::FreeAligned methods. All other
 /// functionality provided by this class is built on top of those four methods.
 ///
+/// Bond does not synchronize its calls to an Allocator. If objects that are used by different threads,
+/// such as VMs, share an Allocator, its implementations of those methods must be thread-safe.
+///
 /// \ingroup systems
 class BOND_API Allocator
 {

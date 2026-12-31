@@ -106,6 +106,18 @@ Inside a native block, including any namespaces nested in it, functions are decl
 `native_function_declaration` instead of `function_definition`, and structs with
 `native_struct_declaration` instead of `struct_declaration`.
 
+All of the files of a compilation share one global scope. They are the input files, i.e. those given
+to the compiler, and the files that they include, directly or indirectly:
+
+- Every declaration at file or namespace scope is visible in all of the files, whatever the order of
+  the files and of the declarations in them. No declaration is private to a file. Declaring a name
+  twice in the same scope is an error, even in different files, but a namespace can be defined in
+  several places.
+- An include directive adds a file to the compilation, unless the file is already part of it. It has no
+  other effect, so input files can refer to each other's declarations without including each other.
+- Code is generated only for the input files. The code of the other files must come from another CBO
+  file that is loaded along with this one.
+
 ## 4. Declarations
 
 ```
@@ -269,8 +281,17 @@ const_declarative_statement
   : declarative_statement
 ```
 
-With restrictions regarding constness enforced by the semantic analyser, not the grammar of the
-language.
+This is a declaration at file or namespace scope. Global variables are not allowed, only constants,
+which the semantic analyzer enforces rather than the grammar:
+
+- The outermost part of the type must be `const`. A global pointer must itself be `const`, as in
+  `const char *const NAME = "Bond";`, whether or not it points to `const` data.
+- Every `named_initializer` must have an initializer. It doesn't have to be a constant expression. If
+  its value is not known at compile time, a static initializer computes it when the application calls
+  `CodeSegment::CallStaticInitializers`.
+
+[The Bond Architecture](https://www.bondscripting.com/architecture.html#globals) explains the reasons
+for this rule.
 
 ```
 expression_statement

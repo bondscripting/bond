@@ -319,6 +319,11 @@ private:
 /// The VM does not call the static initializers of the CodeSegment; an application typically
 /// calls CodeSegment::CallStaticInitializers() before invoking its entry point.
 ///
+/// A VM is not synchronized, so only one thread at a time may use it, although it need not always be
+/// the same one. The only exceptions are RequestInterrupt() and IsInterruptRequested(). Several VMs can
+/// run on different threads, even if they share a CodeSegment, as long as anything else that they
+/// share, such as an Allocator, a stream or a StreamFactory, is thread-safe.
+///
 /// \sa CboLoader, CodeSegment, Invocation, StackFrame
 class BOND_API VM
 {

@@ -150,7 +150,7 @@ if(BUILD_SHARED_LIBS)
   set_target_properties(bond_lib PROPERTIES
     # Distinct PDB name so the DLL's PDB does not collide with the bond tool's PDB in bin/.
     PDB_NAME bond_lib
-    # The ABI changes with every minor version until Bond reaches 1.0.
+    # The ABI can change with every minor version. See docs/compatibility.md.
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
   )
@@ -305,7 +305,8 @@ if(BOND_INSTALL)
     "${PROJECT_BINARY_DIR}/BondConfig.cmake"
     INSTALL_DESTINATION ${BOND_CMAKE_INSTALL_DIR}
   )
-  # The ABI changes with every minor version until Bond reaches 1.0.
+  # The API can change with every minor version until Bond reaches 1.0. From then on, it only changes
+  # with the major version (see docs/compatibility.md), so this becomes SameMajorVersion.
   write_basic_package_version_file(
     "${PROJECT_BINARY_DIR}/BondConfigVersion.cmake"
     COMPATIBILITY SameMinorVersion

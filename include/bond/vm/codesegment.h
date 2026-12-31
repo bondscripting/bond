@@ -260,6 +260,9 @@ struct DataEntry
 /// A CodeSegment is produced by CboLoader and consumed by the VM. It supports looking up
 /// functions and data entries by qualified name, and calling static initializers before
 /// an application's entry point is invoked.
+///
+/// Bond does not write to a CodeSegment once CallStaticInitializers() has returned. From then on, any
+/// number of VMs can share it, including VMs that run on different threads.
 class BOND_API CodeSegment
 {
 public:
@@ -404,6 +407,9 @@ public:
 	/// Each CBO contributes at most one static initializer. They are called in the order the CBOs
 	/// were added to the CboLoader. Global data is zero-filled when the code segment is loaded, so
 	/// a global read before its initializer has run is zero.
+	///
+	/// Call it only once, with any of the VMs that use the CodeSegment, and before any of them runs
+	/// other code. It writes to global data that all of the VMs share, without synchronization.
 	/// \param vm VM instance used to invoke initializer functions.
 	void CallStaticInitializers(VM &vm) const;
 

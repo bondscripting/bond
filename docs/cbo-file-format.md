@@ -238,6 +238,10 @@ The `CboLoader` loads several CBO files into one code segment:
 - The loader rewrites each `name index` operand in the bytecode to the index of the referenced
   function or data entry in the code segment. Bytecode in a file always holds qualified name
   indices.
+- The loader validates the structure of each file, which catches files that are corrupt or truncated.
+  It does not verify that the bytecode is safe to run, and the VM
+  [does not check it either](instruction-set.md#runtime-checking). A file can be valid and still
+  corrupt the memory of the host, so only load files that come from a trusted source.
 
 ## 8. Example
 

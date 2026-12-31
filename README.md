@@ -9,6 +9,21 @@ Bond is a small toolset consisting of:
 - `bondd` - the Bond disassembler
 - `prettyprint` - the Bond pretty printer
 
+## Documentation
+
+The guides and API references are on the [Bond website](https://www.bondscripting.com/documentation.html):
+
+- [The Bond Language](https://www.bondscripting.com/language.html) - language reference
+- [The Bond Architecture](https://www.bondscripting.com/architecture.html) - how the runtime works, including memory, threads and pitfalls
+- [Embedding Bond](https://www.bondscripting.com/embedding.html) - how to add Bond to a C++ application, with a complete example
+- [C++ API](https://www.bondscripting.com/cppapi/html/index.html) and [standard library](https://www.bondscripting.com/bondapi/html/index.html) references
+
+The following documents are maintained with the source code:
+
+- [Grammar](docs/bond-grammar.md), [instruction set](docs/instruction-set.md) and [CBO file format](docs/cbo-file-format.md) specifications
+- [Debugging Bond programs](docs/debugging.md) from a native debugger
+- [Compatibility policy](docs/compatibility.md) and [changelog](CHANGELOG.md)
+
 ## Usage
 
 ### `bondc`
@@ -57,11 +72,11 @@ Usage: <code>bondc &lt;options&gt; &lt;source files&gt;</code>
     </tr>
     <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-p32</code></td>
-      <td>Generate output that targets platforms having 32 bit pointers.</td>
+      <td>Generate output that targets platforms having 32 bit pointers. A CBO file only loads on platforms with the pointer size it was compiled for. Defaults to the pointer size of <code>bondc</code> itself if both <code>-p32</code> and <code>-p64</code> are omitted.</td>
     </tr>
     <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-p64</code></td>
-      <td>Generate output that targets platforms having 64 bit pointers.</td>
+      <td>Generate output that targets platforms having 64 bit pointers. See <code>-p32</code>.</td>
     </tr>
     <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-g</code></td>
