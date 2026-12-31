@@ -44,7 +44,8 @@ short      sizeof     struct     switch     this       true       uchar      uin
 ulong      ushort     using      void       while
 ```
 
-The following words have no meaning yet, but are reserved for future use. Using one is an error:
+The following words are reserved. They have no meaning in Bond, and using one outside of a comment or
+a literal is an error:
 
 ```
 assert         auto           catch          class          defer          delegate

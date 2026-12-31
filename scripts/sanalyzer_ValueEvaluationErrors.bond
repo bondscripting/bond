@@ -13,3 +13,20 @@ void DummyFunction()
 	int [five] array2 = {};
 	int [] array3 = {};
 }
+
+enum Sign { NEGATIVE_ENUMERATOR = -1 };
+
+struct NegativeArrayMember
+{
+	int[-2] array;
+};
+
+void NegativeArraySizes(int[3][-3] param)
+{
+	const short NEGATIVE = -5;
+	int[-1] array1 = {};
+	int[NEGATIVE] array2 = {};
+	int[NEGATIVE_ENUMERATOR] array3 = {};
+	int[2][3 - 4] array4 = {};
+	uint size = sizeof<char[-1]>;
+}

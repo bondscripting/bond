@@ -97,3 +97,13 @@ void IncompatiblePointers(bool b, int *ip, char *cp, const int *cip, void *vp)
 	cip < cp;
 	b ? ip : cp;
 }
+
+void SubtractPointerFromNumber(int i, ulong ul, float f, int *ip, void *vp)
+{
+	int[4] array = {};
+	i - ip;
+	ul - array;
+	f - ip;
+	1 - vp;
+	ip = i - ip;
+}

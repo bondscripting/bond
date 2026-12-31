@@ -586,7 +586,12 @@ void ValueEvaluationPass::Visit(TypeDescriptor *typeDescriptor)
 
 				if (tav.IsValueDefined())
 				{
-					if (!isUInt)
+					if (tav.AsLongValue() < 0)
+					{
+						mErrorBuffer.PushError(CompilerError::ARRAY_SIZE_IS_NEGATIVE, expressionList->GetContextToken());
+						tav.SetUIntValue(1);
+					}
+					else if (!isUInt)
 					{
 						const TypeDescriptor uintType = TypeDescriptor::GetUIntType();
 						const Value length = CastValue(tav, uintType);

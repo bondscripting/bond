@@ -159,6 +159,8 @@
     "Array size is not an integer constant.")                                              \
   BOND_COMPILER_ERROR(ARRAY_SIZE_IS_ZERO,                                                  \
     "Array size cannot be zero.")                                                          \
+  BOND_COMPILER_ERROR(ARRAY_SIZE_IS_NEGATIVE,                                              \
+    "Array size cannot be negative.")                                                      \
   BOND_COMPILER_ERROR(ARRAY_SIZE_IS_UNSPECIFIED,                                           \
     "Array size must be specified in type '%n'.")                                          \
   BOND_COMPILER_ERROR(SWITCH_CONTROL_IS_NOT_INTEGER,                                       \

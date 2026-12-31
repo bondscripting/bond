@@ -427,6 +427,11 @@ DEFINE_SEMANTICANALYZER_TEST(TypeEvaluationErrors, "scripts/sanalyzer_TypeEvalua
 		{Bond::CompilerError::INVALID_COMPARISON, Bond::Token::OP_EQUAL, 96},
 		{Bond::CompilerError::INVALID_COMPARISON, Bond::Token::OP_LT, 97},
 		{Bond::CompilerError::TERNARY_OPERAND_TYPE_MISMATCH, Bond::Token::OP_TERNARY, 98},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 104},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 105},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 106},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 107},
+		{Bond::CompilerError::INVALID_POINTER_SUBTRACTION, Bond::Token::OP_MINUS, 108},
 	};
 
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);
@@ -489,6 +494,13 @@ DEFINE_SEMANTICANALYZER_TEST(ValueEvaluationErrors,"scripts/sanalyzer_ValueEvalu
 		{Bond::CompilerError::ARRAY_SIZE_IS_ZERO, Bond::Token::IDENTIFIER, 12},
 		{Bond::CompilerError::ARRAY_SIZE_IS_NOT_CONST_INTEGER, Bond::Token::IDENTIFIER, 13},
 		{Bond::CompilerError::ARRAY_SIZE_IS_UNSPECIFIED, Bond::Token::KEY_INT, 14},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::OP_MINUS, 21},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::OP_MINUS, 24},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::OP_MINUS, 27},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::IDENTIFIER, 28},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::IDENTIFIER, 29},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::OP_MINUS, 30},
+		{Bond::CompilerError::ARRAY_SIZE_IS_NEGATIVE, Bond::Token::OP_MINUS, 31},
 	};
 
 	const int NUM_ERRORS = sizeof(EXPECTED_ERRORS) / sizeof(*EXPECTED_ERRORS);

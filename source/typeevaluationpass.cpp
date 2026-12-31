@@ -457,15 +457,17 @@ void TypeEvaluationPass::Visit(BinaryExpression *binaryExpression)
 					}
 					isResolvable = true;
 				}
+				else if (rhDescriptor.IsPointerLikeType())
+				{
+					// Unlike addition, a pointer can only be the left operand of an offset.
+					mErrorBuffer.PushError(CompilerError::INVALID_POINTER_SUBTRACTION, op, &lhDescriptor, &rhDescriptor);
+					isResolvable = false;
+				}
 				else
 				{
 					if (lhDescriptor.IsPointerLikeType())
 					{
 						isResolvable = CheckIntegerOperand(rhDescriptor, op);
-					}
-					else if (rhDescriptor.IsPointerLikeType())
-					{
-						isResolvable = CheckIntegerOperand(lhDescriptor, op);
 					}
 					else
 					{

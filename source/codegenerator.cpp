@@ -1642,10 +1642,6 @@ void GeneratorCore::Visit(const BinaryExpression *binaryExpression)
 				{
 					valueRef = EmitPointerArithmetic(lhs, rhs, -1, false);
 				}
-				else if (rhDescriptor.IsPointerLikeType())
-				{
-					valueRef = EmitPointerArithmetic(rhs, lhs, -1, false);
-				}
 				else
 				{
 					valueRef = EmitSimpleBinaryOperator(binaryExpression, SUB_OPCODES);
