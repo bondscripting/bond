@@ -3,8 +3,7 @@
 \brief These headers provide the containers, algorithms and C library functions used by Bond.
 
 By default they forward to the C++ standard library. Each one can be replaced with a custom
-implementation by defining the BOND_USER_*_HEADER macro named in its documentation. The older
-USER_BOND_*_HEADER names are still accepted.
+implementation by defining the BOND_USER_*_HEADER macro named in its documentation.
 
 The replacements change the layout of Bond's classes, so the Bond library and all of the code
 that uses it must be compiled with the same replacement headers. BOND_CHECK_LIBRARY_CONFIGURATION()

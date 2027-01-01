@@ -6,8 +6,7 @@
 ///
 /// The configuration macros below can be overridden by defining them on the command line, or in a
 /// header named by the BOND_USER_CONFIG_HEADER macro, which conf.h includes before giving them
-/// their default values. The older name USER_BOND_CONFIG_HEADER is still accepted. Bond only
-/// supports little endian targets.
+/// their default values. Bond only supports little endian targets.
 ///
 /// BOND_RUNTIME_CHECKS_ENABLED, BOND_INTERRUPTS_ENABLED and the BOND_USER_*_HEADER macros that
 /// replace the containers and the atomic type used by Bond change the code and the layout of Bond's
@@ -113,60 +112,8 @@
   #define BOND_UNREACHABLE() do {} while (false)
 #endif
 
-#if !defined(BOND_USER_CONFIG_HEADER) && defined(USER_BOND_CONFIG_HEADER)
-#define BOND_USER_CONFIG_HEADER USER_BOND_CONFIG_HEADER
-#endif
-
 #ifdef BOND_USER_CONFIG_HEADER
 #include BOND_USER_CONFIG_HEADER
-#endif
-
-// Accept the older USER_BOND_*_HEADER names of the replacement headers, which may also be defined
-// in the configuration header.
-#if !defined(BOND_USER_ALGORITHM_HEADER) && defined(USER_BOND_ALGORITHM_HEADER)
-#define BOND_USER_ALGORITHM_HEADER USER_BOND_ALGORITHM_HEADER
-#endif
-#if !defined(BOND_USER_ASSERT_HEADER) && defined(USER_BOND_ASSERT_HEADER)
-#define BOND_USER_ASSERT_HEADER USER_BOND_ASSERT_HEADER
-#endif
-#if !defined(BOND_USER_CMATH_HEADER) && defined(USER_BOND_CMATH_HEADER)
-#define BOND_USER_CMATH_HEADER USER_BOND_CMATH_HEADER
-#endif
-#if !defined(BOND_USER_CSTDIO_HEADER) && defined(USER_BOND_CSTDIO_HEADER)
-#define BOND_USER_CSTDIO_HEADER USER_BOND_CSTDIO_HEADER
-#endif
-#if !defined(BOND_USER_CSTDLIB_HEADER) && defined(USER_BOND_CSTDLIB_HEADER)
-#define BOND_USER_CSTDLIB_HEADER USER_BOND_CSTDLIB_HEADER
-#endif
-#if !defined(BOND_USER_ERROR_HEADER) && defined(USER_BOND_ERROR_HEADER)
-#define BOND_USER_ERROR_HEADER USER_BOND_ERROR_HEADER
-#endif
-#if !defined(BOND_USER_LIST_HEADER) && defined(USER_BOND_LIST_HEADER)
-#define BOND_USER_LIST_HEADER USER_BOND_LIST_HEADER
-#endif
-#if !defined(BOND_USER_MAP_HEADER) && defined(USER_BOND_MAP_HEADER)
-#define BOND_USER_MAP_HEADER USER_BOND_MAP_HEADER
-#endif
-#if !defined(BOND_USER_MEMORY_HEADER) && defined(USER_BOND_MEMORY_HEADER)
-#define BOND_USER_MEMORY_HEADER USER_BOND_MEMORY_HEADER
-#endif
-#if !defined(BOND_USER_STLALLOCATOR_HEADER) && defined(USER_BOND_STLALLOCATOR_HEADER)
-#define BOND_USER_STLALLOCATOR_HEADER USER_BOND_STLALLOCATOR_HEADER
-#endif
-#if !defined(BOND_USER_STRINGVIEW_HEADER) && defined(USER_BOND_STRINGVIEW_HEADER)
-#define BOND_USER_STRINGVIEW_HEADER USER_BOND_STRINGVIEW_HEADER
-#endif
-#if !defined(BOND_USER_TYPES_HEADER) && defined(USER_BOND_TYPES_HEADER)
-#define BOND_USER_TYPES_HEADER USER_BOND_TYPES_HEADER
-#endif
-#if !defined(BOND_USER_TYPETRAITS_HEADER) && defined(USER_BOND_TYPETRAITS_HEADER)
-#define BOND_USER_TYPETRAITS_HEADER USER_BOND_TYPETRAITS_HEADER
-#endif
-#if !defined(BOND_USER_UTILITY_HEADER) && defined(USER_BOND_UTILITY_HEADER)
-#define BOND_USER_UTILITY_HEADER USER_BOND_UTILITY_HEADER
-#endif
-#if !defined(BOND_USER_VECTOR_HEADER) && defined(USER_BOND_VECTOR_HEADER)
-#define BOND_USER_VECTOR_HEADER USER_BOND_VECTOR_HEADER
 #endif
 
 #ifndef BOND_RUNTIME_CHECKS_ENABLED

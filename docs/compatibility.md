@@ -21,7 +21,10 @@ version.
 The promise covers the public declarations in the headers of `include/bond`. New versions can add
 functions, classes, defaulted parameters, struct members and enumerators.
 
-It does not cover:
+Applications can implement `Allocator`, `StreamFactory`, `InputStream` and `OutputStream`. New versions
+don't add pure virtual functions to them or to their base classes.
+
+The promise does not cover:
 
 - The headers in `include/bond/private`, the `Bond::Private` namespace, and private members.
 - The sizes and layouts of classes and structs, such as `Function`, `VM` and `NativeFunctionBinding`.
@@ -30,6 +33,11 @@ It does not cover:
   whose values are stable. New codes are added at its end, so handle unknown ones.
 - The text of error messages. Use `Exception::GetCode()` and `CompilerError::GetType()` to tell errors
   apart.
+- Classes that derive directly from `ParseNodeVisitor`. Each new kind of parse node adds pure virtual
+  functions to it. Derive from `ParseNodeVisitorAdapter` or `ParseNodeTraverser` instead, which
+  implement them.
+- Headers that replace Bond's own through the `BOND_USER_*_HEADER` macros. A new minor version can
+  require them to declare more names. `CHANGELOG.md` lists these names.
 
 ## C++ ABI
 
