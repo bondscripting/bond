@@ -63,6 +63,9 @@
     <ClInclude Include="..\..\include\bond\compiler\codegenerator.h">
       <Filter>Header Files\include\bond\compiler</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\include\bond\compiler\compiler.h">
+      <Filter>Header Files\include\bond\compiler</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\include\bond\compiler\compilererror.h">
       <Filter>Header Files\include\bond\compiler</Filter>
     </ClInclude>
@@ -444,6 +447,9 @@
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\codesegment.cpp">
+      <Filter>Source Files\source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\source\compiler.cpp">
       <Filter>Source Files\source</Filter>
     </ClCompile>
     <ClCompile Include="..\..\source\compilererror.cpp">

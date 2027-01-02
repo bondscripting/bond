@@ -1,4 +1,6 @@
 #include "bond/api/libruntime.h"
+#include "bond/compiler/compiler.h"
+#include "bond/compiler/compilererror.h"
 #include "bond/io/stdioinputstream.h"
 #include "bond/io/stdiooutputstream.h"
 #include "bond/io/stdiostreamfactory.h"
@@ -20,8 +22,45 @@ const size_t DEFAULT_STACK_SIZE = 256;
 // Leaves a quarter of the main thread's stack in reserve on Windows, where it is 1 MB.
 const size_t NATIVE_STACK_LIMIT = 768 * 1024;
 const char *const DEFAULT_ENTRY_POINT = "main";
+const char *const SOURCE_EXTENSION = ".bond";
 typedef Bond::Vector<const char *> StringList;
 typedef Bond::Vector<Bond::StdioInputStream> InputStreamList;
+typedef Bond::Vector<uint8_t> CboBuffer;
+
+
+static bool IsSourceFile(const char *fileName)
+{
+	const size_t length = strlen(fileName);
+	const size_t extensionLength = strlen(SOURCE_EXTENSION);
+	return (length > extensionLength) && (strcmp(fileName + length - extensionLength, SOURCE_EXTENSION) == 0);
+}
+
+
+// Compiles the source files among the given files, and prints any errors and warnings.
+static bool CompileSourceFiles(Bond::Allocator &allocator, const StringList &fileNameList, const StringList &includePathList, CboBuffer &cbo)
+{
+	Bond::Compiler compiler(allocator);
+	compiler.SetEmitDebugInfo(true);
+
+	for (const char *includePath: includePathList)
+	{
+		compiler.AddIncludePath(includePath);
+	}
+
+	for (const char *fileName: fileNameList)
+	{
+		if (IsSourceFile(fileName))
+		{
+			compiler.AddFile(fileName);
+		}
+	}
+
+	const bool success = compiler.Compile(cbo);
+	Bond::StdErrOutputStream errorStream;
+	compiler.GetErrors().Print(errorStream);
+	return success;
+}
+
 
 int main(int argc, const char *argv[])
 {
@@ -31,7 +70,8 @@ int main(int argc, const char *argv[])
 	argc = commandLine.GetArgc();
 	argv = commandLine.GetArgv();
 
-	StringList cboFileNameList((StringList::allocator_type(&allocator)));
+	StringList fileNameList((StringList::allocator_type(&allocator)));
+	StringList includePathList((StringList::allocator_type(&allocator)));
 	StringList argList((StringList::allocator_type(&allocator)));
 	size_t stackSize = DEFAULT_STACK_SIZE;
 	const char *entryPoint = DEFAULT_ENTRY_POINT;
@@ -40,8 +80,9 @@ int main(int argc, const char *argv[])
 	bool error = false;
 	bool entryPointSet = false;
 	bool stackSizeSet = false;
+	bool hasSourceFile = false;
 
-	cboFileNameList.reserve(size_t(argc));
+	fileNameList.reserve(size_t(argc));
 	argList.reserve(size_t(argc));
 
 	for (int i = 1; i < argc; ++i)
@@ -96,6 +137,18 @@ int main(int argc, const char *argv[])
 				error = true;
 			}
 		}
+		else if (strcmp(argv[i], "-I") == 0)
+		{
+			if ((i + 1 < argc) && (argv[i + 1][0] != '-'))
+			{
+				includePathList.push_back(argv[++i]);
+			}
+			else
+			{
+				fprintf(stderr, "Missing argument to -I\n");
+				error = true;
+			}
+		}
 		else if (strcmp(argv[i], "-v") == 0)
 		{
 			printf("%s\n", Bond::VERSION_STRING);
@@ -108,11 +161,12 @@ int main(int argc, const char *argv[])
 		}
 		else
 		{
-			cboFileNameList.push_back(argv[i]);
+			fileNameList.push_back(argv[i]);
+			hasSourceFile = hasSourceFile || IsSourceFile(argv[i]);
 		}
 	}
 
-	if (cboFileNameList.empty())
+	if (fileNameList.empty())
 	{
 		fprintf(stderr, "No input files specified\n");
 		error = true;
@@ -127,16 +181,32 @@ int main(int argc, const char *argv[])
 	{
 		Bond::CodeSegmentHandle codeSegmentHandle;
 		{
+			CboBuffer sourceCbo((CboBuffer::allocator_type(&allocator)));
+			if (hasSourceFile && !CompileSourceFiles(allocator, fileNameList, includePathList, sourceCbo))
+			{
+				return 1;
+			}
+
 			Bond::CboLoader cboLoader(allocator);
 			InputStreamList cboStreamList((InputStreamList::allocator_type(&allocator)));
-			cboStreamList.reserve(cboFileNameList.size());
+			cboStreamList.reserve(fileNameList.size());
 
 			Bond::AddAllLibs(cboLoader);
 
-			for (const auto &cboFileName: cboFileNameList)
+			// The source files form a single CBO, which is loaded in the place of the first one.
+			bool sourceCboAdded = false;
+			for (const char *fileName: fileNameList)
 			{
-				cboStreamList.emplace_back(cboFileName);
-				cboLoader.AddCboFile(cboStreamList.back());
+				if (!IsSourceFile(fileName))
+				{
+					cboStreamList.emplace_back(fileName);
+					cboLoader.AddCboFile(cboStreamList.back());
+				}
+				else if (!sourceCboAdded)
+				{
+					cboLoader.AddCboFile(sourceCbo.data(), sourceCbo.size());
+					sourceCboAdded = true;
+				}
 			}
 
 			codeSegmentHandle = cboLoader.Load();

@@ -10,6 +10,7 @@
 #include "bond/api/libmemory.h"
 #include "bond/api/nativebinding.h"
 #include "bond/compiler/codegenerator.h"
+#include "bond/compiler/compiler.h"
 #include "bond/compiler/compilererror.h"
 #include "bond/compiler/frontend.h"
 #include "bond/compiler/lexer.h"
@@ -434,6 +435,36 @@ DEFINE_TEST(ExecutableImplementedInterfaces)
 }
 
 
+DEFINE_TEST(CompilerWithExecutableObjects)
+{
+	CountingAllocator allocator;
+	CountingAllocator cboAllocator;
+	{
+		// The library grows the Vector, and the executable frees it.
+		Bond::Vector<uint8_t> cbo((Bond::Vector<uint8_t>::allocator_type(&cboAllocator)));
+		VectorOutputStream cboStream;
+		{
+			SourceStreamFactory streamFactory(allocator);
+			Bond::Compiler compiler(allocator);
+			compiler.SetStreamFactory(&streamFactory);
+			compiler.AddFile(TEST_SOURCE_NAME);
+			ASSERT_MESSAGE(compiler.Compile(cbo), "Failed to compile to a Vector.");
+			ASSERT_MESSAGE(allocator.GetNumCalls() > 0, "The library never used the executable's allocator.");
+		}
+		{
+			Bond::Compiler compiler(allocator);
+			compiler.AddSource(TEST_SOURCE_NAME, TEST_SOURCE);
+			ASSERT_MESSAGE(compiler.Compile(cboStream), "Failed to compile to a stream.");
+		}
+		ASSERT_MESSAGE(cboAllocator.GetNumCalls() > 0, "The library never used the allocator of the Vector.");
+		ASSERT_MESSAGE((cbo.size() == cboStream.GetSize()) && (memcmp(cbo.data(), cboStream.GetData(), cbo.size()) == 0),
+			"The CBOs in the Vector and the stream differ.");
+	}
+	ASSERT_FORMAT(allocator.GetNumOutstandingAllocations() == 0, "Leaked %d allocations.", allocator.GetNumOutstandingAllocations());
+	ASSERT_FORMAT(cboAllocator.GetNumOutstandingAllocations() == 0, "The Vector leaked %d allocations.", cboAllocator.GetNumOutstandingAllocations());
+}
+
+
 DEFINE_TEST(ExceptionThrownByExecutableCrossesLibrary)
 {
 	CountingAllocator allocator;
@@ -515,6 +546,7 @@ DEFINE_TEST(AllocationsCrossModules)
   TEST_ITEM(LibraryConfiguration)                    \
   TEST_ITEM(ExportedData)                            \
   TEST_ITEM(ExecutableImplementedInterfaces)         \
+  TEST_ITEM(CompilerWithExecutableObjects)           \
   TEST_ITEM(ExceptionThrownByExecutableCrossesLibrary) \
   TEST_ITEM(ExceptionThrownByLibraryCaughtByExecutable) \
   TEST_ITEM(AllocationsCrossModules)                 \

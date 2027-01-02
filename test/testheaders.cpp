@@ -65,6 +65,7 @@
 #include "bond/api/nativebinding.h"
 #include "bond/compiler/charstream.h"
 #include "bond/compiler/codegenerator.h"
+#include "bond/compiler/compiler.h"
 #include "bond/compiler/compilererror.h"
 #include "bond/compiler/frontend.h"
 #include "bond/compiler/lexer.h"

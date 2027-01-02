@@ -752,6 +752,7 @@ private:
 	uint16_t MapLineTableStrings();
 
 	void AssertStackEmpty();
+	void CheckTableSize(size_t size, CompilerError::Type type);
 	void PushError(CompilerError::Type type);
 
 	static const uint32_t FLAG_OMIT_OPTIONAL_TEMPORARIES = 1 << 0;
@@ -6113,11 +6114,6 @@ void GeneratorCore::SetLabelValue(size_t label, size_t value)
 
 uint16_t GeneratorCore::MapQualifiedName(const Symbol *symbol, const char *suffix)
 {
-	if (!IsExactlyRepresentable<uint16_t>(mQualifiedNameList.size()))
-	{
-		PushError(CompilerError::STRING_TABLE_OVERFLOW);
-	}
-
 	const uint16_t index = uint16_t(mQualifiedNameList.size());
 	const StringView simpleSuffix(suffix);
 	QualifiedNameEntry entry(symbol, simpleSuffix);
@@ -6125,6 +6121,7 @@ uint16_t GeneratorCore::MapQualifiedName(const Symbol *symbol, const char *suffi
 	if (insertResult.second)
 	{
 		mQualifiedNameList.push_back(entry);
+		CheckTableSize(mQualifiedNameList.size(), CompilerError::QUALIFIED_NAME_TABLE_OVERFLOW);
 
 		const Symbol *sym = symbol;
 		while (sym != nullptr)
@@ -6149,10 +6146,6 @@ uint16_t GeneratorCore::MapQualifiedName(const Symbol *symbol, const char *suffi
 
 uint16_t GeneratorCore::MapString(const StringView &str)
 {
-	if (!IsExactlyRepresentable<uint16_t>(mStringList.size()))
-	{
-		PushError(CompilerError::STRING_TABLE_OVERFLOW);
-	}
 	if (!IsExactlyRepresentable<uint16_t>(str.length()))
 	{
 		PushError(CompilerError::STRING_OVERFLOW);
@@ -6162,6 +6155,7 @@ uint16_t GeneratorCore::MapString(const StringView &str)
 	if (insertResult.second)
 	{
 		mStringList.push_back(str);
+		CheckTableSize(mStringList.size(), CompilerError::STRING_TABLE_OVERFLOW);
 	}
 	return insertResult.first->second;
 }
@@ -6169,15 +6163,12 @@ uint16_t GeneratorCore::MapString(const StringView &str)
 
 uint16_t GeneratorCore::MapValue32(const Value32 &value)
 {
-	if (!IsExactlyRepresentable<uint16_t>(mValue32List.size()))
-	{
-		PushError(CompilerError::VALUE32_TABLE_OVERFLOW);
-	}
 	const uint16_t index = uint16_t(mValue32List.size());
 	auto insertResult = mValue32IndexMap.emplace(value, index);
 	if (insertResult.second)
 	{
 		mValue32List.push_back(value);
+		CheckTableSize(mValue32List.size(), CompilerError::VALUE32_TABLE_OVERFLOW);
 	}
 	return insertResult.first->second;
 }
@@ -6185,15 +6176,12 @@ uint16_t GeneratorCore::MapValue32(const Value32 &value)
 
 uint16_t GeneratorCore::MapValue64(const Value64 &value)
 {
-	if (!IsExactlyRepresentable<uint16_t>(mValue64List.size()))
-	{
-		PushError(CompilerError::VALUE64_TABLE_OVERFLOW);
-	}
 	const uint16_t index = uint16_t(mValue64List.size());
 	auto insertResult = mValue64IndexMap.emplace(value, index);
 	if (insertResult.second)
 	{
 		mValue64List.push_back(value);
+		CheckTableSize(mValue64List.size(), CompilerError::VALUE64_TABLE_OVERFLOW);
 	}
 	return insertResult.first->second;
 }
@@ -6203,16 +6191,13 @@ uint16_t GeneratorCore::MapExtEntry(CompiledFunction &compiledFunction, OpCode o
 {
 	BOND_ASSERT(IsExtOpCode(uint32_t(opCode)));
 	ExtTable &extTable = compiledFunction.mExtTable;
-	if (!IsExactlyRepresentable<uint16_t>(extTable.size()))
-	{
-		PushError(CompilerError::EXT_TABLE_OVERFLOW);
-	}
 	const uint64_t key = (uint64_t(opCode) << 32) | uint64_t(uint32_t(operand));
 	const uint16_t index = uint16_t(extTable.size());
 	auto insertResult = compiledFunction.mExtIndexMap.emplace(key, index);
 	if (insertResult.second)
 	{
 		extTable.push_back(ExtTableEntry(opCode, operand));
+		CheckTableSize(extTable.size(), CompilerError::EXT_TABLE_OVERFLOW);
 	}
 	return insertResult.first->second;
 }
@@ -6253,6 +6238,16 @@ void GeneratorCore::AssertStackEmpty()
 	if (mStackTop.GetTop() != 0)
 	{
 		PushError(CompilerError::INTERNAL_ERROR);
+	}
+}
+
+
+// Reports an error if the number of entries of a table can't be stored in its 16-bit field of the CBO.
+void GeneratorCore::CheckTableSize(size_t size, CompilerError::Type type)
+{
+	if (!IsExactlyRepresentable<uint16_t>(size))
+	{
+		PushError(type);
 	}
 }
 

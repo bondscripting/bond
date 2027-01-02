@@ -64,7 +64,10 @@ class TranslationUnit;
 /// do not contribute static initializers. See CodeSegment::CallStaticInitializers for the order
 /// across CBOs.
 ///
-/// \sa CompilerErrorBuffer, Lexer, Parser, SemanticAnalyzer, TranslationUnit
+/// An application that only needs the compiled CBO can use a Compiler, which also creates the front end
+/// components and the CodeGenerator.
+///
+/// \sa Compiler, CompilerErrorBuffer, Lexer, Parser, SemanticAnalyzer, TranslationUnit
 /// \ingroup compiler
 class BOND_API FrontEnd
 {

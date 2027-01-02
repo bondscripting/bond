@@ -103,15 +103,19 @@ Visual Studio and MSBuild recognize this format in the output of a build step, a
 
 ### `bond`
 
-Loads and executes a Bond application compiled in the CBO file format.
+Loads and executes a Bond application from CBO files, Bond source files or both. Files with the extension `.bond` are source files. They are compiled in memory, together, with line number tables.
 
-Usage: <code>bond &lt;vm options&gt; - &lt;application options&gt;</code>
+Usage: <code>bond &lt;vm options&gt; &lt;CBO and source files&gt; - &lt;application options&gt;</code>
 
 <table>
   <tbody>
     <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-e&nbsp;&lt;func&gt;</code></td>
       <td>Fully qualified function name to be called as the Bond application's entry point. Defaults to <code>main</code> if omitted. The function signature must be either <code>int &lt;func&gt;()</code> or <code>int &lt;func&gt;(int argc, const char **argv)</code>.</td>
+    </tr>
+    <tr>
+      <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-I&nbsp;&lt;path&gt;</code></td>
+      <td>Add the specified path to the list of directories to be searched for source files and the files they include.</td>
     </tr>
     <tr>
       <td nowrap style="white-space: nowrap; word-break: keep-all; overflow-wrap: normal;"><code>-s&nbsp;&lt;int&gt;</code></td>

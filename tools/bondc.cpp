@@ -5,6 +5,7 @@
 #include "bond/compiler/lexer.h"
 #include "bond/compiler/parser.h"
 #include "bond/compiler/semanticanalyzer.h"
+#include "bond/io/memoryoutputstream.h"
 #include "bond/io/memorystreamfactory.h"
 #include "bond/io/stdiooutputstream.h"
 #include "bond/io/stdiostreamfactory.h"
@@ -306,12 +307,22 @@ int main(int argc, const char *argv[])
 		{
 			if (cboFileName != nullptr)
 			{
-				Bond::StdioOutputStream cboStream(cboFileName);
 				Bond::CodeGenerator generator(allocator, errorBuffer, pointerSize);
 				generator.SetEmitDebugInfo(emitDebugInfo);
-				generator.Generate(translationUnitList, cboStream);
+
+				// Code generation can also fail, so try it before replacing the output file. The stream
+				// discards what doesn't fit.
+				uint8_t unused = 0;
+				Bond::MemoryOutputStream trialStream(&unused, 1);
+				generator.Generate(translationUnitList, trialStream);
+
+				if (!errorBuffer.HasErrors())
+				{
+					Bond::StdioOutputStream cboStream(cboFileName);
+					generator.Generate(translationUnitList, cboStream);
+				}
 			}
-			if (generateBindings)
+			if (generateBindings && !errorBuffer.HasErrors())
 			{
 					Bond::StdioOutputStream cppStream(cppFileName);
 					Bond::StdioOutputStream hStream(hFileName);

@@ -31,6 +31,7 @@
     <ClInclude Include="..\..\include\bond\api\nativebinding.h" />
     <ClInclude Include="..\..\include\bond\compiler\charstream.h" />
     <ClInclude Include="..\..\include\bond\compiler\codegenerator.h" />
+    <ClInclude Include="..\..\include\bond\compiler\compiler.h" />
     <ClInclude Include="..\..\include\bond\compiler\compilererror.h" />
     <ClInclude Include="..\..\include\bond\compiler\frontend.h" />
     <ClInclude Include="..\..\include\bond\compiler\lexer.h" />
@@ -151,6 +152,7 @@
     <ClCompile Include="..\..\source\codegenerator.cpp" />
     <ClCompile Include="..\..\source\commandline.cpp" />
     <ClCompile Include="..\..\source\codesegment.cpp" />
+    <ClCompile Include="..\..\source\compiler.cpp" />
     <ClCompile Include="..\..\source\compilererror.cpp" />
     <ClCompile Include="..\..\source\configuration.cpp" />
     <ClCompile Include="..\..\source\defaultallocator.cpp" />
